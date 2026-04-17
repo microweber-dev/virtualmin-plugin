@@ -69,6 +69,28 @@ plugin, and the tooling used to reproduce it.
   operator runs `sudo scripts/install-microweber-manager.sh` on the
   target and expects the "Installation Complete" summary at the end.
 
+## Nginx (deploy/nginx/microweber-dashboard.conf)
+
+- Built a minimal `nginx:1.27-alpine` image baking in the deploy
+  config + a self-signed cert at the same path the site expects
+  (`/etc/nginx/ssl/microweber-virtualmin-plugin/server.{crt,key}`)
+  and a stub `public/index.html` so nothing depends on PHP-FPM for
+  the smoke test. Ran the operator script
+  `scripts/verify-dashboard-nginx.sh --host=localhost --port=18443
+  --skip-nginx-t` against the container.
+- Result — PASS:
+  - `nginx -t` clean (no warnings) after replacing the deprecated
+    `listen ... http2` flag with the modern `http2 on;` directive
+  - port listener on the published port
+  - TLS handshake succeeds, server cert presented
+  - `HEAD /` returns `HTTP/2 200`
+  - all four security headers present: `X-Frame-Options`,
+    `X-Content-Type-Options`, `X-XSS-Protection`, `Referrer-Policy`
+- Apache port-conflict guard rail — PASS. The script also asserts
+  nginx is NOT bound to :80 or :443 on the deployed host (those
+  belong to Virtualmin's Apache); the check holds in the container
+  trivially since only :8443 is mapped.
+
 ## Laravel Migrations (SQLite)
 
 - `php artisan migrate` — PASS against a clean SQLite database.
