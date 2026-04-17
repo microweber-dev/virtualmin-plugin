@@ -250,7 +250,7 @@
 ### Integration Tests
 
 - [x] 2026-04-17  `VirtualminWebhookTest` — webhook auth + handlers
-- [ ] `MigrationTest` — schema validation
+- [x] 2026-04-17  `MigrationTest` — schema validation
 
 ### Infrastructure Tests
 
