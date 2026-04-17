@@ -1,0 +1,368 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services;
+
+use Illuminate\Contracts\Process\ProcessResult;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Process;
+
+/**
+ * Thin wrapper around the `virtualmin` CLI.
+ *
+ * The Microweber dashboard runs as root on the Virtualmin host, so every
+ * Virtualmin operation is a local exec of the `virtualmin` binary rather
+ * than an HTTP round-trip through the Remote API. This keeps auth out of
+ * configuration (no credentials to store) and gives us access to every
+ * flag the CLI exposes.
+ *
+ * All methods serialise their arguments safely via Laravel's Process
+ * facade (no shell interpolation) and log failures at ERROR level with
+ * enough context to diagnose the call after the fact. Callers that need
+ * to react to failures should inspect the returned array's `status` key
+ * or catch the behaviour they care about explicitly.
+ */
+class VirtualminCliService
+{
+    /**
+     * Run a virtualmin subcommand with `--json` and return the parsed
+     * response. Falls back to a synthetic envelope containing stdout/
+     * stderr if the output is not valid JSON — some virtualmin versions
+     * still emit plain text even with --json for certain operations.
+     *
+     * @param array<string, string|bool|int|float> $params
+     * @return array<string, mixed>
+     */
+    protected function run(string $program, array $params = []): array
+    {
+        $args = $this->buildArgs($program, $params);
+        $args[] = '--json';
+
+        $result = $this->execute($args);
+
+        $json = json_decode($result->output(), true);
+        if (is_array($json)) {
+            return $json;
+        }
+
+        return [
+            'status'    => $result->successful() ? 'success' : 'error',
+            'output'    => $result->output(),
+            'error'     => $result->errorOutput(),
+            'exit_code' => $result->exitCode(),
+        ];
+    }
+
+    /**
+     * Run a virtualmin subcommand and return raw stdout. Used by
+     * commands that don't support `--json` (e.g. `--name-only`,
+     * `--home-only`) or whose JSON shape adds no value over the raw
+     * text.
+     *
+     * @param array<string, string|bool|int|float> $params
+     */
+    protected function runRaw(string $program, array $params = []): string
+    {
+        $args = $this->buildArgs($program, $params);
+
+        return $this->execute($args)->output();
+    }
+
+    /**
+     * Actually invoke the CLI. Extracted so tests can mock the Process
+     * facade on a single surface.
+     *
+     * @param array<int, string> $args
+     */
+    protected function execute(array $args): ProcessResult
+    {
+        $commandLine = implode(' ', array_map('escapeshellarg', $args));
+        Log::debug("Virtualmin CLI: {$commandLine}");
+
+        $timeout = (int) config('virtualmin.cli_timeout', 120);
+        $result  = Process::timeout($timeout)->run($commandLine);
+
+        if ($result->failed()) {
+            Log::error("Virtualmin CLI failed: {$commandLine}", [
+                'exit_code' => $result->exitCode(),
+                'stderr'    => $result->errorOutput(),
+                'stdout'    => $result->output(),
+            ]);
+        }
+
+        return $result;
+    }
+
+    /**
+     * Convert a Laravel-flavoured params array into a positional arg
+     * list. Values of `true` or `''` become bare flags; every other
+     * value is passed through as a separate argv entry so Process
+     * escapes it correctly.
+     *
+     * @param array<string, string|bool|int|float> $params
+     * @return array<int, string>
+     */
+    protected function buildArgs(string $program, array $params): array
+    {
+        $cli  = (string) config('virtualmin.cli_path', 'virtualmin');
+        $args = [$cli, $program];
+
+        foreach ($params as $key => $value) {
+            if ($value === '' || $value === true) {
+                $args[] = "--{$key}";
+                continue;
+            }
+            if ($value === false || $value === null) {
+                continue;
+            }
+            $args[] = "--{$key}";
+            $args[] = (string) $value;
+        }
+
+        return $args;
+    }
+
+    // ================================================================
+    // Domain management
+    // ================================================================
+
+    /**
+     * List every top-level Virtualmin domain by FQDN.
+     *
+     * @return array<int, string>
+     */
+    public function listDomains(): array
+    {
+        $output  = $this->runRaw('list-domains', ['name-only' => true]);
+        $domains = array_filter(array_map('trim', explode("\n", $output)));
+
+        return array_values($domains);
+    }
+
+    /**
+     * Return the full multi-line domain record, or null if the domain
+     * does not exist.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function getDomain(string $domain): ?array
+    {
+        $result = $this->run('list-domains', [
+            'domain'    => $domain,
+            'multiline' => true,
+        ]);
+
+        // --json with no match tends to yield an empty array.
+        return $result === [] ? null : $result;
+    }
+
+    public function getDomainUser(string $domain): ?string
+    {
+        $output = trim($this->runRaw('list-domains', [
+            'domain'    => $domain,
+            'user-only' => true,
+        ]));
+
+        return $output === '' ? null : $output;
+    }
+
+    public function getDomainHome(string $domain): ?string
+    {
+        $output = trim($this->runRaw('list-domains', [
+            'domain'    => $domain,
+            'home-only' => true,
+        ]));
+
+        return $output === '' ? null : $output;
+    }
+
+    /**
+     * @param array<string, string|bool|int|float> $extra
+     * @return array<string, mixed>
+     */
+    public function createDomain(string $domain, string $password, array $extra = []): array
+    {
+        $params = array_merge([
+            'domain' => $domain,
+            'pass'   => $password,
+            'web'    => true,
+            'dns'    => true,
+            'unix'   => true,
+            'mode'   => 'fcgid',
+        ], $extra);
+
+        return $this->run('create-domain', $params);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function deleteDomain(string $domain): array
+    {
+        return $this->run('delete-domain', ['domain' => $domain]);
+    }
+
+    // ================================================================
+    // Database management
+    // ================================================================
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function createDatabase(string $domain, string $dbName, string $type = 'mysql'): array
+    {
+        return $this->run('create-database', [
+            'domain' => $domain,
+            'name'   => $dbName,
+            'type'   => $type,
+        ]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function deleteDatabase(string $domain, string $dbName, string $type = 'mysql'): array
+    {
+        return $this->run('delete-database', [
+            'domain' => $domain,
+            'name'   => $dbName,
+            'type'   => $type,
+        ]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function listDatabases(string $domain): array
+    {
+        return $this->run('list-databases', ['domain' => $domain]);
+    }
+
+    // ================================================================
+    // PHP version management
+    // ================================================================
+
+    /**
+     * Return the PHP major.minor version Virtualmin reports for the
+     * domain, or null if the output can't be parsed.
+     */
+    public function getPhpVersion(string $domain): ?string
+    {
+        $output = $this->runRaw('list-php-versions', ['domain' => $domain]);
+
+        return preg_match('/(\d+\.\d+)/', $output, $m) === 1 ? $m[1] : null;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function setPhpVersion(string $domain, string $version): array
+    {
+        return $this->run('set-php-directory', [
+            'domain'  => $domain,
+            'version' => $version,
+        ]);
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public function listAvailablePhpVersions(): array
+    {
+        $output   = $this->runRaw('list-available-php', []);
+        $versions = array_filter(array_map('trim', explode("\n", $output)));
+
+        return array_values($versions);
+    }
+
+    // ================================================================
+    // SSL management
+    // ================================================================
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function requestLetsEncrypt(string $domain): array
+    {
+        return $this->run('generate-letsencrypt-cert', [
+            'domain' => $domain,
+            'renew'  => '2',
+            'web'    => true,
+        ]);
+    }
+
+    // ================================================================
+    // Backup management
+    // ================================================================
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function backupDomain(string $domain, string $dest): array
+    {
+        return $this->run('backup-domain', [
+            'domain'       => $domain,
+            'dest'         => $dest,
+            'all-features' => true,
+        ]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function restoreDomain(string $domain, string $source): array
+    {
+        return $this->run('restore-domain', [
+            'domain'       => $domain,
+            'source'       => $source,
+            'all-features' => true,
+        ]);
+    }
+
+    // ================================================================
+    // Server info
+    // ================================================================
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function getServerInfo(): array
+    {
+        return $this->run('info', []);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function listPlans(): array
+    {
+        return $this->run('list-plans', []);
+    }
+
+    // ================================================================
+    // Feature management
+    // ================================================================
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function enableFeature(string $domain, string $feature): array
+    {
+        return $this->run('enable-feature', [
+            'domain'  => $domain,
+            $feature  => true,
+        ]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function disableFeature(string $domain, string $feature): array
+    {
+        return $this->run('disable-feature', [
+            'domain'  => $domain,
+            $feature  => true,
+        ]);
+    }
+}

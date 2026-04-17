@@ -140,16 +140,16 @@
 
 - [x] 2026-04-17  Create `config/virtualmin.php` — CLI paths, dashboard port, timeouts
 - [x] 2026-04-17  Update `.env.example` with Virtualmin settings
-- [ ] Create `App\Services\VirtualminCliService` ★
-  - [ ] `listDomains()` → `virtualmin list-domains --name-only`
-  - [ ] `getDomain()` / `getDomainUser()` / `getDomainHome()`
-  - [ ] `createDomain()` / `deleteDomain()`
-  - [ ] `createDatabase()` / `deleteDatabase()` / `listDatabases()`
-  - [ ] `getPhpVersion()` / `setPhpVersion()` / `listAvailablePhpVersions()`
-  - [ ] `requestLetsEncrypt()`
-  - [ ] `backupDomain()` / `restoreDomain()`
-  - [ ] `getServerInfo()` / `listPlans()`
-  - [ ] `enableFeature()` / `disableFeature()`
+- [x] 2026-04-17  Create `App\Services\VirtualminCliService` ★
+  - [x] 2026-04-17  `listDomains()` → `virtualmin list-domains --name-only`
+  - [x] 2026-04-17  `getDomain()` / `getDomainUser()` / `getDomainHome()`
+  - [x] 2026-04-17  `createDomain()` / `deleteDomain()`
+  - [x] 2026-04-17  `createDatabase()` / `deleteDatabase()` / `listDatabases()`
+  - [x] 2026-04-17  `getPhpVersion()` / `setPhpVersion()` / `listAvailablePhpVersions()`
+  - [x] 2026-04-17  `requestLetsEncrypt()`
+  - [x] 2026-04-17  `backupDomain()` / `restoreDomain()`
+  - [x] 2026-04-17  `getServerInfo()` / `listPlans()`
+  - [x] 2026-04-17  `enableFeature()` / `disableFeature()`
 - [ ] Create `App\Services\MicroweberInstallationService`
   - [ ] `onDomainCreated()` — MW installation logic (from old listener)
   - [ ] `onDomainDeleted()` — cleanup logic
