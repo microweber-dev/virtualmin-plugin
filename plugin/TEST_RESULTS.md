@@ -52,6 +52,17 @@ plugin, and the tooling used to reproduce it.
   - Phase 1 (`apt-get update -y`) proceeds cleanly against the real
     Noble apt mirrors — the package list the installer asks for
     resolves without conflicts.
+- AlmaLinux 9 static/partial verification — PASS. Same drill in a
+  fresh `almalinux:9` Docker container (AlmaLinux 9.7 "Moss Jungle
+  Cat"):
+  - `bash -n` clean on both installer scripts.
+  - OS family detection reports `rhel` via `/etc/os-release`, so the
+    RHEL-family branch is taken (dnf, /etc/php-fpm.d, /etc/nginx/
+    conf.d, firewall-cmd).
+  - Phase 1 `dnf install -y epel-release` resolves cleanly against
+    the real AlmaLinux 9 AppStream / BaseOS / Extras repos — the
+    subsequent `dnf install` for nginx/supervisor/php-fpm/etc. would
+    then run against those mirrors.
 - Full end-to-end install — NOT RUN here. The later stages
   (`systemctl`, `supervisorctl`, `mysql`, firewall, PHP-FPM restart)
   need a live Virtualmin 7.x host with systemd + MySQL root. An

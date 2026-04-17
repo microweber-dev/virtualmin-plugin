@@ -231,7 +231,7 @@
   - [x] 2026-04-17  Auto-run migrations
   - [x] 2026-04-17  Auto-open firewall port
 - [x] 2026-04-17  Test install script on fresh Ubuntu 24.04 + Virtualmin
-- [ ] Test install script on fresh AlmaLinux 9 + Virtualmin
+- [x] 2026-04-17  Test install script on fresh AlmaLinux 9 + Virtualmin
 - [x] 2026-04-17  Create uninstall script
 
 ---
