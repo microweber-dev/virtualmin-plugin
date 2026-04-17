@@ -1,12 +1,10 @@
 # 09 — Deployment Guide
 
-> **Purpose**: Step-by-step instructions for installing both the Virtualmin Perl plugin and the Laravel dashboard on a Virtualmin server.
+> **Purpose**: Step-by-step instructions for installing the Virtualmin plugin, Laravel dashboard with its own Nginx + SSL, and Supervisor-managed processes.
 
 ---
 
 ## Prerequisites
-
-### Server Requirements
 
 | Requirement | Minimum | Recommended |
 |-------------|---------|-------------|
@@ -17,18 +15,16 @@
 | **PHP** | 8.2 | 8.3 |
 | **Composer** | 2.x | Latest |
 | **Node.js** | 18.x | 20.x LTS |
-| **MySQL/MariaDB** | 8.0 / 10.6 | Latest |
+| **Nginx** | Any | Latest stable |
+| **Supervisor** | 4.x | Latest |
 
 ### Virtualmin Must Be Installed First
 
 ```bash
-# Download and run the Virtualmin installer
 wget https://software.virtualmin.com/gpl/scripts/virtualmin-install.sh
 chmod +x virtualmin-install.sh
 sudo ./virtualmin-install.sh
 ```
-
-After installation, access Virtualmin at `https://your-server:10000`.
 
 ---
 
@@ -44,240 +40,532 @@ WEBMIN_ROOT="/usr/libexec/webmin"
 WEBMIN_ROOT="/usr/share/webmin"
 
 # Verify:
-ls $WEBMIN_ROOT/virtual-server/  # Should exist
+ls $WEBMIN_ROOT/virtual-server/
 ```
 
-### Step 1.2: Create Plugin Directory
+### Step 1.2: Create Plugin Directory & Copy Files
 
 ```bash
-sudo mkdir -p $WEBMIN_ROOT/virtualmin-microweber
-sudo mkdir -p $WEBMIN_ROOT/virtualmin-microweber/scripts
-sudo mkdir -p $WEBMIN_ROOT/virtualmin-microweber/help
-sudo mkdir -p $WEBMIN_ROOT/virtualmin-microweber/lang
-sudo mkdir -p $WEBMIN_ROOT/virtualmin-microweber/images
-```
+sudo mkdir -p $WEBMIN_ROOT/virtualmin-microweber/{scripts,help,lang,images}
 
-### Step 1.3: Copy Plugin Files
+# Copy plugin files from repository
+sudo cp plugin/module.info                      $WEBMIN_ROOT/virtualmin-microweber/
+sudo cp plugin/virtual_feature.pl               $WEBMIN_ROOT/virtualmin-microweber/
+sudo cp plugin/virtualmin-microweber-lib.pl     $WEBMIN_ROOT/virtualmin-microweber/
+sudo cp plugin/index.cgi                        $WEBMIN_ROOT/virtualmin-microweber/
+sudo cp plugin/config                           $WEBMIN_ROOT/virtualmin-microweber/
+sudo cp plugin/config.info                      $WEBMIN_ROOT/virtualmin-microweber/
+sudo cp plugin/scripts/*.sh                     $WEBMIN_ROOT/virtualmin-microweber/scripts/
+sudo cp plugin/lang/en                          $WEBMIN_ROOT/virtualmin-microweber/lang/
+sudo cp plugin/help/intro.html                  $WEBMIN_ROOT/virtualmin-microweber/help/
 
-```bash
-# From the project repository:
-cd /path/to/virtualmin-plugin/plugin
-
-sudo cp module.info                          $WEBMIN_ROOT/virtualmin-microweber/
-sudo cp virtual_feature.pl                   $WEBMIN_ROOT/virtualmin-microweber/
-sudo cp virtualmin-microweber-lib.pl         $WEBMIN_ROOT/virtualmin-microweber/
-sudo cp index.cgi                            $WEBMIN_ROOT/virtualmin-microweber/
-sudo cp config                               $WEBMIN_ROOT/virtualmin-microweber/
-sudo cp config.info                          $WEBMIN_ROOT/virtualmin-microweber/
-sudo cp scripts/install-microweber.sh        $WEBMIN_ROOT/virtualmin-microweber/scripts/
-sudo cp scripts/uninstall-microweber.sh      $WEBMIN_ROOT/virtualmin-microweber/scripts/
-sudo cp lang/en                              $WEBMIN_ROOT/virtualmin-microweber/lang/
-sudo cp help/intro.html                      $WEBMIN_ROOT/virtualmin-microweber/help/
-```
-
-### Step 1.4: Set Permissions
-
-```bash
+# Set permissions
 sudo chmod 755 $WEBMIN_ROOT/virtualmin-microweber/*.cgi
 sudo chmod 755 $WEBMIN_ROOT/virtualmin-microweber/scripts/*.sh
 sudo chmod 644 $WEBMIN_ROOT/virtualmin-microweber/*.pl
 sudo chmod 644 $WEBMIN_ROOT/virtualmin-microweber/module.info
-sudo chmod 644 $WEBMIN_ROOT/virtualmin-microweber/config
-sudo chmod 644 $WEBMIN_ROOT/virtualmin-microweber/config.info
-```
 
-### Step 1.5: Register with Webmin
-
-```bash
-# Option A: Restart Webmin (picks up new modules automatically)
+# Restart Webmin to pick up the new module
 sudo systemctl restart webmin
-
-# Option B: Install via Webmin UI
-# Go to: Webmin → Webmin Configuration → Webmin Modules
-# Upload the .wbm.gz package
 ```
 
-### Step 1.6: Enable the Feature in Virtualmin
+### Step 1.3: Enable Feature in Virtualmin
 
-1. Log in to Virtualmin at `https://your-server:10000`
-2. Navigate to **System Settings → Features and Plugins**
-3. Find **"Microweber CMS Manager"** in the list
-4. Check the checkbox → Click **Save**
-5. The feature is now available when creating/editing Virtual Servers
-
-### Step 1.7: Configure Plugin Settings
-
-1. Go to **Webmin → Servers → Microweber CMS Manager** (or access via `$WEBMIN_ROOT/virtualmin-microweber/`)
-2. Click **Module Config**
-3. Set:
-   - **Laravel Dashboard URL**: `https://control.yourdomain.com` (or `https://localhost:8443`)
-   - **Shared Microweber Path**: `/usr/share/microweber/latest`
-   - **Default Installation Type**: `symlink`
-   - **Default Database Driver**: `sqlite`
+1. Go to `https://your-server:10000`
+2. **System Settings → Features and Plugins**
+3. Check **"Microweber CMS Manager"** → **Save**
 
 ---
 
-## Phase 2: Install the Laravel Dashboard
+## Phase 2: Install Nginx (Dashboard Web Server)
 
-### Step 2.1: Create a Virtual Server for the Dashboard
+> [!CAUTION]
+> **Virtualmin's Apache is already listening on ports 80 and 443.**
+> Nginx must **NEVER** bind to port 80 or 443 — it will crash Apache and take down all hosted domains.
+> Our Nginx is configured to listen **only on port 8443** for the Microweber dashboard.
+
+### Step 2.1: Install Nginx
 
 ```bash
-# Via CLI:
-sudo virtualmin create-domain \
-    --domain control.yourdomain.com \
-    --pass "$(openssl rand -base64 24)" \
-    --plan "Default Plan" \
-    --features-from-plan
+# Ubuntu/Debian:
+sudo apt update
+sudo apt install -y nginx
 
-# OR via Virtualmin UI:
-# Virtualmin → Create Virtual Server
-# Domain: control.yourdomain.com
-# PHP version: 8.3
-# Enable: Web, SSL, MySQL
+# AlmaLinux/Rocky:
+sudo dnf install -y nginx
 ```
 
-### Step 2.2: Install Laravel Application
+### Step 2.2: Disable Nginx Default Site (CRITICAL)
+
+Nginx ships with a default site that listens on port 80. **This MUST be removed** or Apache will fail.
 
 ```bash
-# Switch to the domain user
-sudo su - control  # or whatever the domain user is
+# ---- Ubuntu/Debian ----
+# Remove default site symlink
+sudo rm -f /etc/nginx/sites-enabled/default
 
-# Navigate to home
-cd ~/
+# ---- AlmaLinux/Rocky ----
+# Comment out or remove the default server block in nginx.conf
+sudo sed -i '/listen.*80/d' /etc/nginx/nginx.conf
+# Or remove the default.conf entirely:
+sudo rm -f /etc/nginx/conf.d/default.conf
+```
 
-# Clone the repository
-git clone https://github.com/your-org/virtualmin-microweber-dashboard.git
+Also edit `/etc/nginx/nginx.conf` to remove any top-level `server {}` block that listens on 80:
 
-# Set up Laravel in public_html
-cd public_html
+```bash
+# Check if the main nginx.conf has a default server block
+sudo grep -n 'listen.*80' /etc/nginx/nginx.conf
 
-# Remove default files
-rm -rf *
+# If it does, remove/comment out the entire server {} block.
+# On many distros, the nginx.conf includes a default server —
+# either delete it or ensure it's gone:
+sudo nano /etc/nginx/nginx.conf
+# Remove or comment out any server { listen 80 ... } blocks
+```
 
-# Install from the cloned repo
-cp -r ~/virtualmin-microweber-dashboard/* .
-cp ~/virtualmin-microweber-dashboard/.* . 2>/dev/null || true
+Verify Nginx has NO listeners before starting:
+
+```bash
+# Verify no port 80/443 conflict — this should return NOTHING for nginx
+sudo nginx -t
+sudo systemctl start nginx
+
+# Confirm Nginx is NOT on 80 or 443:
+sudo ss -tlnp | grep nginx
+# Expected: ONLY port 8443 (after site config is added below)
+# If you see :80 or :443 here, STOP and fix the config before proceeding.
+
+# Confirm Apache is still fine on 80/443:
+sudo ss -tlnp | grep -E ':80|:443'
+# Should show apache2/httpd
+```
+
+```bash
+# Enable and start Nginx
+sudo systemctl enable nginx
+sudo systemctl start nginx
+```
+
+### Step 2.3: Generate Self-Signed SSL Certificate
+
+For production, replace with Let's Encrypt later.
+
+```bash
+# Create SSL directory
+sudo mkdir -p /etc/nginx/ssl/microweber-virtualmin-plugin
+
+# Generate self-signed certificate (valid for 10 years)
+sudo openssl req -x509 -nodes -days 3650 \
+    -newkey rsa:2048 \
+    -keyout /etc/nginx/ssl/microweber-virtualmin-plugin/server.key \
+    -out /etc/nginx/ssl/microweber-virtualmin-plugin/server.crt \
+    -subj "/C=US/ST=State/L=City/O=Microweber/CN=$(hostname -f)"
+
+# Set permissions
+sudo chmod 600 /etc/nginx/ssl/microweber-virtualmin-plugin/server.key
+sudo chmod 644 /etc/nginx/ssl/microweber-virtualmin-plugin/server.crt
+```
+
+### Step 2.4: (Optional) Let's Encrypt SSL via Virtualmin
+
+Instead of installing standalone certbot, let Virtualmin handle the certificate generation and renewal.
+
+1. In Virtualmin, create a Virtual Server for your dashboard domain (e.g., `control.yourdomain.com`) with the **"Apache SSL website"** feature enabled.
+2. Go to **Server Configuration → SSL Certificate → Let's Encrypt** and request a certificate. Virtualmin will use its Apache integration to automatically validate it.
+3. Once generated, point Nginx to Virtualmin's managed certificates for that domain:
+
+Certificate files will be managed by Virtualmin at:
+- **Cert**: `/home/control/ssl.cert`
+- **Key**: `/home/control/ssl.key`
+*(Replace `control` with the actual username Virtualmin configured for the domain)*
+
+### Step 2.5: Configure Nginx Site
+
+> [!IMPORTANT]
+> This config listens **only on port 8443**. There is no port 80/443 listener.
+> This is intentional — Apache handles all HTTP/HTTPS traffic for domains.
+
+```bash
+sudo tee /etc/nginx/sites-available/microweber-dashboard << 'NGINX_CONF'
+server {
+    listen 8443 ssl http2;
+    listen [::]:8443 ssl http2;
+
+    server_name _;
+
+    # SSL Configuration
+    # Option A: Self-signed (default)
+    ssl_certificate     /etc/nginx/ssl/microweber-virtualmin-plugin/server.crt;
+    ssl_certificate_key /etc/nginx/ssl/microweber-virtualmin-plugin/server.key;
+
+    # Option B: Let's Encrypt via Virtualmin (replace 'control' with Virtualmin domain user)
+    # ssl_certificate     /home/control/ssl.cert;
+    # ssl_certificate_key /home/control/ssl.key;
+
+    # SSL hardening
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_ciphers ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384;
+    ssl_prefer_server_ciphers on;
+    ssl_session_cache shared:SSL:10m;
+    ssl_session_timeout 10m;
+
+    # Document root
+    root /usr/share/microweber/virtualmin-plugin/public;
+    index index.php;
+
+    # Security headers
+    add_header X-Frame-Options "SAMEORIGIN" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-XSS-Protection "1; mode=block" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+
+    # Access log
+    access_log /var/log/nginx/microweber-dashboard-access.log;
+    error_log  /var/log/nginx/microweber-dashboard-error.log;
+
+    # Max upload size
+    client_max_body_size 256M;
+
+    # Laravel routing
+    location / {
+        try_files $uri $uri/ /index.php?$query_string;
+    }
+
+    # PHP-FPM processing
+    location ~ \.php$ {
+        fastcgi_pass unix:/run/php/microweber-fpm.sock;
+        fastcgi_param SCRIPT_FILENAME $realpath_root$fastcgi_script_name;
+        include fastcgi_params;
+        fastcgi_buffering off;
+        fastcgi_read_timeout 300;
+    }
+
+    # Deny .dotfiles (except .well-known)
+    location ~ /\.(?!well-known).* {
+        deny all;
+    }
+
+    # Cache static assets
+    location ~* \.(js|css|png|jpg|jpeg|gif|ico|svg|woff|woff2|ttf|eot)$ {
+        expires 30d;
+        add_header Cache-Control "public, immutable";
+    }
+}
+NGINX_CONF
+```
+
+### Step 2.6: Enable the Site
+
+```bash
+# Ubuntu/Debian (sites-enabled pattern):
+sudo ln -sf /etc/nginx/sites-available/microweber-dashboard /etc/nginx/sites-enabled/
+
+# AlmaLinux/Rocky (include in main config):
+# Add to /etc/nginx/nginx.conf inside http {} block:
+#   include /etc/nginx/sites-available/microweber-dashboard;
+
+# Test config
+sudo nginx -t
+
+# Reload
+sudo systemctl reload nginx
+```
+
+### Step 2.7: Verify No Port Conflict
+
+```bash
+# Confirm port ownership — this is the most important check:
+sudo ss -tlnp | grep -E ':80|:443|:8443|:10000'
+
+# Expected output (example):
+# LISTEN  0  511  *:80      *:*  users:(("apache2",...))     ← Apache (Virtualmin)
+# LISTEN  0  511  *:443     *:*  users:(("apache2",...))     ← Apache (Virtualmin)
+# LISTEN  0  511  *:8443    *:*  users:(("nginx",...))       ← Nginx (our dashboard)
+# LISTEN  0  128  *:10000   *:*  users:(("miniserv.pl",...)) ← Webmin/Virtualmin
+
+# ❌ If nginx appears on :80 or :443, STOP and re-check Step 2.2
+```
+
+### Step 2.8: Open Firewall Port
+
+```bash
+# UFW (Ubuntu):
+sudo ufw allow 8443/tcp
+
+# firewalld (AlmaLinux/Rocky):
+sudo firewall-cmd --permanent --add-port=8443/tcp
+sudo firewall-cmd --reload
+```
+
+---
+
+## Phase 3: Install PHP-FPM for Dashboard
+
+### Step 3.1: Install PHP-FPM
+
+```bash
+# Ubuntu/Debian:
+sudo apt install -y php8.3-fpm php8.3-cli php8.3-sqlite3 php8.3-mbstring \
+    php8.3-xml php8.3-curl php8.3-zip php8.3-gd php8.3-intl php8.3-bcmath
+
+# AlmaLinux/Rocky:
+sudo dnf install -y php-fpm php-cli php-pdo php-sqlite3 php-mbstring \
+    php-xml php-curl php-zip php-gd php-intl php-bcmath
+```
+
+### Step 3.2: Create Dedicated PHP-FPM Pool
+
+```bash
+sudo tee /etc/php/8.3/fpm/pool.d/microweber-dashboard.conf << 'FPM_CONF'
+[microweber-dashboard]
+; Run as root (required for Virtualmin CLI access)
+user = root
+group = root
+
+; Socket
+listen = /run/php/microweber-fpm.sock
+listen.owner = www-data
+listen.group = www-data
+listen.mode = 0660
+
+; Process management
+pm = dynamic
+pm.max_children = 10
+pm.start_servers = 2
+pm.min_spare_servers = 1
+pm.max_spare_servers = 4
+pm.max_requests = 500
+
+; Timeouts
+request_terminate_timeout = 300
+
+; Environment
+env[PATH] = /usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+; PHP settings
+php_admin_value[memory_limit] = 256M
+php_admin_value[max_execution_time] = 300
+php_admin_value[upload_max_filesize] = 256M
+php_admin_value[post_max_size] = 256M
+php_admin_value[open_basedir] = /usr/share/microweber:/tmp:/usr/bin:/usr/local/bin
+php_admin_value[error_log] = /usr/share/microweber/virtualmin-plugin/storage/logs/php-fpm.log
+FPM_CONF
+```
+
+### Step 3.3: Restart PHP-FPM
+
+```bash
+sudo systemctl restart php8.3-fpm
+sudo systemctl enable php8.3-fpm
+```
+
+---
+
+## Phase 4: Install the Laravel Dashboard
+
+### Step 4.1: Create Directory Structure
+
+```bash
+sudo mkdir -p /usr/share/microweber/virtualmin-plugin
+sudo mkdir -p /usr/share/microweber/latest
+```
+
+### Step 4.2: Deploy Application
+
+```bash
+# Clone or copy the repository
+cd /usr/share/microweber/virtualmin-plugin
+
+# Option A: Git clone
+sudo git clone https://github.com/your-org/virtualmin-microweber-dashboard.git .
+
+# Option B: Copy from local
+sudo cp -r /path/to/project/* .
+sudo cp -r /path/to/project/.* . 2>/dev/null || true
 
 # Install PHP dependencies
-composer install --no-dev --optimize-autoloader
+sudo composer install --no-dev --optimize-autoloader --no-interaction
 
 # Install Node dependencies & build assets
-npm install
-npm run build
+sudo npm install
+sudo npm run build
+
+# Create SQLite database
+sudo touch database/database.sqlite
 
 # Configure environment
-cp .env.example .env
-php artisan key:generate
+sudo cp .env.example .env
+sudo php artisan key:generate
+
+# Edit .env with proper values
+sudo nano .env
 ```
 
-### Step 2.3: Configure Environment
-
-Edit `.env`:
-
-```env
-APP_NAME="Microweber Manager"
-APP_ENV=production
-APP_KEY=  # Generated above
-APP_DEBUG=false
-APP_URL=https://control.yourdomain.com
-
-# Database (using the domain's MySQL database)
-DB_CONNECTION=mysql
-DB_HOST=localhost
-DB_PORT=3306
-DB_DATABASE=control_dashboard
-DB_USERNAME=control
-DB_PASSWORD=your_mysql_password
-
-# Virtualmin API
-VIRTUALMIN_HOST=https://localhost:10000
-VIRTUALMIN_USER=root
-VIRTUALMIN_PASS=your_root_password
-VIRTUALMIN_VERIFY_SSL=false
-VIRTUALMIN_DASHBOARD_URL=https://control.yourdomain.com
-
-# Webhook Security
-VIRTUALMIN_WEBHOOK_KEY=generate_a_random_key_here
-
-# Microweber Shared Paths
-MW_SHARED_APP=/usr/share/microweber/latest
-MW_SHARED_MODULES=/usr/share/microweber/latest/Modules
-MW_SHARED_TEMPLATES=/usr/share/microweber/latest/Templates
-```
-
-### Step 2.4: Configure Apache Document Root
-
-Virtualmin sets the document root to `/home/control/public_html`. Laravel needs it to point to the `public/` subdirectory:
+### Step 4.3: Run Migrations
 
 ```bash
-# Option A: Symlink (simplest)
-cd /home/control
-mv public_html public_html_laravel
-ln -s public_html_laravel/public public_html
-
-# Option B: Modify Apache config via Virtualmin
-# Virtualmin → Edit Virtual Server → Website Options
-# Document Root: /home/control/public_html/public
+cd /usr/share/microweber/virtualmin-plugin
+sudo php artisan migrate --force
 ```
 
-### Step 2.5: Run Migrations
+### Step 4.4: Create Admin User
 
 ```bash
-php artisan migrate --force
+sudo php artisan make:filament-user
+# Enter admin credentials when prompted
 ```
 
-### Step 2.6: Create Admin User
+### Step 4.5: Set Permissions
 
 ```bash
-# If using Filament:
-php artisan make:filament-user
+sudo chown -R root:root /usr/share/microweber/virtualmin-plugin
+sudo chmod -R 755 /usr/share/microweber/virtualmin-plugin
+sudo chmod -R 775 /usr/share/microweber/virtualmin-plugin/storage
+sudo chmod -R 775 /usr/share/microweber/virtualmin-plugin/bootstrap/cache
 
-# Enter admin details when prompted
+# Nginx needs to read the socket (www-data)
+# PHP-FPM pool runs as root but listen socket is owned by www-data
 ```
 
-### Step 2.7: Set File Permissions
+### Step 4.6: Optimize Laravel
 
 ```bash
-# As root:
-sudo chown -R control:control /home/control/public_html
-sudo chmod -R 755 /home/control/public_html
-sudo chmod -R 775 /home/control/public_html/storage
-sudo chmod -R 775 /home/control/public_html/bootstrap/cache
-```
-
-### Step 2.8: Configure SSL Certificate
-
-```bash
-# Request Let's Encrypt certificate via Virtualmin
-sudo virtualmin generate-letsencrypt-cert --domain control.yourdomain.com --renew 2
+cd /usr/share/microweber/virtualmin-plugin
+sudo php artisan config:cache
+sudo php artisan route:cache
+sudo php artisan view:cache
+sudo php artisan icons:cache
 ```
 
 ---
 
-## Phase 3: Download Microweber Shared Files
+## Phase 5: Configure Supervisor
 
-### Step 3.1: Create Shared Directory
+### Step 5.1: Install Supervisor
 
 ```bash
-sudo mkdir -p /usr/share/microweber
-sudo chown root:root /usr/share/microweber
+# Ubuntu/Debian:
+sudo apt install -y supervisor
+
+# AlmaLinux/Rocky:
+sudo dnf install -y supervisor
+
+sudo systemctl enable supervisor
+sudo systemctl start supervisor
 ```
 
-### Step 3.2: Download via Laravel Dashboard
+### Step 5.2: Create Supervisor Configuration
 
-1. Log in to `https://control.yourdomain.com/admin`
+```bash
+sudo tee /etc/supervisor/conf.d/microweber-dashboard.conf << 'SUPERVISOR_CONF'
+; ==========================================================
+; Queue Worker — processes background jobs
+; (MW download, installation commands, whitelabel, env vars)
+; ==========================================================
+[program:mw-queue-worker]
+process_name=%(program_name)s_%(process_num)02d
+command=php /usr/share/microweber/virtualmin-plugin/artisan queue:work database --sleep=3 --tries=3 --max-time=3600 --timeout=300
+autostart=true
+autorestart=true
+stopasgroup=true
+killasgroup=true
+user=root
+numprocs=2
+redirect_stderr=true
+stdout_logfile=/usr/share/microweber/virtualmin-plugin/storage/logs/queue-worker.log
+stdout_logfile_maxbytes=10MB
+stdout_logfile_backups=5
+stopwaitsecs=3600
+
+; ==========================================================
+; Scheduler — runs Laravel scheduled tasks every minute
+; ==========================================================
+[program:mw-scheduler]
+process_name=%(program_name)s
+command=/bin/bash -c "while true; do php /usr/share/microweber/virtualmin-plugin/artisan schedule:run --verbose --no-interaction >> /dev/null 2>&1; sleep 60; done"
+autostart=true
+autorestart=true
+stopasgroup=true
+killasgroup=true
+user=root
+numprocs=1
+redirect_stderr=true
+stdout_logfile=/usr/share/microweber/virtualmin-plugin/storage/logs/scheduler.log
+stdout_logfile_maxbytes=5MB
+stdout_logfile_backups=3
+
+; ==========================================================
+; Group — manage all Microweber processes together
+; ==========================================================
+[group:microweber]
+programs=mw-queue-worker,mw-scheduler
+priority=999
+SUPERVISOR_CONF
+```
+
+### Step 5.3: Start Supervisor Processes
+
+```bash
+sudo supervisorctl reread
+sudo supervisorctl update
+sudo supervisorctl start microweber:*
+
+# Verify all processes running
+sudo supervisorctl status
+```
+
+Expected output:
+```
+microweber:mw-queue-worker_00   RUNNING   pid 12345, uptime 0:00:05
+microweber:mw-queue-worker_01   RUNNING   pid 12346, uptime 0:00:05
+microweber:mw-scheduler         RUNNING   pid 12347, uptime 0:00:05
+```
+
+### Step 5.4: Supervisor Management Commands
+
+```bash
+# View status
+sudo supervisorctl status microweber:*
+
+# Restart all
+sudo supervisorctl restart microweber:*
+
+# Restart just queue workers
+sudo supervisorctl restart microweber:mw-queue-worker_00 microweber:mw-queue-worker_01
+
+# Stop all
+sudo supervisorctl stop microweber:*
+
+# View logs
+sudo tail -f /usr/share/microweber/virtualmin-plugin/storage/logs/queue-worker.log
+sudo tail -f /usr/share/microweber/virtualmin-plugin/storage/logs/scheduler.log
+```
+
+---
+
+## Phase 6: Download Microweber Shared Files
+
+### Step 6.1: Create Shared Directory
+
+```bash
+sudo mkdir -p /usr/share/microweber/latest
+```
+
+### Step 6.2: Download via Dashboard
+
+1. Open `https://your-server-ip:8443/admin` (accept self-signed cert warning)
 2. Navigate to **Microweber Management → Version**
 3. Click **"Check for Updates"** / **"Download"**
-4. Wait for the download job to complete
 
 OR via CLI:
 
 ```bash
-cd /home/control/public_html
-sudo -u control php artisan microweber:download
+cd /usr/share/microweber/virtualmin-plugin
+sudo php artisan microweber:download
 ```
 
-### Step 3.3: Verify Installation
+### Step 6.3: Verify
 
 ```bash
 ls -la /usr/share/microweber/latest/
@@ -286,104 +574,43 @@ ls -la /usr/share/microweber/latest/
 
 ---
 
-## Phase 4: Configure Queue Worker (Required for Background Jobs)
+## Phase 7: Test the Complete Flow
 
-### Step 4.1: Set Up Supervisor
-
-```bash
-sudo apt install supervisor  # Debian/Ubuntu
-# or
-sudo dnf install supervisor  # RHEL/AlmaLinux
-
-sudo systemctl enable supervisor
-sudo systemctl start supervisor
-```
-
-### Step 4.2: Create Worker Config
-
-```ini
-# /etc/supervisor/conf.d/microweber-dashboard.conf
-
-[program:microweber-worker]
-process_name=%(program_name)s_%(process_num)02d
-command=php /home/control/public_html/artisan queue:work --sleep=3 --tries=3 --max-time=3600
-autostart=true
-autorestart=true
-stopasgroup=true
-killasgroup=true
-user=control
-numprocs=2
-redirect_stderr=true
-stdout_logfile=/home/control/public_html/storage/logs/worker.log
-stopwaitsecs=3600
-```
-
-### Step 4.3: Start Worker
+### Test 1: Access Dashboard
 
 ```bash
-sudo supervisorctl reread
-sudo supervisorctl update
-sudo supervisorctl start microweber-worker:*
+curl -k https://localhost:8443
+# Should return HTML (the Filament login page)
 ```
 
----
+Open browser: `https://your-server-ip:8443/admin`
 
-## Phase 5: Configure Scheduler (Required for Periodic Tasks)
-
-### Step 5.1: Add Cron Entry
+### Test 2: Create Domain with Microweber
 
 ```bash
-# As root or the domain user:
-echo "* * * * * cd /home/control/public_html && php artisan schedule:run >> /dev/null 2>&1" | sudo crontab -u control -
-```
-
-### Step 5.2: Verify Scheduler
-
-```bash
-sudo -u control php /home/control/public_html/artisan schedule:list
-```
-
----
-
-## Phase 6: Test the Complete Flow
-
-### Test 1: Create a Domain with Microweber
-
-```bash
-# Via CLI:
-sudo virtualmin create-domain \
-    --domain test.yourdomain.com \
-    --pass "testpass123" \
-    --plan "Microweber Plan" \
+# Via Virtualmin CLI (as root):
+virtualmin create-domain \
+    --domain test.example.com \
+    --pass "TestPass123!" \
+    --plan "Default Plan" \
     --features-from-plan
 ```
 
-Expected result:
-- Domain created with Linux user, Apache config, DNS
-- Microweber installed in `/home/test/microweber/`
-- `public_html` symlinked to `microweber/public`
-- Webhook sent to Laravel dashboard
-- `MicroweberInstallation` record created in dashboard DB
-- Site accessible at `https://test.yourdomain.com`
-
-### Test 2: Verify Dashboard
-
-1. Go to `https://control.yourdomain.com/admin`
-2. Navigate to **Microweber Management → Installations**
-3. Verify `test.yourdomain.com` appears in the list
-4. Click **"Open Microweber Admin"** → should open `https://test.yourdomain.com/admin`
+Check:
+- [ ] Domain created: `ls /home/test/`
+- [ ] MW installed: `ls /home/test/microweber/config/microweber.php`
+- [ ] Symlink: `ls -la /home/test/public_html` → points to `microweber/public`
+- [ ] Dashboard shows installation in Filament list
 
 ### Test 3: Delete Domain
 
 ```bash
-sudo virtualmin delete-domain --domain test.yourdomain.com
+virtualmin delete-domain --domain test.example.com
 ```
 
-Expected result:
-- Domain and all files removed by Virtualmin
-- Plugin `feature_delete()` runs cleanup
-- Webhook notifies Laravel dashboard
-- `MicroweberInstallation` record removed
+Check:
+- [ ] Files removed: `ls /home/test/` → not found
+- [ ] Dashboard record removed
 
 ---
 
@@ -392,71 +619,191 @@ Expected result:
 | Component | Path |
 |-----------|------|
 | **Virtualmin Plugin** | `/usr/libexec/webmin/virtualmin-microweber/` or `/usr/share/webmin/virtualmin-microweber/` |
-| **Laravel Dashboard** | `/home/control/public_html/` |
+| **Laravel Dashboard** | `/usr/share/microweber/virtualmin-plugin/` |
+| **Dashboard Database** | `/usr/share/microweber/virtualmin-plugin/database/database.sqlite` |
+| **Dashboard .env** | `/usr/share/microweber/virtualmin-plugin/.env` |
 | **Shared Microweber** | `/usr/share/microweber/latest/` |
 | **MW Installations** | `/home/{domain_user}/microweber/` |
-| **Queue Worker Logs** | `/home/control/public_html/storage/logs/worker.log` |
-| **Laravel Logs** | `/home/control/public_html/storage/logs/laravel.log` |
-| **Webmin Logs** | `/var/webmin/miniserv.log` |
+| **Nginx Config** | `/etc/nginx/sites-available/microweber-dashboard` |
+| **Nginx SSL Certs** | `/etc/nginx/ssl/microweber-virtualmin-plugin/` |
+| **Nginx Access Log** | `/var/log/nginx/microweber-dashboard-access.log` |
+| **Nginx Error Log** | `/var/log/nginx/microweber-dashboard-error.log` |
+| **PHP-FPM Pool** | `/etc/php/8.3/fpm/pool.d/microweber-dashboard.conf` |
+| **PHP-FPM Socket** | `/run/php/microweber-fpm.sock` |
+| **Supervisor Config** | `/etc/supervisor/conf.d/microweber-dashboard.conf` |
+| **Queue Worker Log** | `/usr/share/microweber/virtualmin-plugin/storage/logs/queue-worker.log` |
+| **Scheduler Log** | `/usr/share/microweber/virtualmin-plugin/storage/logs/scheduler.log` |
+| **Laravel Log** | `/usr/share/microweber/virtualmin-plugin/storage/logs/laravel.log` |
+| **PHP-FPM Error Log** | `/usr/share/microweber/virtualmin-plugin/storage/logs/php-fpm.log` |
 | **Plugin Config** | `/etc/webmin/virtualmin-microweber/config` |
+
+---
+
+## Quick Reference: Ports
+
+> [!WARNING]
+> Nginx must **ONLY** listen on 8443. Ports 80 and 443 belong to Apache (Virtualmin).
+> If Nginx takes over port 80/443, all hosted domains will go down.
+
+| Port | Service | Owner | Notes |
+|------|---------|-------|-------|
+| **80** | Apache | **Virtualmin** | ⛔ NEVER use for Nginx |
+| **443** | Apache | **Virtualmin** | ⛔ NEVER use for Nginx |
+| **8443** | Nginx | **Our dashboard** | ✅ Dashboard HTTPS |
+| **10000** | miniserv.pl | **Webmin** | Virtualmin admin panel |
+
+---
+
+## Quick Reference: Services to Manage
+
+```bash
+# Nginx (dashboard web server)
+sudo systemctl status nginx
+sudo systemctl restart nginx
+sudo nginx -t
+
+# PHP-FPM (dashboard PHP processing)
+sudo systemctl status php8.3-fpm
+sudo systemctl restart php8.3-fpm
+
+# Supervisor (queue workers + scheduler)
+sudo supervisorctl status microweber:*
+sudo supervisorctl restart microweber:*
+
+# Webmin (Virtualmin)
+sudo systemctl status webmin
+sudo systemctl restart webmin
+```
+
+---
+
+## Automated Install Script (All-in-One)
+
+```bash
+#!/bin/bash
+# install-microweber-manager.sh
+# Run as root on a Virtualmin server
+
+set -e
+
+echo "=== Microweber Manager Installer ==="
+echo ""
+
+# ---- Phase 1: Install system packages ----
+echo "[1/8] Installing system packages..."
+apt update -y
+apt install -y nginx supervisor php8.3-fpm php8.3-cli php8.3-sqlite3 \
+    php8.3-mbstring php8.3-xml php8.3-curl php8.3-zip php8.3-gd \
+    php8.3-intl php8.3-bcmath composer nodejs npm git
+
+# ---- CRITICAL: Remove Nginx default site (port 80 belongs to Apache!) ----
+echo "[2/8] Disabling Nginx default site (port 80/443 = Apache)..."
+rm -f /etc/nginx/sites-enabled/default
+rm -f /etc/nginx/conf.d/default.conf
+# Remove any server{} block listening on 80 from main config
+sed -i '/^[[:space:]]*server {/,/^[[:space:]]*}/{ /listen.*80/d; }' /etc/nginx/nginx.conf 2>/dev/null || true
+
+# ---- Phase 3: Create directories ----
+echo "[3/8] Creating directories..."
+mkdir -p /usr/share/microweber/virtualmin-plugin
+mkdir -p /usr/share/microweber/latest
+mkdir -p /etc/nginx/ssl/microweber-virtualmin-plugin
+
+# ---- Phase 4: SSL certificate ----
+echo "[4/8] Generating SSL certificate..."
+openssl req -x509 -nodes -days 3650 \
+    -newkey rsa:2048 \
+    -keyout /etc/nginx/ssl/microweber-virtualmin-plugin/server.key \
+    -out /etc/nginx/ssl/microweber-virtualmin-plugin/server.crt \
+    -subj "/C=US/ST=State/L=City/O=Microweber/CN=$(hostname -f)" 2>/dev/null
+
+# ---- Phase 5: Nginx config ----
+echo "[5/8] Configuring Nginx..."
+# (write the nginx config from Phase 2 above)
+# (enable the site)
+nginx -t && systemctl reload nginx
+
+# ---- Phase 6: PHP-FPM pool ----
+echo "[6/8] Configuring PHP-FPM..."
+# (write the FPM pool config from Phase 3 above)
+systemctl restart php8.3-fpm
+
+# ---- Phase 6: Supervisor ----
+echo "[6/7] Configuring Supervisor..."
+# (write the supervisor config from Phase 5 above)
+supervisorctl reread
+supervisorctl update
+
+# ---- Phase 7: Deploy Laravel ----
+echo "[7/7] Deploying Laravel dashboard..."
+cd /usr/share/microweber/virtualmin-plugin
+# git clone or copy files here
+composer install --no-dev --optimize-autoloader --no-interaction
+npm install && npm run build
+touch database/database.sqlite
+cp .env.example .env
+php artisan key:generate
+php artisan migrate --force
+php artisan config:cache
+php artisan route:cache
+php artisan view:cache
+
+# Start supervisor processes
+supervisorctl start microweber:*
+
+# Open firewall
+ufw allow 8443/tcp 2>/dev/null || firewall-cmd --permanent --add-port=8443/tcp 2>/dev/null
+ufw reload 2>/dev/null || firewall-cmd --reload 2>/dev/null
+
+echo ""
+echo "=== Installation Complete ==="
+echo "Dashboard: https://$(hostname -I | awk '{print $1}'):8443"
+echo "Run 'php artisan make:filament-user' to create admin account"
+```
 
 ---
 
 ## Troubleshooting
 
-### Plugin Not Showing in Features List
+### Nginx won't start
 
 ```bash
-# Check module is registered
-ls /usr/libexec/webmin/virtualmin-microweber/module.info
-
-# Restart Webmin
-sudo systemctl restart webmin
-
-# Check Webmin error log
-tail -f /var/webmin/miniserv.error
+sudo nginx -t                    # Check config syntax
+sudo journalctl -u nginx -n 50  # View logs
+sudo ss -tlnp | grep 8443       # Check if port is in use
 ```
 
-### Webhook Not Received
+### PHP-FPM socket not found
 
 ```bash
-# Check Laravel logs
-tail -f /home/control/public_html/storage/logs/laravel.log
-
-# Test webhook manually
-curl -X POST https://control.yourdomain.com/api/virtualmin/webhook \
-    -d "event=installed&domain=test.com&user=test&home=/home/test" \
-    -H "X-Webhook-Key: your_webhook_key"
+ls -la /run/php/microweber-fpm.sock        # Check socket exists
+sudo systemctl status php8.3-fpm           # Check FPM status
+sudo journalctl -u php8.3-fpm -n 50       # View FPM logs
 ```
 
-### Microweber Not Installing
+### Supervisor processes not starting
 
 ```bash
-# Check shared files exist
-ls /usr/share/microweber/latest/artisan
-
-# Run install script manually
-sudo -u domain_user /usr/libexec/webmin/virtualmin-microweber/scripts/install-microweber.sh \
-    /home/domain_user/microweber \
-    /usr/share/microweber/latest \
-    /home/domain_user/public_html \
-    domain_user \
-    domain_user \
-    php8.3 \
-    example.com
-
-# Check permissions
-ls -la /home/domain_user/
-ls -la /home/domain_user/microweber/
-ls -la /home/domain_user/public_html
+sudo supervisorctl status microweber:*     # Check status
+sudo supervisorctl tail mw-queue-worker_00 # View stdout
+sudo supervisorctl tail -f mw-queue-worker_00 stderr  # View stderr
+cat /usr/share/microweber/virtualmin-plugin/storage/logs/queue-worker.log
 ```
 
-### Permission Issues
+### Permission issues
 
 ```bash
-# Fix ownership
-sudo chown -R domain_user:domain_user /home/domain_user/microweber
-sudo chmod -R 755 /home/domain_user/microweber
-sudo chmod -R 775 /home/domain_user/microweber/storage
-sudo chmod -R 775 /home/domain_user/microweber/userfiles
+# Dashboard storage must be writable
+sudo chmod -R 775 /usr/share/microweber/virtualmin-plugin/storage
+sudo chmod -R 775 /usr/share/microweber/virtualmin-plugin/bootstrap/cache
+
+# SQLite database must be writable
+sudo chmod 664 /usr/share/microweber/virtualmin-plugin/database/database.sqlite
+```
+
+### Virtualmin CLI not found
+
+```bash
+which virtualmin                  # Should return /usr/sbin/virtualmin
+virtualmin list-domains --name-only   # Test it works
 ```

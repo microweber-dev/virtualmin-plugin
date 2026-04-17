@@ -1,6 +1,8 @@
 # TODO — PhyrePanel → Virtualmin Migration for Microweber
 
 > Full plan documents: [PLAN/00-overview.md](PLAN/00-overview.md)
+>
+> **Dashboard location**: `/usr/share/microweber/virtualmin-plugin` — runs as **root**, own **Nginx on :8443 with SSL**, uses **Virtualmin CLI** directly
 
 ---
 
@@ -19,7 +21,60 @@
 
 ---
 
-## Phase 2: Virtualmin Plugin (Perl)
+## Phase 2: Server Infrastructure (Nginx + SSL + Supervisor + PHP-FPM)
+
+> Reference: [PLAN/09-deployment.md](PLAN/09-deployment.md)
+
+### Nginx Setup (Dashboard Web Server on :8443)
+
+- [ ] Install Nginx (`apt install nginx` / `dnf install nginx`)
+- [ ] Generate self-signed SSL certificate → `/etc/nginx/ssl/microweber-virtualmin-plugin/`
+  - [ ] `openssl req -x509 ... -keyout server.key -out server.crt`
+  - [ ] Set permissions: `chmod 600 server.key`
+- [ ] (Optional) Obtain Let's Encrypt SSL via Virtualmin
+- [ ] Write Nginx site config → `/etc/nginx/sites-available/microweber-dashboard`
+  - [ ] Listen on port **8443** with SSL
+  - [ ] Root → `/usr/share/microweber/virtualmin-plugin/public`
+  - [ ] PHP-FPM socket → `/run/php/microweber-fpm.sock`
+  - [ ] `client_max_body_size 256M`
+  - [ ] Security headers (X-Frame-Options, CSP, etc.)
+  - [ ] Static asset caching
+- [ ] Enable site: `ln -sf ... sites-enabled/`
+- [ ] Test config: `nginx -t`
+- [ ] Open firewall port 8443 (`ufw allow 8443/tcp` / `firewall-cmd`)
+
+### PHP-FPM Pool (Runs as Root)
+
+- [ ] Install PHP 8.3 FPM + extensions (sqlite3, mbstring, xml, curl, zip, gd, intl, bcmath)
+- [ ] Create dedicated pool → `/etc/php/8.3/fpm/pool.d/microweber-dashboard.conf`
+  - [ ] `user = root` / `group = root`
+  - [ ] Socket: `/run/php/microweber-fpm.sock`
+  - [ ] Socket ownership: `www-data:www-data` (Nginx reads it)
+  - [ ] `pm = dynamic`, max_children=10
+  - [ ] `memory_limit = 256M`
+  - [ ] `open_basedir = /usr/share/microweber:/tmp:/usr/bin:/usr/local/bin`
+- [ ] Restart PHP-FPM: `systemctl restart php8.3-fpm`
+
+### Supervisor (Process Manager)
+
+- [ ] Install Supervisor (`apt install supervisor`)
+- [ ] Write config → `/etc/supervisor/conf.d/microweber-dashboard.conf`
+  - [ ] **mw-queue-worker** (x2 processes)
+    - [ ] `php artisan queue:work database --sleep=3 --tries=3 --max-time=3600`
+    - [ ] Runs as `root`
+    - [ ] Logs → `storage/logs/queue-worker.log`
+  - [ ] **mw-scheduler** (x1 process)
+    - [ ] Bash loop: `php artisan schedule:run` every 60s
+    - [ ] Runs as `root`
+    - [ ] Logs → `storage/logs/scheduler.log`
+  - [ ] **microweber group** — manages both programs together
+- [ ] `supervisorctl reread && supervisorctl update`
+- [ ] `supervisorctl start microweber:*`
+- [ ] Verify all processes RUNNING: `supervisorctl status`
+
+---
+
+## Phase 3: Virtualmin Plugin (Perl)
 
 > Reference: [PLAN/02-virtualmin-plugin.md](PLAN/02-virtualmin-plugin.md)
 
@@ -44,19 +99,18 @@
   - [ ] `scripts/install-microweber.sh` — MW installation script
   - [ ] `scripts/uninstall-microweber.sh` — MW uninstallation script
   - [ ] `scripts/scan-installations.sh` — scan for MW installations
-- [ ] Implement webhook notification to Laravel dashboard
+- [ ] Implement webhook notification to Laravel dashboard (localhost:8443)
 - [ ] Package as `.wbm.gz` for distribution
 - [ ] Test on Ubuntu 24.04 + Virtualmin
 - [ ] Test on AlmaLinux 9 + Virtualmin
-- [ ] Document installation in README
 
 ---
 
-## Phase 3: Laravel Dashboard — Infrastructure
+## Phase 4: Laravel Dashboard — Infrastructure
 
 > Reference: [PLAN/03-laravel-dashboard.md](PLAN/03-laravel-dashboard.md)
 
-### 3A. Remove PhyrePanel Code
+### 4A. Remove PhyrePanel Code
 
 - [ ] Remove PhyrePanel models
   - [ ] `App\Models\Domain`
@@ -71,187 +125,165 @@
   - [ ] `App\Models\PHPMyAdminSSOToken`
   - [ ] `App\Models\HostingSubscriptionFtpAccount`
 - [ ] Remove PhyrePanel actions & services
-  - [ ] `App\Actions\CreateLinuxWebUser`
-  - [ ] `App\Actions\GetLinuxUser`
-  - [ ] `App\Actions\ApacheWebsiteDelete`
+  - [ ] `App\Actions\CreateLinuxWebUser` / `GetLinuxUser` / `ApacheWebsiteDelete`
   - [ ] `App\Services\HostingSubscriptionService`
-- [ ] Remove PhyrePanel jobs
-  - [ ] `App\Jobs\ApacheBuild`
+- [ ] Remove PhyrePanel jobs: `App\Jobs\ApacheBuild`
 - [ ] Remove PhyrePanel infrastructure
-  - [ ] `App\ShellApi`
-  - [ ] `App\VirtualHosts\` (entire directory)
-  - [ ] `App\ApacheParser`
-  - [ ] `App\MasterDomain`
-  - [ ] `App\SupportedApplicationTypes`
-  - [ ] `App\Installers\` (directory)
-  - [ ] `App\ApiSDK\` (directory)
-  - [ ] `App\BackupStorage`
-- [ ] Remove PhyrePanel events
-  - [ ] `App\Events\DomainIsCreated`
-  - [ ] `App\Events\DomainIsDeleted`
-  - [ ] `App\Events\DomainIsChanged`
-  - [ ] `App\Events\ModelDomainDeleting`
-- [ ] Remove PhyrePanel Filament pages
-  - [ ] `App\Filament\` (core panel pages — replace with Virtualmin-focused ones)
-- [ ] Remove old PhyrePanel Microweber listeners
-  - [ ] `Modules\Microweber\Listeners\DomainIsCreatedListener`
-  - [ ] `Modules\Microweber\Listeners\DomainIsDeletedListener`
-  - [ ] `Modules\Microweber\Listeners\DomainIsChangedListener`
-- [ ] Remove PhyrePanel shell adapter
-  - [ ] `Modules\Microweber\Shell\Adapters\PhyreShellExecutor`
+  - [ ] `App\ShellApi`, `App\VirtualHosts\*`, `App\ApacheParser`
+  - [ ] `App\MasterDomain`, `App\SupportedApplicationTypes`
+  - [ ] `App\Installers\*`, `App\ApiSDK\*`, `App\BackupStorage`
+- [ ] Remove PhyrePanel events & listeners
+- [ ] Remove old Microweber listeners (PhyrePanel-specific)
+- [ ] Remove `PhyreShellExecutor`
 
-### 3B. Add Virtualmin Integration
+### 4B. Add Virtualmin CLI Integration
 
-- [ ] Install Virtualmin API package (`fintech-systems/virtualmin-api` or use Guzzle)
-- [ ] Create `config/virtualmin.php` configuration file
-- [ ] Add Virtualmin env vars to `.env.example`
-- [ ] Create `App\Services\VirtualminApiService`
-  - [ ] `listDomains()`
+- [ ] Create `config/virtualmin.php` — CLI paths, dashboard port, timeouts
+- [ ] Update `.env.example` with Virtualmin settings
+- [ ] Create `App\Services\VirtualminCliService` ★
+  - [ ] `listDomains()` → `virtualmin list-domains --name-only`
   - [ ] `getDomain()` / `getDomainUser()` / `getDomainHome()`
+  - [ ] `createDomain()` / `deleteDomain()`
   - [ ] `createDatabase()` / `deleteDatabase()` / `listDatabases()`
-  - [ ] `getPhpVersion()` / `setPhpVersion()`
+  - [ ] `getPhpVersion()` / `setPhpVersion()` / `listAvailablePhpVersions()`
   - [ ] `requestLetsEncrypt()`
   - [ ] `backupDomain()` / `restoreDomain()`
+  - [ ] `getServerInfo()` / `listPlans()`
+  - [ ] `enableFeature()` / `disableFeature()`
 - [ ] Create `App\Services\MicroweberInstallationService`
   - [ ] `onDomainCreated()` — MW installation logic (from old listener)
   - [ ] `onDomainDeleted()` — cleanup logic
   - [ ] `onDomainModified()` — cache clear logic
 - [ ] Create `App\Http\Controllers\VirtualminWebhookController`
-  - [ ] Handle `installed` event
-  - [ ] Handle `deleted` event
-  - [ ] Handle `modified` event
-- [ ] Create webhook security middleware
+- [ ] Create webhook security middleware (API key + localhost check)
 - [ ] Add webhook route to `routes/api.php`
 - [ ] Create `App\Microweber\Shell\Adapters\VirtualminShellExecutor`
 
 ---
 
-## Phase 4: Database Migrations
+## Phase 5: Database Migrations
 
 > Reference: [PLAN/08-database-migrations.md](PLAN/08-database-migrations.md)
 
 - [ ] Create migration: add `domain_name`, `system_username`, `home_directory`, `status` to `microweber_installations`
-- [ ] Create migration: drop `domain_id` column from `microweber_installations`
-- [ ] Create migration: drop PhyrePanel tables (domains, hosting_subscriptions, etc.)
-- [ ] Create migration: `virtualmin_webhook_logs` table (optional)
-- [ ] Update `MicroweberInstallation` model
-  - [ ] Add new fillable fields
-  - [ ] Add scopes (`active`, `forDomain`, `forUser`)
-  - [ ] Add accessors (`admin_url`, `frontend_url`, `public_path`, `storage_path`)
-  - [ ] Remove `domain()` relation (was FK to PhyrePanel domains table)
-- [ ] Run and verify migrations
+- [ ] Create migration: drop `domain_id` column
+- [ ] Create migration: drop PhyrePanel tables
+- [ ] Create migration: `virtualmin_webhook_logs` (optional)
+- [ ] Update `MicroweberInstallation` model (new fillable, scopes, accessors)
+- [ ] Run and verify migrations (SQLite)
 
 ---
 
-## Phase 5: Filament UI Updates
+## Phase 6: Filament UI Updates
 
 > Reference: [PLAN/06-filament-ui.md](PLAN/06-filament-ui.md)
 
-### Keep (no changes)
+### Keep (verify no PhyrePanel dependency)
 
-- [ ] Verify `Version` page works without PhyrePanel
-- [ ] Verify `Whitelabel` page works without PhyrePanel
-- [ ] Verify `EnvVars` page works without PhyrePanel
+- [ ] `Version` page
+- [ ] `Whitelabel` page
+- [ ] `EnvVars` page
 
 ### Adapt
 
-- [ ] Update `Settings` page — remove SSL-related setting
-- [ ] Update `Utilities` page — verify jobs work with new shell executor
-- [ ] Update `InstallationResource` — replace `domain.domain` with `domain_name`
-- [ ] Update `MicroweberCluster` — rename navigation group
+- [ ] `Settings` page — remove SSL setting
+- [ ] `Utilities` page — verify jobs work with new shell executor
+- [ ] `InstallationResource` — `domain.domain` → `domain_name`
+- [ ] `MicroweberCluster` — rename navigation group
 
 ### Build New
 
-- [ ] Create `Domains` page — list Virtualmin domains with MW status
-- [ ] Create `ServerStatus` widget — server overview dashboard
+- [ ] `Domains` page — list Virtualmin domains via CLI with MW status
+- [ ] `ServerStatus` widget — server overview
 
 ---
 
-## Phase 6: Update Jobs
+## Phase 7: Update Jobs
 
 > Reference: [PLAN/07-shell-and-permissions.md](PLAN/07-shell-and-permissions.md)
 
-- [ ] Update `RunInstallationCommands` job
-  - [ ] Replace `ShellApi::exec()` with `Process::run()`
-  - [ ] Get `system_username` from `MicroweberInstallation` model instead of `HostingSubscription`
-  - [ ] Update permission fix commands
-- [ ] Update `DownloadMicroweber` job
-  - [ ] Replace `ShellApi::exec()` with `Process::run()` for chmod
-  - [ ] Update shared path references
-- [ ] Verify `UpdateEnvVarsToWebsites` job — should work as-is
-- [ ] Verify `UpdateWhitelabelToWebsites` job — should work as-is
+- [ ] `RunInstallationCommands` — replace `ShellApi` with `Process`, get user from model
+- [ ] `DownloadMicroweber` — replace `ShellApi` with `Process`
+- [ ] Verify `UpdateEnvVarsToWebsites` — should work as-is
+- [ ] Verify `UpdateWhitelabelToWebsites` — should work as-is
 
 ---
 
-## Phase 7: Artisan Commands
+## Phase 8: Artisan Commands
 
-- [ ] Update `microweber:download` command
-- [ ] Update `microweber:reinstall-installations` command
-- [ ] Update `microweber:run-command` command
-- [ ] Update `microweber:run-vendor-assets-symlink` command
-- [ ] Create new command: `microweber:scan-installations` (using Virtualmin API)
+- [ ] Update `microweber:download`
+- [ ] Update `microweber:reinstall-installations`
+- [ ] Update `microweber:run-command`
+- [ ] Update `microweber:run-vendor-assets-symlink`
+- [ ] Create new: `microweber:scan-installations` (via filesystem scan)
 
 ---
 
-## Phase 8: Deployment Setup
+## Phase 9: Deployment & Install Script
 
 > Reference: [PLAN/09-deployment.md](PLAN/09-deployment.md)
 
-- [ ] Set up test Virtualmin server (Ubuntu 24.04 or AlmaLinux 9)
-- [ ] Install Virtualmin plugin on test server
-- [ ] Deploy Laravel dashboard as a Virtual Server
-- [ ] Configure Apache document root for Laravel
-- [ ] Set up Supervisor for queue workers
-- [ ] Set up cron for Laravel scheduler
-- [ ] Download Microweber shared files
-- [ ] Request SSL certificate for dashboard
+- [ ] Create automated install script (`install-microweber-manager.sh`)
+  - [ ] Auto-install Nginx + PHP-FPM + Supervisor
+  - [ ] Auto-generate SSL cert
+  - [ ] Auto-write all configs (Nginx, FPM pool, Supervisor)
+  - [ ] Auto-deploy Laravel app
+  - [ ] Auto-run migrations
+  - [ ] Auto-open firewall port
+- [ ] Test install script on fresh Ubuntu 24.04 + Virtualmin
+- [ ] Test install script on fresh AlmaLinux 9 + Virtualmin
+- [ ] Create uninstall script
 
 ---
 
-## Phase 9: Testing
+## Phase 10: Testing
 
 > Reference: [PLAN/10-testing.md](PLAN/10-testing.md)
 
 ### Unit Tests
 
-- [ ] `VirtualminApiServiceTest` — API calls with HTTP mocking
+- [ ] `VirtualminCliServiceTest` — CLI command mocking
 - [ ] `MicroweberInstallationServiceTest` — domain lifecycle handlers
-- [ ] `MicroweberInstallationTest` — model scopes, accessors, fillable
-- [ ] `VirtualminShellExecutorTest` — shell execution adapter
+- [ ] `MicroweberInstallationTest` — model scopes, accessors
+- [ ] `VirtualminShellExecutorTest` — shell execution
 
 ### Integration Tests
 
-- [ ] `VirtualminWebhookTest` — webhook endpoint auth + handlers
+- [ ] `VirtualminWebhookTest` — webhook auth + handlers
 - [ ] `MigrationTest` — schema validation
+
+### Infrastructure Tests
+
+- [ ] Nginx serves dashboard on :8443 with SSL
+- [ ] PHP-FPM pool runs as root, socket exists
+- [ ] Supervisor processes all RUNNING
+- [ ] Queue worker processes jobs
+- [ ] Scheduler runs tasks
 
 ### Manual Tests (on test server)
 
 - [ ] Plugin registration in Virtualmin
-- [ ] Domain creation with MW feature
-- [ ] Domain deletion with cleanup
-- [ ] Feature links in Virtualmin domain menu
-- [ ] Backup & restore with MW
-- [ ] MySQL database provisioning
-- [ ] SQLite database provisioning
-- [ ] Symlink installation type
-- [ ] Standalone installation type
-- [ ] Whitelabel apply to all sites
-- [ ] Env vars apply to all sites
-- [ ] Bulk cache clear
-- [ ] Bulk composer dump
-- [ ] Version update/download
-- [ ] Dashboard accessible and functional
+- [ ] Domain create with MW feature → auto-install
+- [ ] Domain delete → cleanup
+- [ ] Feature links in domain menu
+- [ ] Backup & restore
+- [ ] MySQL + SQLite database modes
+- [ ] Symlink + standalone install types
+- [ ] Whitelabel apply
+- [ ] Env vars apply
+- [ ] Bulk utilities (cache clear, composer dump, etc.)
+- [ ] Version download/update
 
 ---
 
-## Phase 10: Documentation & Packaging
+## Phase 11: Documentation & Packaging
 
-- [ ] Update project `README.md` with Virtualmin-specific content
+- [ ] Update project `README.md`
 - [ ] Write plugin installation guide
-- [ ] Write Laravel dashboard admin guide
-- [ ] Create `.wbm.gz` package for Virtualmin plugin
-- [ ] Create deployment script/ansible playbook
-- [ ] Tag v1.0.0 release
+- [ ] Write admin user guide
+- [ ] Create `.wbm.gz` Virtualmin plugin package
+- [ ] Create automated installer script
+- [ ] Tag `v1.0.0` release
 
 ---
 
@@ -259,14 +291,14 @@
 
 | Document | Description |
 |----------|-------------|
-| [00-overview.md](PLAN/00-overview.md) | Architecture overview & project summary |
+| [00-overview.md](PLAN/00-overview.md) | Architecture overview & key decisions |
 | [01-phyre-audit.md](PLAN/01-phyre-audit.md) | Complete PhyrePanel module audit |
 | [02-virtualmin-plugin.md](PLAN/02-virtualmin-plugin.md) | Perl plugin design & code |
-| [03-laravel-dashboard.md](PLAN/03-laravel-dashboard.md) | Laravel API services & webhook controller |
+| [03-laravel-dashboard.md](PLAN/03-laravel-dashboard.md) | Laravel CLI service, webhook controller, installation service |
 | [04-domain-lifecycle.md](PLAN/04-domain-lifecycle.md) | Event flow & sequence diagrams |
 | [05-microweber-installer.md](PLAN/05-microweber-installer.md) | MW installation logic deep dive |
 | [06-filament-ui.md](PLAN/06-filament-ui.md) | Filament page migration details |
 | [07-shell-and-permissions.md](PLAN/07-shell-and-permissions.md) | Shell execution & file permissions |
 | [08-database-migrations.md](PLAN/08-database-migrations.md) | Database schema changes |
-| [09-deployment.md](PLAN/09-deployment.md) | Server deployment guide |
+| [09-deployment.md](PLAN/09-deployment.md) | Nginx + SSL + PHP-FPM + Supervisor deployment guide |
 | [10-testing.md](PLAN/10-testing.md) | Test plan & checklists |

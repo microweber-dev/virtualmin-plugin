@@ -1,6 +1,6 @@
-# 03 — Laravel Dashboard: Virtualmin API Integration
+# 03 — Laravel Dashboard: Virtualmin CLI Integration
 
-> **Purpose**: Replace all PhyrePanel infrastructure calls with Virtualmin Remote API calls while keeping the Microweber-specific management logic.
+> **Purpose**: Replace all PhyrePanel infrastructure calls with **direct Virtualmin CLI commands** executed as root. The dashboard lives at `/usr/share/microweber/virtualmin-plugin` and has its own Nginx web server.
 
 ---
 
@@ -12,73 +12,143 @@ BEFORE (PhyrePanel):
   Laravel App → Eloquent Models (Domain, HostingSubscription, etc.) → SQLite/MySQL
 
 AFTER (Virtualmin):
-  Laravel App → VirtualminApiService → Virtualmin Remote API (port 10000)
-  Laravel App → Eloquent Models (MicroweberInstallation only) → SQLite/MySQL
-  Virtualmin Plugin → Webhooks → Laravel App API endpoints
+  Laravel App (as ROOT at /usr/share/microweber/virtualmin-plugin)
+    → Process::run('virtualmin create-domain ...') → Virtualmin CLI
+    → Eloquent Models (MicroweberInstallation only) → SQLite
+  Virtualmin Plugin → Webhook/Direct DB → Laravel App
+```
+
+### Key Differences from Previous Plan
+
+| Aspect | Previous Plan | Updated Plan |
+|--------|--------------|--------------|
+| **Location** | `/home/control/public_html` (as a Virtual Server) | `/usr/share/microweber/virtualmin-plugin` (system-level) |
+| **Runs as** | Domain user | **root** |
+| **Web server** | Domain's Apache vhost | **Own Nginx on port 8443 with SSL** |
+| **Virtualmin access** | Remote API (HTTP to port 10000) | **CLI commands directly** (`virtualmin ...`) |
+| **Database** | MySQL (domain's DB) | **SQLite** at `database/database.sqlite` |
+| **Supervisor** | Queue worker only | **Full stack**: PHP-FPM/serve + queue + scheduler |
+
+---
+
+## Installation Location
+
+```
+/usr/share/microweber/
+├── latest/                              ← Shared MW app (downloaded)
+│   ├── artisan
+│   ├── config/
+│   ├── public/
+│   ├── src/
+│   ├── vendor/
+│   ├── Modules/
+│   └── Templates/
+└── virtualmin-plugin/                   ← THIS LARAVEL APP
+    ├── app/
+    ├── artisan
+    ├── bootstrap/
+    ├── composer.json
+    ├── config/
+    ├── database/
+    │   └── database.sqlite              ← Local SQLite database
+    ├── public/
+    │   └── index.php                    ← Nginx serves this
+    ├── resources/
+    ├── routes/
+    ├── storage/
+    │   ├── logs/
+    │   ├── framework/
+    │   └── app/
+    ├── vendor/
+    ├── .env
+    └── node_modules/                    ← (after npm install + build)
 ```
 
 ---
 
-## New Dependencies to Install
+## New Service: `VirtualminCliService`
 
-```bash
-# Option A: Use fintech-systems package (recommended)
-composer require fintech-systems/virtualmin-api
+Uses direct CLI commands instead of Remote API. Runs as root so no `sudo` needed.
 
-# Option B: Use raw Guzzle (already in Laravel)
-# No additional package needed — use Http facade
-```
-
----
-
-## New Service: `VirtualminApiService`
-
-### File: `app/Services/VirtualminApiService.php`
+### File: `app/Services/VirtualminCliService.php`
 
 ```php
 <?php
 
 namespace App\Services;
 
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Process;
 
-class VirtualminApiService
+class VirtualminCliService
 {
-    protected string $host;
-    protected string $username;
-    protected string $password;
-    protected bool $verifySsl;
-
-    public function __construct()
+    /**
+     * Run a virtualmin CLI command and return parsed JSON output.
+     */
+    protected function run(string $program, array $params = []): array
     {
-        $this->host = config('virtualmin.host', 'https://localhost:10000');
-        $this->username = config('virtualmin.username', 'root');
-        $this->password = config('virtualmin.password', '');
-        $this->verifySsl = config('virtualmin.verify_ssl', false);
+        $args = ['virtualmin', $program];
+
+        foreach ($params as $key => $value) {
+            if ($value === '' || $value === true) {
+                $args[] = "--{$key}";
+            } else {
+                $args[] = "--{$key}";
+                $args[] = $value;
+            }
+        }
+
+        // Add --json flag for parseable output
+        $args[] = '--json';
+
+        $commandLine = implode(' ', array_map('escapeshellarg', $args));
+
+        Log::debug("Virtualmin CLI: $commandLine");
+
+        $result = Process::timeout(120)->run($commandLine);
+
+        if ($result->failed()) {
+            Log::error("Virtualmin CLI failed: $commandLine", [
+                'exit_code' => $result->exitCode(),
+                'stderr' => $result->errorOutput(),
+                'stdout' => $result->output(),
+            ]);
+        }
+
+        // Try to parse as JSON, fall back to raw output
+        $json = json_decode($result->output(), true);
+        if ($json !== null) {
+            return $json;
+        }
+
+        return [
+            'status' => $result->successful() ? 'success' : 'error',
+            'output' => $result->output(),
+            'error' => $result->errorOutput(),
+            'exit_code' => $result->exitCode(),
+        ];
     }
 
     /**
-     * Call Virtualmin Remote API
+     * Run a virtualmin command and return raw text output (for commands without --json).
      */
-    protected function call(string $program, array $params = []): array
+    protected function runRaw(string $program, array $params = []): string
     {
-        $params['program'] = $program;
-        $params['json'] = 1;
+        $args = ['virtualmin', $program];
 
-        $response = Http::withBasicAuth($this->username, $this->password)
-            ->withOptions(['verify' => $this->verifySsl])
-            ->get("{$this->host}/virtual-server/remote.cgi", $params);
-
-        if ($response->failed()) {
-            Log::error("Virtualmin API call failed: $program", [
-                'status' => $response->status(),
-                'body' => $response->body()
-            ]);
-            throw new \Exception("Virtualmin API call failed: {$response->status()}");
+        foreach ($params as $key => $value) {
+            if ($value === '' || $value === true) {
+                $args[] = "--{$key}";
+            } else {
+                $args[] = "--{$key}";
+                $args[] = $value;
+            }
         }
 
-        return $response->json();
+        $commandLine = implode(' ', array_map('escapeshellarg', $args));
+        $result = Process::timeout(120)->run($commandLine);
+
+        return $result->output();
     }
 
     // ============================================================
@@ -87,39 +157,62 @@ class VirtualminApiService
 
     public function listDomains(): array
     {
-        return $this->call('list-domains', [
-            'name-only' => '',
-        ]);
+        $output = $this->runRaw('list-domains', ['name-only' => true]);
+        $domains = array_filter(array_map('trim', explode("\n", $output)));
+        return $domains;
     }
 
     public function getDomain(string $domain): ?array
     {
-        $result = $this->call('list-domains', [
+        return $this->run('list-domains', [
             'domain' => $domain,
-            'multiline' => '',
+            'multiline' => true,
         ]);
-        return $result['data'][0] ?? null;
     }
 
-    public function createDomain(array $params): array
+    public function createDomain(string $domain, string $password, array $extra = []): array
     {
-        return $this->call('create-domain', $params);
+        $params = array_merge([
+            'domain' => $domain,
+            'pass' => $password,
+            'web' => true,
+            'dns' => true,
+            'unix' => true,
+        ], $extra);
+
+        return $this->run('create-domain', $params);
     }
 
     public function deleteDomain(string $domain): array
     {
-        return $this->call('delete-domain', [
+        return $this->run('delete-domain', ['domain' => $domain]);
+    }
+
+    public function getDomainUser(string $domain): ?string
+    {
+        $output = $this->runRaw('list-domains', [
             'domain' => $domain,
+            'user-only' => true,
         ]);
+        return trim($output) ?: null;
+    }
+
+    public function getDomainHome(string $domain): ?string
+    {
+        $output = $this->runRaw('list-domains', [
+            'domain' => $domain,
+            'home-only' => true,
+        ]);
+        return trim($output) ?: null;
     }
 
     // ============================================================
-    // Database Management (replaces App\Models\Database)
+    // Database Management
     // ============================================================
 
     public function createDatabase(string $domain, string $dbName, string $type = 'mysql'): array
     {
-        return $this->call('create-database', [
+        return $this->run('create-database', [
             'domain' => $domain,
             'name' => $dbName,
             'type' => $type,
@@ -128,7 +221,7 @@ class VirtualminApiService
 
     public function deleteDatabase(string $domain, string $dbName, string $type = 'mysql'): array
     {
-        return $this->call('delete-database', [
+        return $this->run('delete-database', [
             'domain' => $domain,
             'name' => $dbName,
             'type' => $type,
@@ -137,25 +230,7 @@ class VirtualminApiService
 
     public function listDatabases(string $domain): array
     {
-        return $this->call('list-databases', [
-            'domain' => $domain,
-        ]);
-    }
-
-    // ============================================================
-    // User Management (replaces CreateLinuxWebUser)
-    // ============================================================
-
-    public function getDomainUser(string $domain): ?string
-    {
-        $d = $this->getDomain($domain);
-        return $d['values']['username'][0] ?? null;
-    }
-
-    public function getDomainHome(string $domain): ?string
-    {
-        $d = $this->getDomain($domain);
-        return $d['values']['home_directory'][0] ?? null;
+        return $this->run('list-databases', ['domain' => $domain]);
     }
 
     // ============================================================
@@ -164,29 +239,39 @@ class VirtualminApiService
 
     public function getPhpVersion(string $domain): ?string
     {
-        $result = $this->call('list-php-versions', [
-            'domain' => $domain,
-        ]);
-        return $result['data'][0]['values']['version'][0] ?? null;
+        $output = $this->runRaw('list-php-versions', ['domain' => $domain]);
+        // Parse version from output
+        if (preg_match('/(\d+\.\d+)/', $output, $matches)) {
+            return $matches[1];
+        }
+        return null;
     }
 
     public function setPhpVersion(string $domain, string $version): array
     {
-        return $this->call('set-php-directory', [
+        return $this->run('set-php-directory', [
             'domain' => $domain,
             'version' => $version,
         ]);
     }
 
+    public function listAvailablePhpVersions(): array
+    {
+        $output = $this->runRaw('list-available-php', []);
+        $versions = array_filter(array_map('trim', explode("\n", $output)));
+        return $versions;
+    }
+
     // ============================================================
-    // SSL Management (replaces SSLManager module)
+    // SSL Management
     // ============================================================
 
     public function requestLetsEncrypt(string $domain): array
     {
-        return $this->call('generate-letsencrypt-cert', [
+        return $this->run('generate-letsencrypt-cert', [
             'domain' => $domain,
-            'renew' => 2,  // auto-renew in 2 months
+            'renew' => '2',
+            'web' => true,
         ]);
     }
 
@@ -196,19 +281,53 @@ class VirtualminApiService
 
     public function backupDomain(string $domain, string $dest): array
     {
-        return $this->call('backup-domain', [
+        return $this->run('backup-domain', [
             'domain' => $domain,
             'dest' => $dest,
-            'all-features' => '',
+            'all-features' => true,
         ]);
     }
 
     public function restoreDomain(string $domain, string $source): array
     {
-        return $this->call('restore-domain', [
+        return $this->run('restore-domain', [
             'domain' => $domain,
             'source' => $source,
-            'all-features' => '',
+            'all-features' => true,
+        ]);
+    }
+
+    // ============================================================
+    // Server Info
+    // ============================================================
+
+    public function getServerInfo(): array
+    {
+        return $this->run('info', []);
+    }
+
+    public function listPlans(): array
+    {
+        return $this->run('list-plans', []);
+    }
+
+    // ============================================================
+    // Feature Management
+    // ============================================================
+
+    public function enableFeature(string $domain, string $feature): array
+    {
+        return $this->run('enable-feature', [
+            'domain' => $domain,
+            $feature => true,
+        ]);
+    }
+
+    public function disableFeature(string $domain, string $feature): array
+    {
+        return $this->run('disable-feature', [
+            'domain' => $domain,
+            $feature => true,
         ]);
     }
 }
@@ -222,33 +341,71 @@ class VirtualminApiService
 <?php
 
 return [
-    'host' => env('VIRTUALMIN_HOST', 'https://localhost:10000'),
-    'username' => env('VIRTUALMIN_USER', 'root'),
-    'password' => env('VIRTUALMIN_PASS', ''),
-    'verify_ssl' => env('VIRTUALMIN_VERIFY_SSL', false),
+    // Dashboard port (Nginx)
+    'dashboard_port' => env('MW_DASHBOARD_PORT', 8443),
+    'dashboard_url' => env('MW_DASHBOARD_URL', 'https://localhost:8443'),
 
-    // Dashboard URL (used by Virtualmin plugin for links)
-    'dashboard_url' => env('VIRTUALMIN_DASHBOARD_URL', 'https://localhost:8443'),
+    // Virtualmin binary path (usually just 'virtualmin' in PATH when root)
+    'cli_path' => env('VIRTUALMIN_CLI_PATH', 'virtualmin'),
+
+    // CLI timeout in seconds
+    'cli_timeout' => env('VIRTUALMIN_CLI_TIMEOUT', 120),
+
+    // Webhook security
+    'webhook_key' => env('VIRTUALMIN_WEBHOOK_KEY', ''),
+
+    // Paths
+    'app_path' => '/usr/share/microweber/virtualmin-plugin',
+    'shared_mw_path' => '/usr/share/microweber/latest',
 ];
 ```
 
 ---
 
-## `.env` Additions
+## `.env` File
+
+Located at `/usr/share/microweber/virtualmin-plugin/.env`:
 
 ```env
-VIRTUALMIN_HOST=https://your-server:10000
-VIRTUALMIN_USER=root
-VIRTUALMIN_PASS=your_secure_password
-VIRTUALMIN_VERIFY_SSL=false
-VIRTUALMIN_DASHBOARD_URL=https://control.yourdomain.com
+APP_NAME="Microweber Manager"
+APP_ENV=production
+APP_KEY=base64:GENERATE_THIS
+APP_DEBUG=false
+APP_URL=https://localhost:8443
+
+# SQLite database (local, no MySQL dependency for the dashboard itself)
+DB_CONNECTION=sqlite
+DB_DATABASE=/usr/share/microweber/virtualmin-plugin/database/database.sqlite
+
+# Dashboard web server port
+MW_DASHBOARD_PORT=8443
+MW_DASHBOARD_URL=https://your-server-ip:8443
+
+# Virtualmin CLI (no credentials needed — running as root)
+VIRTUALMIN_CLI_PATH=virtualmin
+VIRTUALMIN_CLI_TIMEOUT=120
+
+# Webhook security
+VIRTUALMIN_WEBHOOK_KEY=generate_a_random_key_here
+
+# Microweber shared paths
+MW_SHARED_APP=/usr/share/microweber/latest
+MW_SHARED_MODULES=/usr/share/microweber/latest/Modules
+MW_SHARED_TEMPLATES=/usr/share/microweber/latest/Templates
+
+# Queue (use database driver with SQLite, or Redis if available)
+QUEUE_CONNECTION=database
+
+# Logging
+LOG_CHANNEL=daily
+LOG_LEVEL=info
 ```
 
 ---
 
-## New: Webhook Controller
+## Webhook Controller (from Virtualmin Plugin)
 
-The Virtualmin plugin sends webhook notifications when domains are created/deleted/modified:
+Since the dashboard runs on its own port, the Virtualmin plugin sends webhooks to `https://localhost:8443/api/virtualmin/webhook`:
 
 ### File: `app/Http/Controllers/VirtualminWebhookController.php`
 
@@ -284,18 +441,9 @@ class VirtualminWebhookController extends Controller
 }
 ```
 
-### Route: `routes/api.php`
-
-```php
-Route::post('/virtualmin/webhook', [VirtualminWebhookController::class, 'handle'])
-    ->middleware('api.key');  // Simple API key auth
-```
-
 ---
 
-## New: `MicroweberInstallationService`
-
-Replaces the logic from `DomainIsCreatedListener`:
+## `MicroweberInstallationService` (Updated for CLI)
 
 ### File: `app/Services/MicroweberInstallationService.php`
 
@@ -307,13 +455,13 @@ namespace App\Services;
 use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Process;
-use Modules\Microweber\App\Models\MicroweberInstallation;
+use App\Models\MicroweberInstallation;
 
 class MicroweberInstallationService
 {
-    protected VirtualminApiService $virtualmin;
+    protected VirtualminCliService $virtualmin;
 
-    public function __construct(VirtualminApiService $virtualmin)
+    public function __construct(VirtualminCliService $virtualmin)
     {
         $this->virtualmin = $virtualmin;
     }
@@ -331,19 +479,23 @@ class MicroweberInstallationService
         if ($dbDriver === 'mysql') {
             try {
                 $dbName = 'mw' . time();
+                // CLI command — we're already root, no auth needed
                 $this->virtualmin->createDatabase($domain, $dbName, 'mysql');
                 $dbCredentials = [
                     'driver' => 'mysql',
                     'host' => 'localhost',
-                    'name' => $dbName,
+                    'name' => "{$user}_{$dbName}",
                     'user' => $user,
-                    'password' => '', // Virtualmin sets domain user's MySQL password
+                    'password' => '', // Virtualmin sets this
                 ];
             } catch (\Exception $e) {
-                Log::warning("MySQL creation failed for $domain, falling back to SQLite");
+                Log::warning("MySQL creation failed for $domain, falling back to SQLite: " . $e->getMessage());
                 $dbDriver = 'sqlite';
             }
         }
+
+        // Get PHP version from Virtualmin
+        $phpVersion = $this->virtualmin->getPhpVersion($domain) ?? '8.3';
 
         // Use shared-server-scripts MicroweberInstaller
         $installer = new \MicroweberPackages\SharedServerScripts\MicroweberInstaller();
@@ -354,14 +506,12 @@ class MicroweberInstallationService
         $installer->setLanguage($settings['default_installation_language'] ?? 'en');
         $installer->setAppUrl($domain);
 
-        // Installation type
         if (($settings['default_installation_type'] ?? 'symlink') === 'symlink') {
             $installer->setSymlinkInstallation();
         } else {
             $installer->setStandaloneInstallation();
         }
 
-        // Database config
         if ($dbDriver === 'mysql' && !empty($dbCredentials)) {
             $installer->setDatabaseDriver('mysql');
             $installer->setDatabaseHost($dbCredentials['host']);
@@ -372,36 +522,29 @@ class MicroweberInstallationService
             $installer->setDatabaseDriver('sqlite');
         }
 
-        // Admin credentials
         $username = Str::random(8);
         $installer->setAdminEmail($username . '@' . $domain);
         $installer->setAdminUsername($username);
         $installer->setAdminPassword(Str::random(8));
-
-        // PHP binary
-        $phpVersion = $this->virtualmin->getPhpVersion($domain) ?? '8.3';
         $installer->setPhpSbin('php' . $phpVersion);
 
-        // Run installation
         $status = $installer->run();
 
         if (isset($status['success']) && $status['success']) {
-            // Record installation
             $installation = MicroweberInstallation::create([
                 'domain_name' => $domain,
+                'system_username' => $user,
+                'home_directory' => $home,
                 'installation_path' => $installPath,
                 'app_version' => 'latest',
                 'installation_type' => ($settings['default_installation_type'] ?? 'symlink'),
-                'system_username' => $user,
+                'status' => 'active',
             ]);
 
-            // Apply whitelabel
             $this->applyWhitelabel($installPath);
-
-            // Apply env vars
             $this->applyEnvVars($installation);
 
-            Log::info("Microweber installed successfully for $domain");
+            Log::info("Microweber installed successfully for $domain at $installPath");
         } else {
             Log::error("Microweber installation failed for $domain", $status ?? []);
         }
@@ -418,10 +561,8 @@ class MicroweberInstallationService
         $installation = MicroweberInstallation::where('domain_name', $domain)->first();
         if (!$installation) return;
 
-        // Clear Microweber cache
-        $result = Process::run(
-            "sudo -u $user php {$installation->installation_path}/artisan cache:clear"
-        );
+        // Running as root — can execute directly
+        Process::run("sudo -u $user php {$installation->installation_path}/artisan cache:clear");
 
         Log::info("Microweber cache cleared for $domain");
     }
@@ -462,7 +603,6 @@ class MicroweberInstallationService
                     $envVars[trim($key)] = trim($value);
                 }
             }
-
             $envApply->applyEnvVars($envVars);
         } catch (\Exception $e) {
             Log::warning("Env vars apply failed: " . $e->getMessage());
@@ -473,68 +613,13 @@ class MicroweberInstallationService
 
 ---
 
-## Models to Remove (PhyrePanel-specific)
+## Files to Remove from Laravel App (Same as Before)
 
-| Model | Replacement |
-|-------|-------------|
-| `App\Models\Domain` | `VirtualminApiService::getDomain()` |
-| `App\Models\HostingSubscription` | Virtualmin Virtual Server |
-| `App\Models\HostingPlan` | Virtualmin Plan |
-| `App\Models\Database` | `VirtualminApiService::createDatabase()` |
-| `App\Models\DatabaseUser` | Virtualmin manages DB users |
-| `App\Models\PhyreServer` | Removed (no multi-server) |
-| `App\Models\Customer` | Keep but simplify (remove Phyre API sync) |
-| `App\Models\Backup` | `VirtualminApiService::backupDomain()` |
-| `App\Models\CronJob` | Virtualmin manages cron |
-| `App\Models\DomainSslCertificate` | `VirtualminApiService::requestLetsEncrypt()` |
+All PhyrePanel-specific models, actions, jobs, events, and infrastructure code — see [01-phyre-audit.md](./01-phyre-audit.md) for the full list.
 
 ---
 
-## Files to Remove from Laravel App
-
-```
-app/Actions/CreateLinuxWebUser.php       → Virtualmin creates users
-app/Actions/GetLinuxUser.php             → Virtualmin manages users
-app/Actions/ApacheWebsiteDelete.php      → Virtualmin manages Apache
-app/Jobs/ApacheBuild.php                 → Virtualmin manages Apache
-app/VirtualHosts/                        → Entire directory (Virtualmin manages vhosts)
-app/ShellApi.php                         → Replace with Symfony Process
-app/MasterDomain.php                     → Virtualmin handles
-app/SupportedApplicationTypes.php        → Virtualmin handles PHP versions
-app/ApacheParser.php                     → Virtualmin handles Apache
-app/Installers/                          → PhyrePanel-specific
-app/Events/DomainIsCreated.php           → Webhooks from plugin
-app/Events/DomainIsDeleted.php           → Webhooks from plugin
-app/Events/DomainIsChanged.php           → Webhooks from plugin
-app/Events/ModelDomainDeleting.php       → Not needed
-app/Models/Domain.php                    → VirtualminApiService
-app/Models/HostingSubscription.php       → Virtualmin
-app/Models/HostingPlan.php               → Virtualmin
-app/Models/Database.php                  → VirtualminApiService
-app/Models/DatabaseUser.php              → Virtualmin
-app/Models/PhyreServer.php              → Removed
-app/Models/DomainSslCertificate.php     → Virtualmin
-app/Models/Backup.php                    → Virtualmin
-app/Models/HostingSubscriptionBackup.php → Virtualmin
-app/Models/HostingSubscriptionFtpAccount.php → Virtualmin
-app/Models/RemoteBackupServer.php        → Virtualmin
-app/Models/RemoteDatabaseServer.php      → Virtualmin
-app/Models/GitRepository.php             → Optional, keep if needed
-app/Models/GitSshKey.php                 → Optional, keep if needed
-app/Models/CronJob.php                   → Virtualmin
-app/Models/FileItem.php                  → Optional
-app/Models/PHPMyAdminSSOToken.php        → Virtualmin phpMyAdmin integration
-app/ApiSDK/                              → PhyrePanel API SDK — remove
-app/BackupStorage.php                    → Virtualmin backups
-app/Filament/                            → PhyrePanel admin UI — rebuild for Virtualmin
-app/Services/HostingSubscriptionService.php → VirtualminApiService
-```
-
----
-
-## New Shell Executor
-
-### File: `app/Microweber/Shell/Adapters/VirtualminShellExecutor.php`
+## New Shell Executor (Simplified — Running as Root)
 
 ```php
 <?php
@@ -548,15 +633,39 @@ class VirtualminShellExecutor implements IShellExecutor
 {
     public function executeFile(string $file, array $args): mixed
     {
-        $result = Process::run($file . ' ' . implode(' ', array_map('escapeshellarg', $args)));
-        return $result->output();
+        // Running as root — direct execution
+        $command = $file . ' ' . implode(' ', array_map('escapeshellarg', $args));
+        $result = Process::timeout(300)->run($command);
+
+        return [
+            'output' => $result->output(),
+            'exit_code' => $result->exitCode(),
+        ];
     }
 
     public function executeCommand(array $command, $path, $args): mixed
     {
         $commandLine = implode(' ', $command);
-        $result = Process::path($path)->run($commandLine);
-        return $result->output();
+        $result = Process::path($path)->timeout(300)->run($commandLine);
+
+        return [
+            'output' => $result->output(),
+            'exit_code' => $result->exitCode(),
+        ];
     }
 }
 ```
+
+---
+
+## Why CLI Over Remote API?
+
+| Factor | CLI (our choice) | Remote API |
+|--------|-----------------|------------|
+| **Auth** | None needed (running as root) | Requires user/pass or API key |
+| **Speed** | Faster (no HTTP overhead) | Slower (HTTP + TLS) |
+| **Reliability** | No network dependency | Port 10000 must be reachable |
+| **Security** | Already root, no credentials stored | Must store root password in `.env` |
+| **Flexibility** | Full `virtualmin` CLI options | Limited to what Remote API exposes |
+| **JSON output** | `--json` flag available | Always JSON |
+| **Complexity** | Simpler (just shell exec) | Requires HTTP client setup |
