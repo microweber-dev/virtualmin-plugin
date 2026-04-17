@@ -136,6 +136,33 @@ plugin, and the tooling used to reproduce it.
   worker instances and the scheduler all named correctly, and every
   pid belongs to root.
 
+## Queue Worker (Supervisor + database queue)
+
+- End-to-end smoke test in an `ubuntu:24.04` container with
+  `supervisor`, `php-cli`, `php-sqlite3`, plus the standard Laravel
+  PHP extensions. Steps:
+  1. Booted the real Laravel app from `/work`, ran
+     `php artisan key:generate && php artisan migrate` against a
+     fresh SQLite DB so the `jobs` table is empty.
+  2. Installed our supervisor config with the path patched to the
+     repo checkout. `supervisord` brought up
+     `mw-queue-worker_00`, `mw-queue-worker_01`, and `mw-scheduler`,
+     all RUNNING.
+  3. Ran `scripts/verify-dashboard-queue-worker.sh --app-dir=/work`.
+- All checks PASS:
+  - supervisor reports `mw-queue-worker_00` RUNNING
+  - `artisan` present at the deployed app dir
+  - `jobs` table is reachable, baseline 0
+  - dispatch + execute marker job: marker file appeared after 1s
+    (closure was serialized to the database queue, dequeued by the
+    supervisor-managed worker, and executed)
+  - queue drained back to 0
+- Implementation note: the script writes a small bootstrapper PHP
+  file to `/tmp` and runs it with `php` instead of using
+  `artisan tinker --execute=`. Laravel's SerializableClosure
+  reflects on the source file of the closure to serialise it; eval
+  contexts have no source path and the dispatch silently fails.
+
 ## Laravel Migrations (SQLite)
 
 - `php artisan migrate` — PASS against a clean SQLite database.
