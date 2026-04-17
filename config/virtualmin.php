@@ -1,0 +1,84 @@
+<?php
+
+return [
+
+    /*
+    |--------------------------------------------------------------------------
+    | Dashboard (this Laravel app)
+    |--------------------------------------------------------------------------
+    |
+    | Nginx serves this app on a dedicated HTTPS port so it never collides
+    | with Apache on 80/443. The port and base URL here must match the
+    | values baked into the Nginx site config (deploy/nginx/) and the
+    | Virtualmin plugin's webhook target (plugin/config::dashboard_url).
+    |
+    */
+
+    'dashboard_port' => (int) env('MW_DASHBOARD_PORT', 8443),
+    'dashboard_url'  => env('MW_DASHBOARD_URL', 'https://localhost:8443'),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Virtualmin CLI
+    |--------------------------------------------------------------------------
+    |
+    | The dashboard runs as root and drives Virtualmin via the `virtualmin`
+    | CLI (not the Remote API). Override `cli_path` if the binary isn't in
+    | PATH, and bump `cli_timeout` for bulk operations like backups.
+    |
+    */
+
+    'cli_path'    => env('VIRTUALMIN_CLI_PATH', 'virtualmin'),
+    'cli_timeout' => (int) env('VIRTUALMIN_CLI_TIMEOUT', 120),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Filesystem paths
+    |--------------------------------------------------------------------------
+    |
+    | `app_path` is where this dashboard lives on disk; `shared_mw_path`
+    | holds the shared Microweber source tree that per-domain installs
+    | symlink or copy from. Both must match what the Perl plugin sees.
+    |
+    */
+
+    'app_path'       => env('MW_APP_PATH', '/usr/share/microweber/virtualmin-plugin'),
+    'shared_mw_path' => env('MW_SHARED_APP', '/usr/share/microweber/latest'),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Webhook (from the Virtualmin plugin → this dashboard)
+    |--------------------------------------------------------------------------
+    |
+    | virtual_feature.pl POSTs a signed JSON payload here after every
+    | domain event (installed / deleted / disabled / enabled / modified).
+    |
+    | `webhook_key` is the HMAC shared secret. `webhook_allowed_ips` is a
+    | comma-separated allowlist — in the default single-server topology
+    | webhooks always come from localhost.
+    |
+    */
+
+    'webhook_path'        => env('VIRTUALMIN_WEBHOOK_PATH', '/api/virtualmin/webhook'),
+    'webhook_key'         => env('VIRTUALMIN_WEBHOOK_KEY', ''),
+    'webhook_allowed_ips' => array_values(array_filter(array_map(
+        'trim',
+        explode(',', env('VIRTUALMIN_WEBHOOK_ALLOWED_IPS', '127.0.0.1,::1'))
+    ))),
+    'webhook_max_skew'    => (int) env('VIRTUALMIN_WEBHOOK_MAX_SKEW', 300),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Microweber installation defaults
+    |--------------------------------------------------------------------------
+    |
+    | Defaults used by MicroweberInstallationService when the plugin's
+    | webhook doesn't override them. Mirror the values in plugin/config.
+    |
+    */
+
+    'default_install_type' => env('MW_DEFAULT_INSTALL_TYPE', 'symlink'),
+    'default_db_driver'    => env('MW_DEFAULT_DB_DRIVER', 'sqlite'),
+    'default_language'     => env('MW_DEFAULT_LANGUAGE', 'en'),
+
+];

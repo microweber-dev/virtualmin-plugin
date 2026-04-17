@@ -138,7 +138,7 @@
 
 ### 4B. Add Virtualmin CLI Integration
 
-- [ ] Create `config/virtualmin.php` — CLI paths, dashboard port, timeouts
+- [x] 2026-04-17  Create `config/virtualmin.php` — CLI paths, dashboard port, timeouts
 - [ ] Update `.env.example` with Virtualmin settings
 - [ ] Create `App\Services\VirtualminCliService` ★
   - [ ] `listDomains()` → `virtualmin list-domains --name-only`
