@@ -243,7 +243,7 @@
 ### Unit Tests
 
 - [x] 2026-04-17  `VirtualminCliServiceTest` — CLI command mocking
-- [ ] `MicroweberInstallationServiceTest` — domain lifecycle handlers
+- [x] 2026-04-17  `MicroweberInstallationServiceTest` — domain lifecycle handlers
 - [ ] `MicroweberInstallationTest` — model scopes, accessors
 - [ ] `VirtualminShellExecutorTest` — shell execution
 
