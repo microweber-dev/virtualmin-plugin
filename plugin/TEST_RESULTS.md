@@ -223,6 +223,50 @@ plugin, and the tooling used to reproduce it.
   verification (create domain → MW auto-installs → cleanup) is
   the separate `test-plugin-on-target.sh`.
 
+## Domain Create → MW Auto-Install (offline simulation)
+
+The "create a domain with the Microweber feature → MW gets installed
+into the domain home → dashboard receives webhook" pipeline is what
+`test-plugin-on-target.sh` exercises end-to-end on a live Virtualmin
+host. To validate the same logic offline (in CI or a throwaway
+container), `scripts/simulate-domain-create-mw-install.sh` reproduces
+each layer with stubs:
+
+- Smoke-tested in an `ubuntu:24.04` container with `perl`,
+  `libdigest-sha-perl`, `php-cli`, and `sudo`. Steps:
+  1. Provisioned a fake unix user (`mwsim`) + `/home/mwsim` +
+     `/home/mwsim/public_html` with an "Apache placeholder"
+     index.html — the on-disk shape Virtualmin produces after
+     `create-domain`.
+  2. Laid down a fake "shared Microweber tree" at
+     `/tmp/mw-shared-stub` with a stub `artisan` that handles
+     `microweber:install` by producing the same file shape
+     downstream code expects (`public/index.php`,
+     `config/microweber.php`, `storage/`, etc.).
+  3. Invoked `plugin/scripts/install-microweber.sh` with the exact
+     argv `feature_setup()` would pass.
+  4. Loaded `plugin/virtualmin-microweber-lib.pl` under stubs for
+     `WebminCore` (real `parse_http_url` + `http_post` via
+     `IO::Socket::INET`) and `virtual_server`, then called
+     `notify_laravel_dashboard("installed", ...)` against a tiny
+     Perl HTTP listener that captured the request to a log.
+- All 16 checks PASS:
+  - install script exited 0
+  - install dir + `public/index.php` + `config/microweber.php` +
+    `storage/` exist
+  - `public_html` is a symlink to `microweber/public`
+  - original `public_html` was backed up to `public_html_old`
+  - install tree is owned by the test unix user
+  - webhook receiver got a `POST /api/virtualmin/webhook`
+  - request carried `X-Webhook-Key`, `X-Webhook-Timestamp`, and
+    `X-Webhook-Signature` headers
+  - JSON body contained `"event":"installed"` and the matching
+    `"domain"`
+
+Live-host verification of this same flow continues to live in
+`scripts/test-plugin-on-target.sh` — operator runs it on a real
+Virtualmin 7.x server.
+
 ## Laravel Migrations (SQLite)
 
 - `php artisan migrate` — PASS against a clean SQLite database.

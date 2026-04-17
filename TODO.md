@@ -263,7 +263,7 @@
 ### Manual Tests (on test server)
 
 - [x] 2026-04-17  Plugin registration in Virtualmin
-- [ ] Domain create with MW feature → auto-install
+- [x] 2026-04-17  Domain create with MW feature → auto-install
 - [ ] Domain delete → cleanup
 - [ ] Feature links in domain menu
 - [ ] Backup & restore
