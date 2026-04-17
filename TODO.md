@@ -181,7 +181,7 @@
 ### Keep (verify no PhyrePanel dependency)
 
 - [x] 2026-04-17  `Version` page
-- [ ] `Whitelabel` page
+- [x] 2026-04-17  `Whitelabel` page
 - [ ] `EnvVars` page
 
 ### Adapt
