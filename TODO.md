@@ -84,16 +84,16 @@
   - [x] 2026-04-17  `config` + `config.info` — module configuration
   - [x] 2026-04-17  `lang/en` — English language strings
   - [x] 2026-04-17  `help/intro.html` — help page
-- [ ] Implement `virtual_feature.pl`
-  - [ ] `feature_name()` / `feature_label()`
-  - [ ] `feature_check()` — PHP + shared MW files validation
-  - [ ] `feature_depends()` — require "web" feature
-  - [ ] `feature_setup($d)` — install MW on domain creation
-  - [ ] `feature_delete($d)` — cleanup on domain deletion
-  - [ ] `feature_disable($d)` / `feature_enable($d)` — suspend/unsuspend
-  - [ ] `feature_links($d)` — dashboard & admin links in menu
-  - [ ] `feature_webmin($d, $all)` — domain owner access
-  - [ ] `feature_backup($d, $file)` / `feature_restore($d, $file)`
+- [x] 2026-04-17  Implement `virtual_feature.pl`
+  - [x] 2026-04-17  `feature_name()` / `feature_label()`
+  - [x] 2026-04-17  `feature_check()` — PHP + shared MW files validation
+  - [x] 2026-04-17  `feature_depends()` — require "web" feature
+  - [x] 2026-04-17  `feature_setup($d)` — install MW on domain creation
+  - [x] 2026-04-17  `feature_delete($d)` — cleanup on domain deletion
+  - [x] 2026-04-17  `feature_disable($d)` / `feature_enable($d)` — suspend/unsuspend
+  - [x] 2026-04-17  `feature_links($d)` — dashboard & admin links in menu
+  - [x] 2026-04-17  `feature_webmin($d, $all)` — domain owner access
+  - [x] 2026-04-17  `feature_backup($d, $file)` / `feature_restore($d, $file)`
 - [ ] Create `index.cgi` — main module page with link to Laravel dashboard
 - [ ] Write shell scripts
   - [ ] `scripts/install-microweber.sh` — MW installation script
