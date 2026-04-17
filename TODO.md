@@ -215,7 +215,7 @@
 - [x] 2026-04-17  Update `microweber:reinstall-installations`
 - [x] 2026-04-17  Update `microweber:run-command`
 - [x] 2026-04-17  Update `microweber:run-vendor-assets-symlink`
-- [ ] Create new: `microweber:scan-installations` (via filesystem scan)
+- [x] 2026-04-17  Create new: `microweber:scan-installations` (via filesystem scan)
 
 ---
 
