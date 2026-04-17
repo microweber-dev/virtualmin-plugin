@@ -205,7 +205,7 @@
 - [x] 2026-04-17  `RunInstallationCommands` — replace `ShellApi` with `Process`, get user from model
 - [x] 2026-04-17  `DownloadMicroweber` — replace `ShellApi` with `Process`
 - [x] 2026-04-17  Verify `UpdateEnvVarsToWebsites` — should work as-is
-- [ ] Verify `UpdateWhitelabelToWebsites` — should work as-is
+- [x] 2026-04-17  Verify `UpdateWhitelabelToWebsites` — should work as-is
 
 ---
 
