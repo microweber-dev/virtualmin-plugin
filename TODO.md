@@ -132,7 +132,7 @@
   - [x] 2026-04-17  `App\ShellApi`, `App\VirtualHosts\*`, `App\ApacheParser`
   - [x] 2026-04-17  `App\MasterDomain`, `App\SupportedApplicationTypes`
   - [x] 2026-04-17  `App\Installers\*`, `App\ApiSDK\*`, `App\BackupStorage`
-- [ ] Remove PhyrePanel events & listeners
+- [x] 2026-04-17  Remove PhyrePanel events & listeners
 - [ ] Remove old Microweber listeners (PhyrePanel-specific)
 - [ ] Remove `PhyreShellExecutor`
 
