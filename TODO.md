@@ -212,7 +212,7 @@
 ## Phase 8: Artisan Commands
 
 - [x] 2026-04-17  Update `microweber:download`
-- [ ] Update `microweber:reinstall-installations`
+- [x] 2026-04-17  Update `microweber:reinstall-installations`
 - [ ] Update `microweber:run-command`
 - [ ] Update `microweber:run-vendor-assets-symlink`
 - [ ] Create new: `microweber:scan-installations` (via filesystem scan)
