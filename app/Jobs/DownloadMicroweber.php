@@ -1,0 +1,207 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Jobs;
+
+use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Foundation\Bus\Dispatchable;
+use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Process;
+use Throwable;
+
+/**
+ * Downloads the shared Microweber core, modules and templates into the
+ * configured shared-MW tree so per-domain installs can symlink from it.
+ *
+ * Ported from PhyrePanel's Modules\Microweber\Jobs\DownloadMicroweber.
+ * The single shell-out in the old job was:
+ *
+ *   ShellApi::exec('chmod +x ' . $phyreVendorShellScriptsPath . '/*')
+ *
+ * pointing at a hard-coded /usr/local/phyre/... path. That call is
+ * replaced here with Laravel's Process facade and a base_path()-derived
+ * lookup so the job is deploy-location-agnostic. The download pipeline
+ * itself (MicroweberDownloader, ModuleConnectorsDownloader,
+ * TemplatesDownloader from shared-server-scripts) does not use ShellApi
+ * and is carried over unchanged. If an individual stage fails we log
+ * at ERROR and continue so one broken remote doesn't wedge the rest.
+ */
+class DownloadMicroweber implements ShouldQueue
+{
+    use Dispatchable;
+    use InteractsWithQueue;
+    use Queueable;
+    use SerializesModels;
+
+    /**
+     * Full core + modules + templates download can take a while on a
+     * cold cache, so we give the job most of the queue worker's
+     * budget before letting the supervisor kill it.
+     */
+    public int $timeout = 1800;
+
+    public static string $displayName        = 'Download Microweber';
+    public static string $displayDescription = 'Download Microweber core, modules and templates';
+
+    public function handle(): void
+    {
+        $sharedApp       = $this->sharedPath('app');
+        $sharedModules   = $this->sharedPath('modules');
+        $sharedTemplates = $this->sharedPath('templates');
+
+        // Ensure the parent dir exists so the downloaders don't have to.
+        $parent = dirname($sharedApp);
+        if (!is_dir($parent)) {
+            @mkdir($parent, 0755, true);
+        }
+
+        $this->chmodShellScripts();
+
+        $this->runDownloader(
+            label:  'core',
+            dest:   $sharedApp,
+            runner: static fn ($helper) => $helper
+                ->getMicroweberDownloaderInstance()
+                ->download($sharedApp),
+        );
+
+        $this->runDownloader(
+            label:  'modules',
+            dest:   $sharedModules,
+            runner: function ($helper) use ($sharedModules): mixed {
+                $downloader = new \MicroweberPackages\SharedServerScripts\MicroweberModuleConnectorsDownloader();
+                $downloader->setComposerClient($helper->getComposerClientInstance());
+                return $downloader->download($sharedModules);
+            },
+        );
+
+        $this->runDownloader(
+            label:  'templates',
+            dest:   $sharedTemplates,
+            runner: function ($helper) use ($sharedTemplates): mixed {
+                $downloader = new \MicroweberPackages\SharedServerScripts\MicroweberTemplatesDownloader();
+                $downloader->setComposerClient($helper->getComposerClientInstance());
+                return $downloader->download($sharedTemplates);
+            },
+        );
+
+        // Fan the new shared tree into every existing install.
+        try {
+            Artisan::call('microweber:reinstall-installations');
+        } catch (Throwable $e) {
+            Log::warning('DownloadMicroweber: reinstall-installations failed: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * Chmod +x on shared-server-scripts shell scripts so MicroweberInstaller
+     * can invoke them directly. Looks up the vendor path via base_path()
+     * so the job works regardless of where the dashboard is deployed.
+     */
+    protected function chmodShellScripts(): void
+    {
+        $scriptsDir = base_path('vendor/microweber-packages/shared-server-scripts/shell-scripts');
+
+        if (!is_dir($scriptsDir)) {
+            Log::info("DownloadMicroweber: shell-scripts dir not present at {$scriptsDir}, skipping chmod");
+            return;
+        }
+
+        $scripts = glob($scriptsDir . '/*') ?: [];
+        if ($scripts === []) {
+            return;
+        }
+
+        $result = Process::timeout(30)->run(['chmod', '+x', ...$scripts]);
+        if ($result->failed()) {
+            Log::warning(
+                "DownloadMicroweber: chmod +x failed (exit {$result->exitCode()}): "
+                . $result->errorOutput()
+            );
+        }
+    }
+
+    /**
+     * Resolve a shared-microweber sub-path, preferring the Microweber-
+     * specific config keys when they exist (so a later MW integration
+     * can relocate things) and falling back to subdirs of the
+     * dashboard's own virtualmin.shared_mw_path.
+     */
+    protected function sharedPath(string $kind): string
+    {
+        $mwKey = match ($kind) {
+            'app'       => 'microweber.sharedPaths.app',
+            'modules'   => 'microweber.sharedPaths.modules',
+            'templates' => 'microweber.sharedPaths.templates',
+        };
+
+        $configured = config($mwKey);
+        if (is_string($configured) && $configured !== '') {
+            return $configured;
+        }
+
+        $base = rtrim((string) config('virtualmin.shared_mw_path', '/usr/share/microweber/latest'), '/');
+
+        return match ($kind) {
+            'app'       => $base,
+            'modules'   => $base . '/Modules',
+            'templates' => $base . '/Templates',
+        };
+    }
+
+    /**
+     * Instantiate the Microweber Composer client helper lazily. The
+     * class lives in the PhyrePanel-era module tree and may not exist
+     * in every deployment yet; callers get a null back instead of a
+     * hard crash if that's the case.
+     */
+    protected function getComposerClientHelper(): ?object
+    {
+        $candidates = [
+            '\\App\\Microweber\\MicroweberComposerClientHelper',
+            '\\Modules\\Microweber\\MicroweberComposerClientHelper',
+        ];
+
+        foreach ($candidates as $class) {
+            if (class_exists($class)) {
+                /** @var object $helper */
+                $helper = new $class();
+                if (method_exists($helper, 'getComposerClientInstance')) {
+                    $helper->getComposerClientInstance()->prepareHeaders();
+                }
+                return $helper;
+            }
+        }
+
+        Log::warning('DownloadMicroweber: no MicroweberComposerClientHelper available');
+        return null;
+    }
+
+    /**
+     * Run a downloader stage and log a success/failure line without
+     * letting it throw — Microweber's downloaders occasionally trip on
+     * upstream mirrors going away, and we want the other stages to
+     * still run.
+     */
+    protected function runDownloader(string $label, string $dest, callable $runner): void
+    {
+        $helper = $this->getComposerClientHelper();
+        if ($helper === null) {
+            return;
+        }
+
+        try {
+            $status = $runner($helper);
+            Log::info("DownloadMicroweber: {$label} → {$dest} OK", [
+                'status' => $status,
+            ]);
+        } catch (Throwable $e) {
+            Log::error("DownloadMicroweber: {$label} → {$dest} failed: " . $e->getMessage());
+        }
+    }
+}

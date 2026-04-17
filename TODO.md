@@ -203,7 +203,7 @@
 > Reference: [PLAN/07-shell-and-permissions.md](PLAN/07-shell-and-permissions.md)
 
 - [x] 2026-04-17  `RunInstallationCommands` — replace `ShellApi` with `Process`, get user from model
-- [ ] `DownloadMicroweber` — replace `ShellApi` with `Process`
+- [x] 2026-04-17  `DownloadMicroweber` — replace `ShellApi` with `Process`
 - [ ] Verify `UpdateEnvVarsToWebsites` — should work as-is
 - [ ] Verify `UpdateWhitelabelToWebsites` — should work as-is
 
