@@ -180,7 +180,7 @@
 
 ### Keep (verify no PhyrePanel dependency)
 
-- [ ] `Version` page
+- [x] 2026-04-17  `Version` page
 - [ ] `Whitelabel` page
 - [ ] `EnvVars` page
 
