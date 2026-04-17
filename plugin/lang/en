@@ -1,9 +1,14 @@
 index_title=Microweber CMS Manager
 index_desc=Auto-installs and manages Microweber CMS on Virtualmin virtual servers.
 index_link_dashboard=Open Microweber Manager dashboard
-index_link_docs=Open plugin documentation
+index_link_docs=Documentation
+index_link_config=Module Configuration
 index_status_ok=Shared Microweber installation detected at $1
 index_status_missing=Shared Microweber installation not found at $1. Download it from the Microweber Manager dashboard first.
+index_domain_count=$1 virtual server(s) have Microweber enabled.
+index_btn_open=Open Microweber Manager dashboard
+index_dashboard_note=The dashboard opens in a new tab on the configured URL. Change it in Module Config.
+index_return=Return to Webmin
 
 feature_name=Microweber CMS
 feature_label=Install Microweber CMS

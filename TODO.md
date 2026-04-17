@@ -94,7 +94,7 @@
   - [x] 2026-04-17  `feature_links($d)` — dashboard & admin links in menu
   - [x] 2026-04-17  `feature_webmin($d, $all)` — domain owner access
   - [x] 2026-04-17  `feature_backup($d, $file)` / `feature_restore($d, $file)`
-- [ ] Create `index.cgi` — main module page with link to Laravel dashboard
+- [x] 2026-04-17  Create `index.cgi` — main module page with link to Laravel dashboard
 - [ ] Write shell scripts
   - [ ] `scripts/install-microweber.sh` — MW installation script
   - [ ] `scripts/uninstall-microweber.sh` — MW uninstallation script
