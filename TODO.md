@@ -244,7 +244,7 @@
 
 - [x] 2026-04-17  `VirtualminCliServiceTest` — CLI command mocking
 - [x] 2026-04-17  `MicroweberInstallationServiceTest` — domain lifecycle handlers
-- [ ] `MicroweberInstallationTest` — model scopes, accessors
+- [x] 2026-04-17  `MicroweberInstallationTest` — model scopes, accessors
 - [ ] `VirtualminShellExecutorTest` — shell execution
 
 ### Integration Tests
