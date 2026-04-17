@@ -133,7 +133,7 @@
   - [x] 2026-04-17  `App\MasterDomain`, `App\SupportedApplicationTypes`
   - [x] 2026-04-17  `App\Installers\*`, `App\ApiSDK\*`, `App\BackupStorage`
 - [x] 2026-04-17  Remove PhyrePanel events & listeners
-- [ ] Remove old Microweber listeners (PhyrePanel-specific)
+- [x] 2026-04-17  Remove old Microweber listeners (PhyrePanel-specific)
 - [ ] Remove `PhyreShellExecutor`
 
 ### 4B. Add Virtualmin CLI Integration
