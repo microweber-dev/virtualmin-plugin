@@ -182,7 +182,7 @@
 
 - [x] 2026-04-17  `Version` page
 - [x] 2026-04-17  `Whitelabel` page
-- [ ] `EnvVars` page
+- [x] 2026-04-17  `EnvVars` page
 
 ### Adapt
 
