@@ -112,18 +112,18 @@
 
 ### 4A. Remove PhyrePanel Code
 
-- [ ] Remove PhyrePanel models
-  - [ ] `App\Models\Domain`
-  - [ ] `App\Models\HostingSubscription`
-  - [ ] `App\Models\HostingPlan`
-  - [ ] `App\Models\Database` / `DatabaseUser`
-  - [ ] `App\Models\PhyreServer`
-  - [ ] `App\Models\Backup` / `HostingSubscriptionBackup`
-  - [ ] `App\Models\DomainSslCertificate`
-  - [ ] `App\Models\CronJob`
-  - [ ] `App\Models\RemoteBackupServer` / `RemoteDatabaseServer`
-  - [ ] `App\Models\PHPMyAdminSSOToken`
-  - [ ] `App\Models\HostingSubscriptionFtpAccount`
+- [x] 2026-04-17  Remove PhyrePanel models
+  - [x] 2026-04-17  `App\Models\Domain`
+  - [x] 2026-04-17  `App\Models\HostingSubscription`
+  - [x] 2026-04-17  `App\Models\HostingPlan`
+  - [x] 2026-04-17  `App\Models\Database` / `DatabaseUser`
+  - [x] 2026-04-17  `App\Models\PhyreServer`
+  - [x] 2026-04-17  `App\Models\Backup` / `HostingSubscriptionBackup`
+  - [x] 2026-04-17  `App\Models\DomainSslCertificate`
+  - [x] 2026-04-17  `App\Models\CronJob`
+  - [x] 2026-04-17  `App\Models\RemoteBackupServer` / `RemoteDatabaseServer`
+  - [x] 2026-04-17  `App\Models\PHPMyAdminSSOToken`
+  - [x] 2026-04-17  `App\Models\HostingSubscriptionFtpAccount`
 - [ ] Remove PhyrePanel actions & services
   - [ ] `App\Actions\CreateLinuxWebUser` / `GetLinuxUser` / `ApacheWebsiteDelete`
   - [ ] `App\Services\HostingSubscriptionService`
