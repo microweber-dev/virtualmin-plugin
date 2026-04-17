@@ -95,10 +95,10 @@
   - [x] 2026-04-17  `feature_webmin($d, $all)` — domain owner access
   - [x] 2026-04-17  `feature_backup($d, $file)` / `feature_restore($d, $file)`
 - [x] 2026-04-17  Create `index.cgi` — main module page with link to Laravel dashboard
-- [ ] Write shell scripts
-  - [ ] `scripts/install-microweber.sh` — MW installation script
-  - [ ] `scripts/uninstall-microweber.sh` — MW uninstallation script
-  - [ ] `scripts/scan-installations.sh` — scan for MW installations
+- [x] 2026-04-17  Write shell scripts
+  - [x] 2026-04-17  `scripts/install-microweber.sh` — MW installation script
+  - [x] 2026-04-17  `scripts/uninstall-microweber.sh` — MW uninstallation script
+  - [x] 2026-04-17  `scripts/scan-installations.sh` — scan for MW installations
 - [ ] Implement webhook notification to Laravel dashboard (localhost:8443)
 - [ ] Package as `.wbm.gz` for distribution
 - [ ] Test on Ubuntu 24.04 + Virtualmin
