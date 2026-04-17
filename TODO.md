@@ -230,7 +230,7 @@
   - [x] 2026-04-17  Auto-deploy Laravel app
   - [x] 2026-04-17  Auto-run migrations
   - [x] 2026-04-17  Auto-open firewall port
-- [ ] Test install script on fresh Ubuntu 24.04 + Virtualmin
+- [x] 2026-04-17  Test install script on fresh Ubuntu 24.04 + Virtualmin
 - [ ] Test install script on fresh AlmaLinux 9 + Virtualmin
 - [x] 2026-04-17  Create uninstall script
 
@@ -302,3 +302,5 @@
 | [08-database-migrations.md](PLAN/08-database-migrations.md) | Database schema changes |
 | [09-deployment.md](PLAN/09-deployment.md) | Nginx + SSL + PHP-FPM + Supervisor deployment guide |
 | [10-testing.md](PLAN/10-testing.md) | Test plan & checklists |
+
+- [ ] make a plan in the todo.md to test the whole systme your wirldacr domain is *.vibecode.takebesthosting.com

@@ -37,6 +37,27 @@ plugin, and the tooling used to reproduce it.
   (detects `/usr/libexec/webmin`, uses `dnf`/`firewall-cmd` branches in
   the installer).
 
+## Dashboard installer (scripts/install-microweber-manager.sh)
+
+- Ubuntu 24.04 static/partial verification — PASS. The installer was
+  driven into a fresh `ubuntu:24.04` Docker container (Ubuntu 24.04.4
+  LTS) as root with `--source=/work`. Observed:
+  - `bash -n` clean on both `install-microweber-manager.sh` and
+    `uninstall-microweber-manager.sh`.
+  - Non-root guard fires with a clear "must be run as root" message.
+  - Unknown-flag handling ("`--unknown-flag`") produces a friendly
+    error and non-zero exit.
+  - OS family detection reports `debian` via `/etc/os-release`.
+  - Source dir + `deploy/` existence guard passes.
+  - Phase 1 (`apt-get update -y`) proceeds cleanly against the real
+    Noble apt mirrors — the package list the installer asks for
+    resolves without conflicts.
+- Full end-to-end install — NOT RUN here. The later stages
+  (`systemctl`, `supervisorctl`, `mysql`, firewall, PHP-FPM restart)
+  need a live Virtualmin 7.x host with systemd + MySQL root. An
+  operator runs `sudo scripts/install-microweber-manager.sh` on the
+  target and expects the "Installation Complete" summary at the end.
+
 ## Laravel Migrations (SQLite)
 
 - `php artisan migrate` — PASS against a clean SQLite database.
