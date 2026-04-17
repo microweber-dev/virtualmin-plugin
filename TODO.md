@@ -189,7 +189,7 @@
 - [x] 2026-04-17  `Settings` page — remove SSL setting
 - [x] 2026-04-17  `Utilities` page — verify jobs work with new shell executor
 - [x] 2026-04-17  `InstallationResource` — `domain.domain` → `domain_name`
-- [ ] `MicroweberCluster` — rename navigation group
+- [x] 2026-04-17  `MicroweberCluster` — rename navigation group
 
 ### Build New
 
