@@ -267,6 +267,45 @@ Live-host verification of this same flow continues to live in
 `scripts/test-plugin-on-target.sh` — operator runs it on a real
 Virtualmin 7.x server.
 
+## Domain Delete → MW Cleanup (offline simulation)
+
+`scripts/simulate-domain-delete-mw-cleanup.sh` mirrors the
+domain-create simulator for the inverse operation: delete a domain
+(or disable the Microweber feature) and confirm the install is
+torn down cleanly, the original public_html is restored, and the
+"deleted" webhook fires.
+
+- Smoke-tested in an `ubuntu:24.04` container with `perl`,
+  `libdigest-sha-perl`, and `php-cli`. Steps:
+  1. Provisioned the post-install state Virtualmin would leave: a
+     `mwsim` unix user + `/home/mwsim/microweber` install tree +
+     `public_html` as a symlink to `microweber/public` +
+     `public_html_old` directory holding the original Apache
+     content.
+  2. Ran `plugin/scripts/uninstall-microweber.sh` with the args
+     `feature_delete()` would pass.
+  3. Re-ran with everything already gone (idempotency).
+  4. Tried with an unsafe install_path (`/tmp/not-under-home/...`)
+     to exercise the safety guard.
+  5. Loaded `virtualmin-microweber-lib.pl` under WebminCore +
+     virtual_server stubs (real `parse_http_url` + `http_post`
+     via `IO::Socket::INET`) and called
+     `notify_laravel_dashboard("deleted", ...)` against a tiny
+     Perl HTTP listener.
+- All 23 checks PASS:
+  - install dir removed; public_html no longer a symlink; original
+    `index.html` restored from `public_html_old`; backup consumed
+  - idempotent re-run with no install and no backup leaves an
+    empty public_html so Virtualmin's web feature stays sane
+  - safety guard refuses install_path outside `/home/*/microweber`,
+    sentinel file in the unsafe path is preserved
+  - webhook arrives at `POST /api/virtualmin/webhook` with the
+    three signed headers and a body containing `"event":"deleted"`,
+    matching `"domain"`, and the `"install_path"` extra
+
+Live-host verification of this lifecycle continues to live in
+`scripts/test-plugin-on-target.sh`.
+
 ## Laravel Migrations (SQLite)
 
 - `php artisan migrate` — PASS against a clean SQLite database.
