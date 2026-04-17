@@ -128,10 +128,10 @@
   - [x] 2026-04-17  `App\Actions\CreateLinuxWebUser` / `GetLinuxUser` / `ApacheWebsiteDelete`
   - [x] 2026-04-17  `App\Services\HostingSubscriptionService`
 - [x] 2026-04-17  Remove PhyrePanel jobs: `App\Jobs\ApacheBuild`
-- [ ] Remove PhyrePanel infrastructure
-  - [ ] `App\ShellApi`, `App\VirtualHosts\*`, `App\ApacheParser`
-  - [ ] `App\MasterDomain`, `App\SupportedApplicationTypes`
-  - [ ] `App\Installers\*`, `App\ApiSDK\*`, `App\BackupStorage`
+- [x] 2026-04-17  Remove PhyrePanel infrastructure
+  - [x] 2026-04-17  `App\ShellApi`, `App\VirtualHosts\*`, `App\ApacheParser`
+  - [x] 2026-04-17  `App\MasterDomain`, `App\SupportedApplicationTypes`
+  - [x] 2026-04-17  `App\Installers\*`, `App\ApiSDK\*`, `App\BackupStorage`
 - [ ] Remove PhyrePanel events & listeners
 - [ ] Remove old Microweber listeners (PhyrePanel-specific)
 - [ ] Remove `PhyreShellExecutor`
