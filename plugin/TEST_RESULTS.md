@@ -163,6 +163,31 @@ plugin, and the tooling used to reproduce it.
   reflects on the source file of the closure to serialise it; eval
   contexts have no source path and the dispatch silently fails.
 
+## Scheduler (Supervisor `mw-scheduler` bash loop)
+
+- End-to-end smoke test in an `ubuntu:24.04` container with
+  `supervisor`, `php-cli`, `php-sqlite3`, plus the standard Laravel
+  PHP extensions. Steps:
+  1. Booted the real Laravel app from `/work` against a fresh
+     SQLite DB.
+  2. Installed our supervisor config (path patched to the repo
+     checkout). `supervisord` brought up `mw-scheduler` (RUNNING).
+  3. Ran `scripts/verify-dashboard-scheduler.sh --app-dir=/work
+     --timeout=90`.
+- All 7 checks PASS:
+  - `microweber:mw-scheduler` is RUNNING
+  - artisan present
+  - `php artisan schedule:list` exits 0 (subsystem reachable)
+  - `php artisan schedule:run` exits 0 (the exact command the
+    supervisor's bash loop runs every 60s)
+  - injected an `everyMinute()` `Schedule::call()` marker task into
+    `routes/console.php`, supervisor's bash loop ticked, the
+    marker file appeared after **58s** (well within the 60s tick
+    window) — confirms end-to-end scheduler execution
+- The script restores `routes/console.php` from a `.verify-bak.$$`
+  backup on EXIT, so the deployed app is left untouched even if the
+  test fails.
+
 ## Laravel Migrations (SQLite)
 
 - `php artisan migrate` — PASS against a clean SQLite database.

@@ -258,7 +258,7 @@
 - [x] 2026-04-17  PHP-FPM pool runs as root, socket exists
 - [x] 2026-04-17  Supervisor processes all RUNNING
 - [x] 2026-04-17  Queue worker processes jobs
-- [ ] Scheduler runs tasks
+- [x] 2026-04-17  Scheduler runs tasks
 
 ### Manual Tests (on test server)
 
