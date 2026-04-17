@@ -188,6 +188,41 @@ plugin, and the tooling used to reproduce it.
   backup on EXIT, so the deployed app is left untouched even if the
   test fails.
 
+## Plugin Registration (Webmin + Virtualmin)
+
+- Smoke-tested in an `ubuntu:24.04` Docker container with `perl`,
+  `libdigest-sha-perl`, and `tar` installed. Steps:
+  1. Built `dist/virtualmin-microweber-1.0.0.wbm.gz` with
+     `scripts/package-plugin.sh` (this is the same artefact an
+     operator installs via Webmin's "Webmin Modules → Install").
+  2. Untarred the archive into `/usr/share/webmin/` so it landed
+     at `/usr/share/webmin/virtualmin-microweber/` — exactly where
+     Webmin places .wbm.gz contents on Debian/Ubuntu.
+  3. Wrote `/etc/webmin/virtual-server/config` with
+     `plugins=virtualmin-microweber` so Virtualmin treats it as a
+     real feature.
+  4. Ran `scripts/verify-plugin-registration.sh
+     --webmin-root=/usr/share/webmin
+     --webmin-config-dir=/etc/webmin
+     --skip-systemctl --skip-virtualmin-cli`.
+- All 22 checks PASS:
+  - Webmin root + module dir located
+  - 11 required plugin files present (module.info, lib + feature
+    Perl, config + config.info, index.cgi, lang/en, help/intro.html,
+    install/uninstall/scan scripts)
+  - module.info parses with all of `desc=`, `longdesc=`, `version=`,
+    `category=`, `depends=`; `depends=` includes `virtual-server`
+  - `perl -c` (with WebminCore stub) clean on both
+    `virtualmin-microweber-lib.pl` and `virtual_feature.pl`
+  - all 3 shell helpers executable
+  - `plugins=` line in `virtual-server/config` includes the module
+- The script also probes `systemctl is-active webmin` and
+  `virtualmin list-features` on a real host (skipped here behind
+  `--skip-systemctl --skip-virtualmin-cli`), so the deployed
+  operator gets full coverage. The full domain-lifecycle
+  verification (create domain → MW auto-installs → cleanup) is
+  the separate `test-plugin-on-target.sh`.
+
 ## Laravel Migrations (SQLite)
 
 - `php artisan migrate` — PASS against a clean SQLite database.
