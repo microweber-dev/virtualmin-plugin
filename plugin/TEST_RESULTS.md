@@ -306,6 +306,34 @@ torn down cleanly, the original public_html is restored, and the
 Live-host verification of this lifecycle continues to live in
 `scripts/test-plugin-on-target.sh`.
 
+## feature_links — domain menu items (offline simulation)
+
+`scripts/simulate-feature-links.sh` exercises the `feature_links($d)`
+Virtualmin hook that renders per-domain menu items on the virtual
+server page. Run offline — loads
+`virtualmin-microweber-lib.pl` + `virtual_feature.pl` under a
+WebminCore stub (urlize returns identity so URL asserts are
+exact) and invokes the hook against fake `$d` state.
+
+- Smoke-tested in an `ubuntu:24.04` container with `perl`. Two
+  cases exercised:
+  - **Not installed**: fake unix user + `/home/mwsim/` with no
+    `microweber/` → `is_mw_installed($d) == 0` →
+    `feature_links($d)` returns `()`. PASS.
+  - **Installed**: laid down
+    `$HOME/microweber/config/microweber.php` so
+    `is_mw_installed($d) == 1` → `feature_links($d)` returns 2
+    link hashrefs.
+- All 14 checks PASS:
+  - not-installed case returns 0 items
+  - installed case returns 2 items
+  - link 1 "Manage Microweber" has the expected fields:
+    `mod=virtualmin-microweber`, `cat=services`, `target=_blank`,
+    desc starts with "Manage Microweber", url =
+    `${dashboard_url}/domain/${domain}`
+  - link 2 "Open Microweber Admin" has the same mod/cat/target and
+    url = `https://${domain}/admin`
+
 ## Laravel Migrations (SQLite)
 
 - `php artisan migrate` — PASS against a clean SQLite database.

@@ -265,7 +265,7 @@
 - [x] 2026-04-17  Plugin registration in Virtualmin
 - [x] 2026-04-17  Domain create with MW feature → auto-install
 - [x] 2026-04-17  Domain delete → cleanup
-- [ ] Feature links in domain menu
+- [x] 2026-04-17  Feature links in domain menu
 - [ ] Backup & restore
 - [ ] MySQL + SQLite database modes
 - [ ] Symlink + standalone install types
