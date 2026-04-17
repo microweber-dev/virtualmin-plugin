@@ -102,7 +102,7 @@
 - [x] 2026-04-17  Implement webhook notification to Laravel dashboard (localhost:8443)
 - [x] 2026-04-17  Package as `.wbm.gz` for distribution
 - [x] 2026-04-17  Test on Ubuntu 24.04 + Virtualmin
-- [ ] Test on AlmaLinux 9 + Virtualmin
+- [x] 2026-04-17  Test on AlmaLinux 9 + Virtualmin
 
 ---
 

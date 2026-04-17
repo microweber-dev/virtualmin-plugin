@@ -27,8 +27,15 @@ plugin, and the tooling used to reproduce it.
 
 ## AlmaLinux 9
 
-- Planned — `validate-plugin.sh` is distro-agnostic and will be run inside
-  `almalinux:9` once that task is active.
+- `validate-plugin.sh` — PASS, run inside `almalinux:9` Docker container
+  (AlmaLinux 9.7 "Moss Jungle Cat") with `perl perl-Digest-SHA diffutils`
+  installed. All file, syntax, config-parity, executability, and scanner
+  smoke checks succeeded against both the source tree and the built
+  `.wbm.gz` archive.
+- `test-plugin-on-target.sh` — NOT RUN. Needs a live Virtualmin 7.x
+  installation. The script handles the RHEL-family paths automatically
+  (detects `/usr/libexec/webmin`, uses `dnf`/`firewall-cmd` branches in
+  the installer).
 
 ## Reproducing locally
 
@@ -43,6 +50,12 @@ scripts/validate-plugin.sh --archive=dist/virtualmin-microweber-1.0.0.wbm.gz
 # Run the same checks on a fresh Ubuntu 24.04 container
 docker run --rm -v "$PWD:/work" -w /work ubuntu:24.04 bash -lc '
   apt-get update -qq && apt-get install -qq -y perl libdigest-sha-perl
+  scripts/validate-plugin.sh
+'
+
+# Run on AlmaLinux 9
+docker run --rm -v "$PWD:/work" -w /work almalinux:9 bash -lc '
+  dnf install -y -q perl perl-Digest-SHA diffutils
   scripts/validate-plugin.sh
 '
 ```
