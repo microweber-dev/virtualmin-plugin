@@ -166,7 +166,7 @@
 > Reference: [PLAN/08-database-migrations.md](PLAN/08-database-migrations.md)
 
 - [x] 2026-04-17  Create migration: add `domain_name`, `system_username`, `home_directory`, `status` to `microweber_installations`
-- [ ] Create migration: drop `domain_id` column
+- [x] 2026-04-17  Create migration: drop `domain_id` column
 - [ ] Create migration: drop PhyrePanel tables
 - [ ] Create migration: `virtualmin_webhook_logs` (optional)
 - [ ] Update `MicroweberInstallation` model (new fillable, scopes, accessors)
