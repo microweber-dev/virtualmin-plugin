@@ -193,7 +193,7 @@
 
 ### Build New
 
-- [ ] `Domains` page — list Virtualmin domains via CLI with MW status
+- [x] 2026-04-17  `Domains` page — list Virtualmin domains via CLI with MW status
 - [ ] `ServerStatus` widget — server overview
 
 ---
