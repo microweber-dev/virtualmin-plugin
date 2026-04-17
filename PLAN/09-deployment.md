@@ -306,11 +306,11 @@ sudo firewall-cmd --reload
 
 ```bash
 # Ubuntu/Debian:
-sudo apt install -y php8.3-fpm php8.3-cli php8.3-sqlite3 php8.3-mbstring \
+sudo apt install -y php8.3-fpm php8.3-cli php8.3-mysql php8.3-mbstring \
     php8.3-xml php8.3-curl php8.3-zip php8.3-gd php8.3-intl php8.3-bcmath
 
 # AlmaLinux/Rocky:
-sudo dnf install -y php-fpm php-cli php-pdo php-sqlite3 php-mbstring \
+sudo dnf install -y php-fpm php-cli php-pdo php-mysqlnd php-mbstring \
     php-xml php-curl php-zip php-gd php-intl php-bcmath
 ```
 
@@ -371,7 +371,24 @@ sudo mkdir -p /usr/share/microweber/virtualmin-plugin
 sudo mkdir -p /usr/share/microweber/latest
 ```
 
-### Step 4.2: Deploy Application
+### Step 4.2: Create Dedicated MySQL Database
+
+The local dashboard requires a dedicated MySQL database, independent of any user domain.
+Since you are running on Virtualmin, `mysql` CLI root access is available.
+
+```bash
+# Generate a secure random password
+MW_DB_PASS=$(openssl rand -base64 24)
+echo "Generated DB Password: $MW_DB_PASS"
+
+# Create the dedicated user and database
+mysql -e "CREATE DATABASE IF NOT EXISTS microweber_manager;"
+mysql -e "CREATE USER IF NOT EXISTS 'microweber_plugin'@'127.0.0.1' IDENTIFIED BY '$MW_DB_PASS';"
+mysql -e "GRANT ALL PRIVILEGES ON microweber_manager.* TO 'microweber_plugin'@'127.0.0.1';"
+mysql -e "FLUSH PRIVILEGES;"
+```
+
+### Step 4.3: Deploy Application
 
 ```bash
 # Clone or copy the repository
@@ -391,32 +408,29 @@ sudo composer install --no-dev --optimize-autoloader --no-interaction
 sudo npm install
 sudo npm run build
 
-# Create SQLite database
-sudo touch database/database.sqlite
-
 # Configure environment
 sudo cp .env.example .env
 sudo php artisan key:generate
 
-# Edit .env with proper values
+# Edit .env with proper values (ensure MySQL credentials match Step 4.2)
 sudo nano .env
 ```
 
-### Step 4.3: Run Migrations
+### Step 4.4: Run Migrations
 
 ```bash
 cd /usr/share/microweber/virtualmin-plugin
 sudo php artisan migrate --force
 ```
 
-### Step 4.4: Create Admin User
+### Step 4.5: Create Admin User
 
 ```bash
 sudo php artisan make:filament-user
 # Enter admin credentials when prompted
 ```
 
-### Step 4.5: Set Permissions
+### Step 4.6: Set Permissions
 
 ```bash
 sudo chown -R root:root /usr/share/microweber/virtualmin-plugin
@@ -428,7 +442,7 @@ sudo chmod -R 775 /usr/share/microweber/virtualmin-plugin/bootstrap/cache
 # PHP-FPM pool runs as root but listen socket is owned by www-data
 ```
 
-### Step 4.6: Optimize Laravel
+### Step 4.7: Optimize Laravel
 
 ```bash
 cd /usr/share/microweber/virtualmin-plugin
@@ -620,7 +634,7 @@ Check:
 |-----------|------|
 | **Virtualmin Plugin** | `/usr/libexec/webmin/virtualmin-microweber/` or `/usr/share/webmin/virtualmin-microweber/` |
 | **Laravel Dashboard** | `/usr/share/microweber/virtualmin-plugin/` |
-| **Dashboard Database** | `/usr/share/microweber/virtualmin-plugin/database/database.sqlite` |
+| **Dashboard Database** | Dedicated MySQL: `microweber_manager` |
 | **Dashboard .env** | `/usr/share/microweber/virtualmin-plugin/.env` |
 | **Shared Microweber** | `/usr/share/microweber/latest/` |
 | **MW Installations** | `/home/{domain_user}/microweber/` |
@@ -690,9 +704,9 @@ echo "=== Microweber Manager Installer ==="
 echo ""
 
 # ---- Phase 1: Install system packages ----
-echo "[1/8] Installing system packages..."
+echo "[1/9] Installing system packages..."
 apt update -y
-apt install -y nginx supervisor php8.3-fpm php8.3-cli php8.3-sqlite3 \
+apt install -y nginx supervisor php8.3-fpm php8.3-cli php8.3-mysql \
     php8.3-mbstring php8.3-xml php8.3-curl php8.3-zip php8.3-gd \
     php8.3-intl php8.3-bcmath composer nodejs npm git
 
@@ -724,24 +738,32 @@ echo "[5/8] Configuring Nginx..."
 nginx -t && systemctl reload nginx
 
 # ---- Phase 6: PHP-FPM pool ----
-echo "[6/8] Configuring PHP-FPM..."
+echo "[6/9] Configuring PHP-FPM..."
 # (write the FPM pool config from Phase 3 above)
 systemctl restart php8.3-fpm
 
-# ---- Phase 6: Supervisor ----
-echo "[6/7] Configuring Supervisor..."
+# ---- Phase 7: Supervisor ----
+echo "[7/9] Configuring Supervisor..."
 # (write the supervisor config from Phase 5 above)
 supervisorctl reread
 supervisorctl update
 
-# ---- Phase 7: Deploy Laravel ----
-echo "[7/7] Deploying Laravel dashboard..."
+# ---- Phase 8: Database Setup ----
+echo "[8/9] Creating Dedicated MySQL Database..."
+MW_DB_PASS=$(openssl rand -base64 24)
+mysql -e "CREATE DATABASE IF NOT EXISTS microweber_manager;"
+mysql -e "CREATE USER IF NOT EXISTS 'microweber_plugin'@'127.0.0.1' IDENTIFIED BY '$MW_DB_PASS';"
+mysql -e "GRANT ALL PRIVILEGES ON microweber_manager.* TO 'microweber_plugin'@'127.0.0.1';"
+mysql -e "FLUSH PRIVILEGES;"
+
+# ---- Phase 9: Deploy Laravel ----
+echo "[9/9] Deploying Laravel dashboard..."
 cd /usr/share/microweber/virtualmin-plugin
 # git clone or copy files here
 composer install --no-dev --optimize-autoloader --no-interaction
 npm install && npm run build
-touch database/database.sqlite
 cp .env.example .env
+sed -i "s/DB_PASSWORD=.*/DB_PASSWORD=$MW_DB_PASS/" .env
 php artisan key:generate
 php artisan migrate --force
 php artisan config:cache
@@ -796,9 +818,6 @@ cat /usr/share/microweber/virtualmin-plugin/storage/logs/queue-worker.log
 # Dashboard storage must be writable
 sudo chmod -R 775 /usr/share/microweber/virtualmin-plugin/storage
 sudo chmod -R 775 /usr/share/microweber/virtualmin-plugin/bootstrap/cache
-
-# SQLite database must be writable
-sudo chmod 664 /usr/share/microweber/virtualmin-plugin/database/database.sqlite
 ```
 
 ### Virtualmin CLI not found

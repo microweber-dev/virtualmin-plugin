@@ -26,7 +26,7 @@ AFTER (Virtualmin):
 | **Runs as** | Domain user | **root** |
 | **Web server** | Domain's Apache vhost | **Own Nginx on port 8443 with SSL** |
 | **Virtualmin access** | Remote API (HTTP to port 10000) | **CLI commands directly** (`virtualmin ...`) |
-| **Database** | MySQL (domain's DB) | **SQLite** at `database/database.sqlite` |
+| **Database** | MySQL (domain's DB) | **Dedicated MySQL** (`microweber_manager` DB) |
 | **Supervisor** | Queue worker only | **Full stack**: PHP-FPM/serve + queue + scheduler |
 
 ---
@@ -50,7 +50,6 @@ AFTER (Virtualmin):
     ├── composer.json
     ├── config/
     ├── database/
-    │   └── database.sqlite              ← Local SQLite database
     ├── public/
     │   └── index.php                    ← Nginx serves this
     ├── resources/
@@ -178,6 +177,7 @@ class VirtualminCliService
             'web' => true,
             'dns' => true,
             'unix' => true,
+            'mode' => 'fcgid', // Use CGI/FCGID execution mode instead of FPM for performance
         ], $extra);
 
         return $this->run('create-domain', $params);
@@ -373,9 +373,14 @@ APP_KEY=base64:GENERATE_THIS
 APP_DEBUG=false
 APP_URL=https://localhost:8443
 
-# SQLite database (local, no MySQL dependency for the dashboard itself)
-DB_CONNECTION=sqlite
-DB_DATABASE=/usr/share/microweber/virtualmin-plugin/database/database.sqlite
+# Dedicated MySQL database for the local Laravel dashboard
+# (Must create 'microweber_plugin' user and 'microweber_manager' DB via MySQL CLI before running migrations)
+DB_CONNECTION=mysql
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_DATABASE=microweber_manager
+DB_USERNAME=microweber_plugin
+DB_PASSWORD=YOUR_SECURE_PASSWORD
 
 # Dashboard web server port
 MW_DASHBOARD_PORT=8443
@@ -393,7 +398,7 @@ MW_SHARED_APP=/usr/share/microweber/latest
 MW_SHARED_MODULES=/usr/share/microweber/latest/Modules
 MW_SHARED_TEMPLATES=/usr/share/microweber/latest/Templates
 
-# Queue (use database driver with SQLite, or Redis if available)
+# Queue (use database driver with MySQL, or Redis if available)
 QUEUE_CONNECTION=database
 
 # Logging

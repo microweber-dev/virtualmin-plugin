@@ -237,7 +237,7 @@ $mysqlPass = $domain['values']['mysql_password'][0];  // domain MySQL password
 
 ### Virtualmin (New)
 - PHP version set per domain in Virtualmin
-- Virtualmin manages PHP-FPM pools per domain
+- Virtualmin manages PHP CGI/FCGID processes per domain (configured over FPM for performance)
 - PHP version queryable via API: `virtualmin list-php-versions --domain example.com`
 - CGI wrappers managed by Virtualmin
 - No need for our plugin to handle PHP version selection
