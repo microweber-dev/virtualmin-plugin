@@ -170,7 +170,7 @@
 - [x] 2026-04-17  Create migration: drop PhyrePanel tables
 - [x] 2026-04-17  Create migration: `virtualmin_webhook_logs` (optional)
 - [x] 2026-04-17  Update `MicroweberInstallation` model (new fillable, scopes, accessors)
-- [ ] Run and verify migrations (SQLite)
+- [x] 2026-04-17  Run and verify migrations (SQLite)
 
 ---
 

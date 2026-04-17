@@ -37,6 +37,27 @@ plugin, and the tooling used to reproduce it.
   (detects `/usr/libexec/webmin`, uses `dnf`/`firewall-cmd` branches in
   the installer).
 
+## Laravel Migrations (SQLite)
+
+- `php artisan migrate` — PASS against a clean SQLite database.
+  All seven migrations applied cleanly in ~117 ms:
+  0001_01_01_000000 users, 0001_01_01_000001 cache, 0001_01_01_000002
+  jobs, 2026_04_17_000001 microweber_installations, 2026_04_17_000002
+  drop_domain_id, 2026_04_17_000003 drop_phyrepanel_tables,
+  2026_04_17_000004 virtualmin_webhook_logs.
+
+- Schema introspection confirmed the Virtualmin-era shape:
+  `microweber_installations` has 22 columns, the three indexes
+  (unique on `domain_name`, indexes on `system_username` and `status`),
+  `status` defaults to `active`, and `domain_id` is absent. The
+  `virtualmin_webhook_logs` table has 11 columns including
+  `source_ip`.
+
+- End-to-end model smoke test through `MicroweberInstallation::create`
+  verified default status, accessors (`admin_url`, `public_path`,
+  `is_symlink_install`) and scopes (`active`, `forDomain`) all return
+  the expected values.
+
 ## Reproducing locally
 
 ```bash
