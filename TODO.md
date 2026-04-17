@@ -150,10 +150,10 @@
   - [x] 2026-04-17  `backupDomain()` / `restoreDomain()`
   - [x] 2026-04-17  `getServerInfo()` / `listPlans()`
   - [x] 2026-04-17  `enableFeature()` / `disableFeature()`
-- [ ] Create `App\Services\MicroweberInstallationService`
-  - [ ] `onDomainCreated()` — MW installation logic (from old listener)
-  - [ ] `onDomainDeleted()` — cleanup logic
-  - [ ] `onDomainModified()` — cache clear logic
+- [x] 2026-04-17  Create `App\Services\MicroweberInstallationService`
+  - [x] 2026-04-17  `onDomainCreated()` — MW installation logic (from old listener)
+  - [x] 2026-04-17  `onDomainDeleted()` — cleanup logic
+  - [x] 2026-04-17  `onDomainModified()` — cache clear logic
 - [ ] Create `App\Http\Controllers\VirtualminWebhookController`
 - [ ] Create webhook security middleware (API key + localhost check)
 - [ ] Add webhook route to `routes/api.php`
