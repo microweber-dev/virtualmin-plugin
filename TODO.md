@@ -101,7 +101,7 @@
   - [x] 2026-04-17  `scripts/scan-installations.sh` — scan for MW installations
 - [x] 2026-04-17  Implement webhook notification to Laravel dashboard (localhost:8443)
 - [x] 2026-04-17  Package as `.wbm.gz` for distribution
-- [ ] Test on Ubuntu 24.04 + Virtualmin
+- [x] 2026-04-17  Test on Ubuntu 24.04 + Virtualmin
 - [ ] Test on AlmaLinux 9 + Virtualmin
 
 ---

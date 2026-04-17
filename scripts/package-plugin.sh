@@ -67,8 +67,28 @@ log "Output:  $OUT_DIR"
 # Syntax sanity checks — fail fast rather than shipping a broken module
 # ---------------------------------------------------------------
 log "Running syntax checks..."
+
+# Webmin ships its own WebminCore module on target hosts. Build hosts
+# usually don't have it, so we stub the symbols our files import so
+# `perl -c` can resolve `use WebminCore`.
+stub="$(mktemp -d)"
+cat >"$stub/WebminCore.pm" <<'STUB'
+package WebminCore;
+sub import {
+  my $caller = caller;
+  no strict 'refs';
+  for my $sym (qw(init_config foreign_require foreign_check http_download
+                  http_post urlize html_escape ui_print_header ui_print_footer
+                  ui_hr ui_alert_box make_dir backquote_logged has_command
+                  parse_http_url webmin_log)) {
+    *{"${caller}::${sym}"} = sub { };
+  }
+}
+1;
+STUB
+
 while IFS= read -r -d '' pl; do
-    perl -c "$pl" >/dev/null 2>&1 || die "Perl syntax error in: $pl"
+    perl -I"$stub" -c "$pl" >/dev/null 2>&1 || die "Perl syntax error in: $pl"
 done < <(find "$PLUGIN_SRC" -type f \( -name '*.pl' -o -name '*.cgi' \) -print0)
 
 while IFS= read -r -d '' sh; do
@@ -79,7 +99,7 @@ done < <(find "$PLUGIN_SRC/scripts" -maxdepth 1 -type f -name '*.sh' -print0 2>/
 # Stage under the module name
 # ---------------------------------------------------------------
 STAGE="$(mktemp -d)"
-trap 'rm -rf "$STAGE"' EXIT
+trap 'rm -rf "$STAGE" "$stub"' EXIT
 
 STAGE_MOD="$STAGE/$MODULE_NAME"
 mkdir -p "$STAGE_MOD"
