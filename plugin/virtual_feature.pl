@@ -20,7 +20,8 @@ do "$ENV{'WEBMIN_CONFIG'}/virtualmin-microweber/virtualmin-microweber-lib.pl"
 do './virtualmin-microweber-lib.pl';
 
 our (%text, %config, $module_name, $module_root_directory);
-our ($mw_shared_path, $mw_dashboard_url);
+our ($mw_shared_path, $mw_dashboard_url,
+     $mw_default_install_type, $mw_default_db_driver);
 
 # ============================================================
 # REQUIRED: Feature identification
@@ -125,7 +126,14 @@ sub feature_setup {
     }
 
     # Mirror state into the Laravel dashboard; soft-fail.
-    eval { notify_laravel_dashboard("installed", $d); };
+    eval {
+        notify_laravel_dashboard("installed", $d, {
+            install_path => $install_path,
+            install_type => $mw_default_install_type,
+            db_driver    => $mw_default_db_driver,
+            php_binary   => $php,
+        });
+    };
 
     &$virtual_server::second_print($text{'feature_setup_done'} || ".. done");
     return 1;
@@ -163,7 +171,11 @@ sub feature_delete {
         }
     }
 
-    eval { notify_laravel_dashboard("deleted", $d); };
+    eval {
+        notify_laravel_dashboard("deleted", $d, {
+            install_path => $install_path,
+        });
+    };
 
     &$virtual_server::second_print($text{'feature_delete_done'} || ".. done");
     return 1;

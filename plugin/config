@@ -3,3 +3,6 @@ shared_path=/usr/share/microweber/latest
 default_install_type=symlink
 default_db_driver=sqlite
 webhook_key=
+webhook_path=/api/virtualmin/webhook
+webhook_timeout=5
+webhook_retries=1

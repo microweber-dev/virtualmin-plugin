@@ -8,8 +8,11 @@
 use strict;
 use warnings;
 use WebminCore;
+use Digest::SHA qw(hmac_sha256_hex);
+use POSIX qw(strftime);
 
-our (%config, %text, %in, $module_name, $module_root_directory);
+our (%config, %text, %in, $module_name, $module_root_directory,
+     $module_config_directory);
 
 &init_config();
 &foreign_require("virtual-server");
@@ -25,10 +28,18 @@ our $mw_default_db_driver    = $config{'default_db_driver'}    || "sqlite";
 our $mw_webhook_key = $config{'webhook_key'} || "";
 
 # Webhook endpoint path (relative to dashboard URL).
-our $mw_webhook_path = "/api/virtualmin/webhook";
+our $mw_webhook_path = $config{'webhook_path'} || "/api/virtualmin/webhook";
 
 # HTTP timeout (seconds) when notifying the Laravel dashboard.
-our $mw_webhook_timeout = 5;
+our $mw_webhook_timeout = $config{'webhook_timeout'} || 5;
+
+# Number of retry attempts on transient (network) failure.
+our $mw_webhook_retries = defined $config{'webhook_retries'}
+    ? $config{'webhook_retries'} : 1;
+
+# Log file for webhook attempts. Stored under the module's config
+# directory, which Webmin creates automatically per module.
+our $mw_webhook_log = ($module_config_directory || "/tmp") . "/webhook.log";
 
 # --------------------------------------------------------------
 # Domain helpers
@@ -77,38 +88,145 @@ sub has_shared_microweber {
 # Webhook notification
 # --------------------------------------------------------------
 
+# Encode a flat hash { string => string|number|bool|undef } as JSON.
+# Intentionally minimal — we control every key and value we send, so we
+# don't need a full JSON::PP dependency. Keys are emitted in sorted
+# order so the HMAC signature is stable across Perl versions.
+sub _encode_json_flat {
+    my ($h) = @_;
+    my @parts;
+    for my $k (sort keys %$h) {
+        my $v = $h->{$k};
+        push @parts, _json_escape($k) . ":" . _json_value($v);
+    }
+    return "{" . join(",", @parts) . "}";
+}
+
+sub _json_escape {
+    my ($s) = @_;
+    $s = "" unless defined $s;
+    $s =~ s/\\/\\\\/g;
+    $s =~ s/"/\\"/g;
+    $s =~ s/\x08/\\b/g;
+    $s =~ s/\f/\\f/g;
+    $s =~ s/\n/\\n/g;
+    $s =~ s/\r/\\r/g;
+    $s =~ s/\t/\\t/g;
+    $s =~ s/([\x00-\x1f])/sprintf("\\u%04x", ord($1))/ge;
+    return '"' . $s . '"';
+}
+
+sub _json_value {
+    my ($v) = @_;
+    return "null"                if !defined $v;
+    return $v ? "true" : "false" if ref($v) eq 'JSON::PP::Boolean';
+    # Treat plain numeric scalars as numbers; everything else as a string.
+    if (!ref($v) && $v =~ /^-?\d+(?:\.\d+)?$/) {
+        return $v;
+    }
+    return _json_escape($v);
+}
+
+# Append one line to the webhook log, ignoring any I/O errors — logging
+# must never break the calling flow.
+sub _webhook_log {
+    my ($line) = @_;
+    return unless $mw_webhook_log;
+    eval {
+        open(my $fh, ">>", $mw_webhook_log) or return;
+        my $ts = strftime("%Y-%m-%dT%H:%M:%S", localtime);
+        print $fh "[$ts] $line\n";
+        close($fh);
+    };
+}
+
 # Notify the Laravel dashboard of a domain event. Soft-fails on any
 # HTTP/network error — the plugin's own operation is the source of truth,
 # the dashboard just mirrors state.
+#
+# Args:
+#   $event  — one of installed|deleted|disabled|enabled|modified
+#   $d      — Virtualmin domain hash
+#   $extras — optional hashref of additional fields to include in the
+#             JSON payload (install_path, install_type, php_version, ...)
+#
+# Returns 1 on HTTP 2xx, 0 on any error.
 sub notify_laravel_dashboard {
-    my ($event, $d) = @_;
+    my ($event, $d, $extras) = @_;
+    $extras ||= {};
 
     return 0 unless $mw_dashboard_url;
 
     my $url = $mw_dashboard_url . $mw_webhook_path;
 
-    my $data = "event=" . &urlize($event) .
-               "&domain=" . &urlize($d->{'dom'}) .
-               "&user="   . &urlize($d->{'user'}  || "") .
-               "&home="   . &urlize($d->{'home'}  || "");
+    # Build payload. Caller-supplied extras win over the defaults so a
+    # hook can override php_version from Virtualmin if it already knows.
+    my %payload = (
+        event     => $event,
+        domain    => $d->{'dom'}  || "",
+        user      => $d->{'user'} || "",
+        home      => $d->{'home'} || "",
+        timestamp => time(),
+        %$extras,
+    );
 
-    my @headers;
-    if ($mw_webhook_key) {
+    my $body = _encode_json_flat(\%payload);
+
+    # Headers: JSON content-type, timestamp, and HMAC signature (if key set).
+    my @headers = (
+        [ "Content-Type",         "application/json" ],
+        [ "X-Webhook-Timestamp",  $payload{'timestamp'} ],
+        [ "User-Agent",           "virtualmin-microweber/1.0" ],
+    );
+    if (length $mw_webhook_key) {
+        my $sig = hmac_sha256_hex($payload{'timestamp'} . "." . $body,
+                                  $mw_webhook_key);
+        push @headers, [ "X-Webhook-Signature", "sha256=$sig" ];
+        # Keep X-Webhook-Key for older receivers that haven't adopted HMAC.
         push @headers, [ "X-Webhook-Key", $mw_webhook_key ];
     }
-    push @headers, [ "Content-Type", "application/x-www-form-urlencoded" ];
 
-    my ($page, $error);
+    # Parse URL once; http_post wants host/port/page/ssl separately.
+    my ($host, $port, $page, $ssl);
     eval {
-        ($page, $error) = &http_download(
-            $url, undef, undef, undef,
-            0, 0, undef, undef,
-            \@headers,
-            $mw_webhook_timeout,
-            "POST", $data
-        );
+        ($host, $port, $page, $ssl) = &parse_http_url($url);
     };
-    return $@ ? 0 : ($error ? 0 : 1);
+    if ($@ || !$host) {
+        _webhook_log("[$event] invalid dashboard_url=$url error=$@");
+        return 0;
+    }
+
+    my $attempt = 0;
+    my $max_attempts = 1 + ($mw_webhook_retries || 0);
+    my $last_error;
+
+    while ($attempt < $max_attempts) {
+        $attempt++;
+        my $error;
+        my $resp;
+        eval {
+            $resp = &http_post($host, $port, $page, $body,
+                               \$error, undef, $ssl,
+                               undef, undef,
+                               $mw_webhook_timeout,
+                               \@headers);
+        };
+        if ($@) {
+            $last_error = "eval: $@";
+        } elsif ($error) {
+            $last_error = $error;
+        } else {
+            _webhook_log("[$event] ok domain=$payload{'domain'} attempt=$attempt");
+            return 1;
+        }
+
+        # Sleep briefly before retrying (not worth a retry on the last iter).
+        sleep(1) if $attempt < $max_attempts;
+    }
+
+    _webhook_log("[$event] fail domain=$payload{'domain'} attempts=$attempt error=" .
+                 ($last_error // "unknown"));
+    return 0;
 }
 
 # --------------------------------------------------------------
