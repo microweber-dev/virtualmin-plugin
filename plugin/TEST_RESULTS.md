@@ -334,6 +334,46 @@ exact) and invokes the hook against fake `$d` state.
   - link 2 "Open Microweber Admin" has the same mod/cat/target and
     url = `https://${domain}/admin`
 
+## Backup & Restore (offline simulation)
+
+`scripts/simulate-backup-restore.sh` exercises the
+`feature_backup($d, $file)` and `feature_restore($d, $file)`
+Virtualmin hooks. Runs offline — loads
+`virtualmin-microweber-lib.pl` + `virtual_feature.pl` under
+stubs for WebminCore and `virtual_server` where
+`backquote_logged` is a real shell-runner (so the actual `tar`
+command fires) and `first_print` / `second_print` are coderefs
+(the hooks dereference them as `&$virtual_server::first_print(...)`).
+
+- Smoke-tested in an `ubuntu:24.04` container with `perl`, `tar`,
+  `gzip`. Scenarios exercised:
+  - **Happy-path backup** — laid down a fake MW install with three
+    marker files (`config/microweber.php`, `public/index.php`,
+    `storage/framework/marker.txt`), recorded a SHA-256 manifest,
+    called `feature_backup`.
+  - **Nothing to back up** — removed the install and called
+    `feature_backup` again to ensure it returns 1 gracefully so
+    Virtualmin doesn't abort the domain's overall backup.
+  - **Happy-path restore** — wiped the install, called
+    `feature_restore` against the tarball from step 1, compared
+    the new SHA-256 manifest against the original.
+  - **Missing archive** — called `feature_restore` with a
+    non-existent path to confirm it returns 0 without touching the
+    filesystem.
+- All 16 checks PASS:
+  - `feature_backup` returned 1 with an MW install
+  - tarball file produced, entries all rooted at
+    `microweber/...` (NOT absolute paths — important for restore
+    safety)
+  - every marker file is inside the tarball
+  - `feature_backup` returned 1 even when nothing is there
+  - `feature_restore` returned 1, re-created the install dir
+  - bit-for-bit SHA-256 match between pre-backup and post-restore
+  - ownership of the install (and a nested file) reset to the
+    domain unix user after restore
+  - `feature_restore` returned 0 for a missing archive and did
+    NOT mutate the filesystem (unchanged file-path hash)
+
 ## Laravel Migrations (SQLite)
 
 - `php artisan migrate` — PASS against a clean SQLite database.

@@ -266,7 +266,7 @@
 - [x] 2026-04-17  Domain create with MW feature → auto-install
 - [x] 2026-04-17  Domain delete → cleanup
 - [x] 2026-04-17  Feature links in domain menu
-- [ ] Backup & restore
+- [x] 2026-04-17  Backup & restore
 - [ ] MySQL + SQLite database modes
 - [ ] Symlink + standalone install types
 - [ ] Whitelabel apply
