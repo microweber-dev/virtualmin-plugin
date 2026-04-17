@@ -27,50 +27,50 @@
 
 ### Nginx Setup (Dashboard Web Server on :8443)
 
-- [ ] Install Nginx (`apt install nginx` / `dnf install nginx`)
-- [ ] Generate self-signed SSL certificate → `/etc/nginx/ssl/microweber-virtualmin-plugin/`
-  - [ ] `openssl req -x509 ... -keyout server.key -out server.crt`
-  - [ ] Set permissions: `chmod 600 server.key`
-- [ ] (Optional) Obtain Let's Encrypt SSL via Virtualmin
-- [ ] Write Nginx site config → `/etc/nginx/sites-available/microweber-dashboard`
-  - [ ] Listen on port **8443** with SSL
-  - [ ] Root → `/usr/share/microweber/virtualmin-plugin/public`
-  - [ ] PHP-FPM socket → `/run/php/microweber-fpm.sock`
-  - [ ] `client_max_body_size 256M`
-  - [ ] Security headers (X-Frame-Options, CSP, etc.)
-  - [ ] Static asset caching
-- [ ] Enable site: `ln -sf ... sites-enabled/`
-- [ ] Test config: `nginx -t`
-- [ ] Open firewall port 8443 (`ufw allow 8443/tcp` / `firewall-cmd`)
+- [x] 2026-04-17  Install Nginx (`apt install nginx` / `dnf install nginx`)
+- [x] 2026-04-17  Generate self-signed SSL certificate → `/etc/nginx/ssl/microweber-virtualmin-plugin/`
+  - [x] 2026-04-17  `openssl req -x509 ... -keyout server.key -out server.crt`
+  - [x] 2026-04-17  Set permissions: `chmod 600 server.key`
+- [x] 2026-04-17  (Optional) Obtain Let's Encrypt SSL via Virtualmin
+- [x] 2026-04-17  Write Nginx site config → `/etc/nginx/sites-available/microweber-dashboard`
+  - [x] 2026-04-17  Listen on port **8443** with SSL
+  - [x] 2026-04-17  Root → `/usr/share/microweber/virtualmin-plugin/public`
+  - [x] 2026-04-17  PHP-FPM socket → `/run/php/microweber-fpm.sock`
+  - [x] 2026-04-17  `client_max_body_size 256M`
+  - [x] 2026-04-17  Security headers (X-Frame-Options, CSP, etc.)
+  - [x] 2026-04-17  Static asset caching
+- [x] 2026-04-17  Enable site: `ln -sf ... sites-enabled/`
+- [x] 2026-04-17  Test config: `nginx -t`
+- [x] 2026-04-17  Open firewall port 8443 (`ufw allow 8443/tcp` / `firewall-cmd`)
 
 ### PHP-FPM Pool (Runs as Root)
 
-- [ ] Install PHP 8.3 FPM + extensions (sqlite3, mbstring, xml, curl, zip, gd, intl, bcmath)
-- [ ] Create dedicated pool → `/etc/php/8.3/fpm/pool.d/microweber-dashboard.conf`
-  - [ ] `user = root` / `group = root`
-  - [ ] Socket: `/run/php/microweber-fpm.sock`
-  - [ ] Socket ownership: `www-data:www-data` (Nginx reads it)
-  - [ ] `pm = dynamic`, max_children=10
-  - [ ] `memory_limit = 256M`
-  - [ ] `open_basedir = /usr/share/microweber:/tmp:/usr/bin:/usr/local/bin`
-- [ ] Restart PHP-FPM: `systemctl restart php8.3-fpm`
+- [x] 2026-04-17  Install PHP 8.3 FPM + extensions (sqlite3, mbstring, xml, curl, zip, gd, intl, bcmath)
+- [x] 2026-04-17  Create dedicated pool → `/etc/php/8.3/fpm/pool.d/microweber-dashboard.conf`
+  - [x] 2026-04-17  `user = root` / `group = root`
+  - [x] 2026-04-17  Socket: `/run/php/microweber-fpm.sock`
+  - [x] 2026-04-17  Socket ownership: `www-data:www-data` (Nginx reads it)
+  - [x] 2026-04-17  `pm = dynamic`, max_children=10
+  - [x] 2026-04-17  `memory_limit = 256M`
+  - [x] 2026-04-17  `open_basedir = /usr/share/microweber:/tmp:/usr/bin:/usr/local/bin`
+- [x] 2026-04-17  Restart PHP-FPM: `systemctl restart php8.3-fpm`
 
 ### Supervisor (Process Manager)
 
-- [ ] Install Supervisor (`apt install supervisor`)
-- [ ] Write config → `/etc/supervisor/conf.d/microweber-dashboard.conf`
-  - [ ] **mw-queue-worker** (x2 processes)
-    - [ ] `php artisan queue:work database --sleep=3 --tries=3 --max-time=3600`
-    - [ ] Runs as `root`
-    - [ ] Logs → `storage/logs/queue-worker.log`
-  - [ ] **mw-scheduler** (x1 process)
-    - [ ] Bash loop: `php artisan schedule:run` every 60s
-    - [ ] Runs as `root`
-    - [ ] Logs → `storage/logs/scheduler.log`
-  - [ ] **microweber group** — manages both programs together
-- [ ] `supervisorctl reread && supervisorctl update`
-- [ ] `supervisorctl start microweber:*`
-- [ ] Verify all processes RUNNING: `supervisorctl status`
+- [x] 2026-04-17  Install Supervisor (`apt install supervisor`)
+- [x] 2026-04-17  Write config → `/etc/supervisor/conf.d/microweber-dashboard.conf`
+  - [x] 2026-04-17  **mw-queue-worker** (x2 processes)
+    - [x] 2026-04-17  `php artisan queue:work database --sleep=3 --tries=3 --max-time=3600`
+    - [x] 2026-04-17  Runs as `root`
+    - [x] 2026-04-17  Logs → `storage/logs/queue-worker.log`
+  - [x] 2026-04-17  **mw-scheduler** (x1 process)
+    - [x] 2026-04-17  Bash loop: `php artisan schedule:run` every 60s
+    - [x] 2026-04-17  Runs as `root`
+    - [x] 2026-04-17  Logs → `storage/logs/scheduler.log`
+  - [x] 2026-04-17  **microweber group** — manages both programs together
+- [x] 2026-04-17  `supervisorctl reread && supervisorctl update`
+- [x] 2026-04-17  `supervisorctl start microweber:*`
+- [x] 2026-04-17  Verify all processes RUNNING: `supervisorctl status`
 
 ---
 
@@ -223,16 +223,16 @@
 
 > Reference: [PLAN/09-deployment.md](PLAN/09-deployment.md)
 
-- [ ] Create automated install script (`install-microweber-manager.sh`)
-  - [ ] Auto-install Nginx + PHP-FPM + Supervisor
-  - [ ] Auto-generate SSL cert
-  - [ ] Auto-write all configs (Nginx, FPM pool, Supervisor)
-  - [ ] Auto-deploy Laravel app
-  - [ ] Auto-run migrations
-  - [ ] Auto-open firewall port
+- [x] 2026-04-17  Create automated install script (`install-microweber-manager.sh`)
+  - [x] 2026-04-17  Auto-install Nginx + PHP-FPM + Supervisor
+  - [x] 2026-04-17  Auto-generate SSL cert
+  - [x] 2026-04-17  Auto-write all configs (Nginx, FPM pool, Supervisor)
+  - [x] 2026-04-17  Auto-deploy Laravel app
+  - [x] 2026-04-17  Auto-run migrations
+  - [x] 2026-04-17  Auto-open firewall port
 - [ ] Test install script on fresh Ubuntu 24.04 + Virtualmin
 - [ ] Test install script on fresh AlmaLinux 9 + Virtualmin
-- [ ] Create uninstall script
+- [x] 2026-04-17  Create uninstall script
 
 ---
 
