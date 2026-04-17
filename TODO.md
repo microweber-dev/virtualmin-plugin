@@ -156,7 +156,7 @@
   - [x] 2026-04-17  `onDomainModified()` — cache clear logic
 - [x] 2026-04-17  Create `App\Http\Controllers\VirtualminWebhookController`
 - [x] 2026-04-17  Create webhook security middleware (API key + localhost check)
-- [ ] Add webhook route to `routes/api.php`
+- [x] 2026-04-17  Add webhook route to `routes/api.php`
 - [ ] Create `App\Microweber\Shell\Adapters\VirtualminShellExecutor`
 
 ---
