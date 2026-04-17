@@ -167,7 +167,7 @@
 
 - [x] 2026-04-17  Create migration: add `domain_name`, `system_username`, `home_directory`, `status` to `microweber_installations`
 - [x] 2026-04-17  Create migration: drop `domain_id` column
-- [ ] Create migration: drop PhyrePanel tables
+- [x] 2026-04-17  Create migration: drop PhyrePanel tables
 - [ ] Create migration: `virtualmin_webhook_logs` (optional)
 - [ ] Update `MicroweberInstallation` model (new fillable, scopes, accessors)
 - [ ] Run and verify migrations (SQLite)
