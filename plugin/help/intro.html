@@ -1,0 +1,64 @@
+<header>Microweber CMS Manager</header>
+
+<p>
+    The <b>Microweber CMS Manager</b> plugin integrates
+    <a href="https://microweber.com" target="_blank">Microweber</a> into the
+    Virtualmin virtual server lifecycle.
+</p>
+
+<h3>What it does</h3>
+<ul>
+    <li>Installs Microweber automatically when a virtual server is created with
+        the <em>Microweber CMS</em> feature enabled.</li>
+    <li>Removes the per-domain Microweber installation when the virtual server
+        (or feature) is deleted.</li>
+    <li>Exposes "<em>Manage Microweber</em>" and "<em>Open Microweber Admin</em>"
+        links on every domain that has the feature enabled.</li>
+    <li>Notifies the Microweber Manager dashboard (Laravel app on port 8443)
+        over a signed webhook so the dashboard mirrors installation state.</li>
+    <li>Backs up and restores the per-domain Microweber directory together
+        with Virtualmin's domain backups.</li>
+</ul>
+
+<h3>Prerequisites</h3>
+<ul>
+    <li>Virtualmin 7.x or newer (GPL or Pro).</li>
+    <li>PHP 8.2+ available on the system.</li>
+    <li>A shared Microweber source tree on disk — by default
+        <code>/usr/share/microweber/latest</code>. Use the Microweber Manager
+        dashboard (or <code>php artisan microweber:download</code>) to populate
+        it before creating domains.</li>
+    <li>The Microweber Manager Laravel dashboard installed at
+        <code>/usr/share/microweber/virtualmin-plugin</code> and reachable on
+        <code>https://localhost:8443</code>.</li>
+</ul>
+
+<h3>Configuration</h3>
+<p>
+    Module options live on the <b>Module Config</b> page. The key options are:
+</p>
+<ul>
+    <li><b>Laravel Dashboard URL</b> — base URL of the Microweber Manager
+        dashboard; webhooks are sent to <code>&lt;URL&gt;/api/virtualmin/webhook</code>.</li>
+    <li><b>Shared Microweber installation path</b> — path to the shared source
+        tree used as a symlink/standalone install source.</li>
+    <li><b>Default installation type</b> — <em>symlink</em> (fast, shared
+        updates) or <em>standalone</em> (full copy per domain).</li>
+    <li><b>Default database driver</b> — <em>sqlite</em> or <em>mysql</em>.</li>
+    <li><b>Webhook shared secret</b> — sent as the <code>X-Webhook-Key</code>
+        header on every webhook call for authentication.</li>
+</ul>
+
+<h3>Enabling the feature</h3>
+<ol>
+    <li>Go to <b>System Settings → Features and Plugins</b> and tick
+        <em>Microweber CMS Manager</em>.</li>
+    <li>Edit a virtual server and enable the <em>Microweber CMS</em> feature
+        (or use <code>virtualmin enable-feature --domain DOMAIN --plugin
+        virtualmin-microweber</code>).</li>
+    <li>Watch the install progress in the virtual server creation log; the
+        new domain's <code>public_html</code> will be symlinked to
+        <code>~/microweber/public</code> automatically.</li>
+</ol>
+
+<footer>

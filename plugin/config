@@ -1,0 +1,5 @@
+dashboard_url=https://localhost:8443
+shared_path=/usr/share/microweber/latest
+default_install_type=symlink
+default_db_driver=sqlite
+webhook_key=

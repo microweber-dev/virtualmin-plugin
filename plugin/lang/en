@@ -1,0 +1,45 @@
+index_title=Microweber CMS Manager
+index_desc=Auto-installs and manages Microweber CMS on Virtualmin virtual servers.
+index_link_dashboard=Open Microweber Manager dashboard
+index_link_docs=Open plugin documentation
+index_status_ok=Shared Microweber installation detected at $1
+index_status_missing=Shared Microweber installation not found at $1. Download it from the Microweber Manager dashboard first.
+
+feature_name=Microweber CMS
+feature_label=Install Microweber CMS
+
+feature_check_php=PHP is not installed on the system
+feature_check_shared=Microweber shared installation not found at $1. Run download from the Laravel dashboard first.
+
+feature_setup_start=Installing Microweber CMS for $1 ..
+feature_setup_done=.. done
+feature_setup_failed=.. installation failed: $1
+
+feature_delete_start=Removing Microweber CMS from $1 ..
+feature_delete_done=.. done
+feature_delete_failed=.. removal failed: $1
+
+feature_disable_start=Disabling Microweber for $1 ..
+feature_disable_done=.. done
+
+feature_enable_start=Re-enabling Microweber for $1 ..
+feature_enable_done=.. done
+
+feature_backup_start=Backing up Microweber installation ..
+feature_backup_done=.. done
+feature_backup_failed=.. backup failed
+
+feature_restore_start=Restoring Microweber installation ..
+feature_restore_done=.. done
+feature_restore_failed=.. restore failed
+
+link_manage=Manage Microweber
+link_admin=Open Microweber Admin
+
+config_dashboard_url=Laravel Dashboard URL
+config_shared_path=Shared Microweber installation path
+config_default_install_type=Default installation type
+config_default_db_driver=Default database driver
+config_webhook_key=Webhook shared secret
+
+acl_dashboard=Allow opening the Microweber Manager dashboard

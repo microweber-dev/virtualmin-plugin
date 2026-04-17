@@ -1,0 +1,5 @@
+dashboard_url=Laravel Dashboard URL,0
+shared_path=Shared Microweber installation path,0
+default_install_type=Default installation type,1,symlink-Symlink,standalone-Standalone
+default_db_driver=Default database driver,1,sqlite-SQLite,mysql-MySQL
+webhook_key=Webhook shared secret (sent as X-Webhook-Key header),0

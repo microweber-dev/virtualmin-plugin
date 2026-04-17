@@ -78,12 +78,12 @@
 
 > Reference: [PLAN/02-virtualmin-plugin.md](PLAN/02-virtualmin-plugin.md)
 
-- [ ] Create plugin directory structure
-  - [ ] `module.info`
-  - [ ] `virtualmin-microweber-lib.pl` — helper functions
-  - [ ] `config` + `config.info` — module configuration
-  - [ ] `lang/en` — English language strings
-  - [ ] `help/intro.html` — help page
+- [x] 2026-04-17  Create plugin directory structure
+  - [x] 2026-04-17  `module.info`
+  - [x] 2026-04-17  `virtualmin-microweber-lib.pl` — helper functions
+  - [x] 2026-04-17  `config` + `config.info` — module configuration
+  - [x] 2026-04-17  `lang/en` — English language strings
+  - [x] 2026-04-17  `help/intro.html` — help page
 - [ ] Implement `virtual_feature.pl`
   - [ ] `feature_name()` / `feature_label()`
   - [ ] `feature_check()` — PHP + shared MW files validation
