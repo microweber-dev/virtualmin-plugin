@@ -114,6 +114,28 @@ plugin, and the tooling used to reproduce it.
   that re-issues `ExecStart` with `-R` appended. The drop-in is
   removed by `uninstall-microweber-manager.sh`.
 
+## Supervisor (deploy/supervisor/microweber-dashboard.conf)
+
+- Smoke-tested in an `ubuntu:24.04` Docker container with
+  `supervisor`, `php-cli`, and `procps` installed. Dropped a stub
+  `/usr/share/microweber/virtualmin-plugin/artisan` so `queue:work`
+  has a process to spawn (the stub sleeps in a loop), copied our
+  config to `/etc/supervisor/conf.d/microweber-dashboard.conf`, then
+  ran `supervisord -c /etc/supervisor/supervisord.conf` in the
+  foreground.
+- `supervisorctl status microweber:*` reported all three processes
+  RUNNING:
+  - `microweber:mw-queue-worker_00` — RUNNING
+  - `microweber:mw-queue-worker_01` — RUNNING
+  - `microweber:mw-scheduler`       — RUNNING
+- `scripts/verify-dashboard-supervisor.sh` — PASS, all 12 checks
+  green: config present, `[program:mw-queue-worker]` +
+  `[program:mw-scheduler]` + `[group:microweber]` sections,
+  `user=root` on both programs, `numprocs=2`, `autorestart=true`,
+  supervisor reports 3 processes total, all RUNNING, both queue
+  worker instances and the scheduler all named correctly, and every
+  pid belongs to root.
+
 ## Laravel Migrations (SQLite)
 
 - `php artisan migrate` — PASS against a clean SQLite database.
