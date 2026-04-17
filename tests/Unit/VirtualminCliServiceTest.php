@@ -1,0 +1,200 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Unit;
+
+use App\Services\VirtualminCliService;
+use Illuminate\Support\Facades\Process;
+use Tests\TestCase;
+
+/**
+ * Mocks Laravel's Process facade so every assertion is about the shape
+ * of the `virtualmin` argv VirtualminCliService generates plus how it
+ * parses the response — never about actually shelling out.
+ *
+ * Using Process::fake() lets us feed canned output per commandline and
+ * inspect the resulting call, which is exactly what we want to pin:
+ *
+ *   - Arguments are rendered as `--key value` pairs with escapeshellarg.
+ *   - `--json` is appended for run() paths and omitted for runRaw().
+ *   - Parsing: JSON body → decoded array; otherwise a fallback envelope.
+ *   - Individual public methods resolve to the documented subcommand.
+ */
+class VirtualminCliServiceTest extends TestCase
+{
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        // Lock the CLI path + timeout so assertions match the canonical form.
+        config([
+            'virtualmin.cli_path'    => 'virtualmin',
+            'virtualmin.cli_timeout' => 120,
+        ]);
+    }
+
+    public function test_list_domains_invokes_name_only_subcommand(): void
+    {
+        Process::fake([
+            '*list-domains*' => Process::result(
+                output: "first.test\nsecond.test\n\n",
+                exitCode: 0,
+            ),
+        ]);
+
+        $svc     = new VirtualminCliService();
+        $domains = $svc->listDomains();
+
+        $this->assertSame(['first.test', 'second.test'], $domains);
+
+        Process::assertRan(function ($process) {
+            $cmd = is_array($process->command)
+                ? implode(' ', $process->command)
+                : $process->command;
+            return str_contains($cmd, 'virtualmin')
+                && str_contains($cmd, 'list-domains')
+                && str_contains($cmd, '--name-only');
+        });
+    }
+
+    public function test_get_domain_user_trims_output_and_returns_null_on_empty(): void
+    {
+        Process::fake([
+            '*list-domains*' => Process::sequence()
+                ->push(Process::result(output: "alice\n", exitCode: 0))
+                ->push(Process::result(output: "   \n", exitCode: 0)),
+        ]);
+
+        $svc = new VirtualminCliService();
+
+        $this->assertSame('alice', $svc->getDomainUser('a.test'));
+        $this->assertNull($svc->getDomainUser('b.test'));
+    }
+
+    public function test_get_php_version_parses_major_minor(): void
+    {
+        Process::fake([
+            '*list-php-versions*' => Process::result(
+                output: "Available PHP versions: 8.3 (fpm), 8.2 (cgi)\n",
+                exitCode: 0,
+            ),
+        ]);
+
+        $svc = new VirtualminCliService();
+
+        $this->assertSame('8.3', $svc->getPhpVersion('a.test'));
+    }
+
+    public function test_get_php_version_returns_null_on_unparseable_output(): void
+    {
+        Process::fake([
+            '*list-php-versions*' => Process::result(
+                output: "no PHP here\n",
+                exitCode: 0,
+            ),
+        ]);
+
+        $svc = new VirtualminCliService();
+
+        $this->assertNull($svc->getPhpVersion('a.test'));
+    }
+
+    public function test_json_output_is_decoded_into_an_array(): void
+    {
+        $payload = ['status' => 'success', 'data' => ['domain' => 'x.test']];
+
+        Process::fake([
+            '*info*' => Process::result(
+                output: json_encode($payload),
+                exitCode: 0,
+            ),
+        ]);
+
+        $svc = new VirtualminCliService();
+
+        $this->assertSame($payload, $svc->getServerInfo());
+    }
+
+    public function test_non_json_output_falls_back_to_envelope(): void
+    {
+        Process::fake([
+            '*info*' => Process::result(
+                output: 'not-json',
+                errorOutput: 'boom',
+                exitCode: 2,
+            ),
+        ]);
+
+        $svc    = new VirtualminCliService();
+        $result = $svc->getServerInfo();
+
+        $this->assertSame('error', $result['status']);
+        $this->assertStringContainsString('not-json', $result['output']);
+        $this->assertStringContainsString('boom', $result['error']);
+        $this->assertSame(2, $result['exit_code']);
+    }
+
+    public function test_create_domain_passes_flags_and_credentials(): void
+    {
+        Process::fake([
+            '*create-domain*' => Process::result(output: '{}', exitCode: 0),
+        ]);
+
+        $svc = new VirtualminCliService();
+        $svc->createDomain('new.test', 's3cr3t');
+
+        Process::assertRan(function ($process) {
+            $cmd = is_array($process->command)
+                ? implode(' ', $process->command)
+                : $process->command;
+
+            return str_contains($cmd, 'create-domain')
+                && str_contains($cmd, '--domain')
+                && str_contains($cmd, 'new.test')
+                && str_contains($cmd, '--pass')
+                && str_contains($cmd, 's3cr3t')
+                && str_contains($cmd, '--web')
+                && str_contains($cmd, '--dns')
+                && str_contains($cmd, '--unix')
+                && str_contains($cmd, '--mode')
+                && str_contains($cmd, 'fcgid')
+                && str_contains($cmd, '--json');
+        });
+    }
+
+    public function test_enable_feature_renders_flag_for_feature_name(): void
+    {
+        Process::fake([
+            '*enable-feature*' => Process::result(output: '{}', exitCode: 0),
+        ]);
+
+        $svc = new VirtualminCliService();
+        $svc->enableFeature('a.test', 'virtualmin-microweber');
+
+        Process::assertRan(function ($process) {
+            $cmd = is_array($process->command)
+                ? implode(' ', $process->command)
+                : $process->command;
+
+            return str_contains($cmd, 'enable-feature')
+                && str_contains($cmd, '--domain')
+                && str_contains($cmd, 'a.test')
+                && str_contains($cmd, '--virtualmin-microweber');
+        });
+    }
+
+    public function test_list_available_php_versions_splits_on_newlines(): void
+    {
+        Process::fake([
+            '*list-available-php*' => Process::result(
+                output: "7.4\n8.1\n8.2\n\n 8.3 \n",
+                exitCode: 0,
+            ),
+        ]);
+
+        $svc = new VirtualminCliService();
+
+        $this->assertSame(['7.4', '8.1', '8.2', '8.3'], $svc->listAvailablePhpVersions());
+    }
+}
