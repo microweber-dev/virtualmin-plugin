@@ -77,6 +77,9 @@ fi
 
 log "[4/6] Removing PHP-FPM pool..."
 rm -f "$FPM_POOL_DIR/microweber-dashboard.conf"
+rm -f "/etc/systemd/system/${FPM_SERVICE}.service.d/microweber-allow-root.conf"
+rmdir "/etc/systemd/system/${FPM_SERVICE}.service.d" 2>/dev/null || true
+systemctl daemon-reload 2>/dev/null || true
 systemctl restart "$FPM_SERVICE" 2>/dev/null || true
 
 log "[5/6] Closing firewall port..."

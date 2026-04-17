@@ -255,7 +255,7 @@
 ### Infrastructure Tests
 
 - [x] 2026-04-17  Nginx serves dashboard on :8443 with SSL
-- [ ] PHP-FPM pool runs as root, socket exists
+- [x] 2026-04-17  PHP-FPM pool runs as root, socket exists
 - [ ] Supervisor processes all RUNNING
 - [ ] Queue worker processes jobs
 - [ ] Scheduler runs tasks

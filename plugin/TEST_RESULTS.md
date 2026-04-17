@@ -91,6 +91,29 @@ plugin, and the tooling used to reproduce it.
   belong to Virtualmin's Apache); the check holds in the container
   trivially since only :8443 is mapped.
 
+## PHP-FPM (deploy/php-fpm/microweber-dashboard.conf)
+
+- Smoke-tested in a `php:8.3-fpm-bookworm` Docker container with our
+  pool config copied to `/usr/local/etc/php-fpm.d/` and the default
+  `www.conf` / `docker.conf` / `zz-docker.conf` removed. PHP-FPM
+  refused to start with `please specify user and group other than
+  root` because the pool sets `user = root`. Re-launching with
+  `php-fpm -F -R` (allow-pool-as-root) gave a clean boot — verified
+  with `scripts/verify-dashboard-php-fpm.sh`. All checks PASS:
+  - pool config located + `[microweber-dashboard]` section present
+  - `user = root` / `group = root`
+  - `listen = /run/php/microweber-fpm.sock`
+  - `listen.owner` / `listen.group` = `www-data`, `listen.mode = 0660`
+  - socket exists, owned by `www-data:www-data`, mode `660`
+  - both worker processes run as `root`
+  - FastCGI ping over the socket returns a status line
+- Production-fix follow-on: the systemd unit `php8.3-fpm.service`
+  (and the RHEL `php-fpm.service`) does not pass `-R` by default, so
+  the install script now writes a drop-in at
+  `/etc/systemd/system/<unit>.service.d/microweber-allow-root.conf`
+  that re-issues `ExecStart` with `-R` appended. The drop-in is
+  removed by `uninstall-microweber-manager.sh`.
+
 ## Laravel Migrations (SQLite)
 
 - `php artisan migrate` — PASS against a clean SQLite database.

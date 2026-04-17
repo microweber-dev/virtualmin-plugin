@@ -228,6 +228,28 @@ log "[6/10] Installing PHP-FPM pool..."
 install -m 0644 "$SOURCE_DIR/deploy/php-fpm/microweber-dashboard.conf" \
     "$FPM_POOL_DIR/microweber-dashboard.conf"
 
+# The pool runs as user=root so the dashboard can shell out to the
+# `virtualmin` CLI. PHP-FPM refuses to start a root pool unless the
+# master is launched with -R, so add a systemd drop-in that re-issues
+# the unit's ExecStart with -R appended. Without this the pool fails
+# with "please specify user and group other than root".
+FPM_DROPIN_DIR="/etc/systemd/system/${FPM_SERVICE}.service.d"
+install -d -m 0755 "$FPM_DROPIN_DIR"
+ORIG_EXECSTART=$(systemctl cat "$FPM_SERVICE" 2>/dev/null \
+    | awk -F= '/^ExecStart=/{sub(/^ExecStart=/, ""); print; exit}')
+if [[ -z "$ORIG_EXECSTART" ]]; then
+    err "Could not read ExecStart from ${FPM_SERVICE}.service"
+    exit 1
+fi
+cat >"$FPM_DROPIN_DIR/microweber-allow-root.conf" <<EOF
+# Installed by virtualmin-microweber install-microweber-manager.sh.
+# Adds -R so the [microweber-dashboard] pool can run as user=root.
+[Service]
+ExecStart=
+ExecStart=${ORIG_EXECSTART} -R
+EOF
+
+systemctl daemon-reload
 systemctl enable --now "$FPM_SERVICE"
 systemctl restart "$FPM_SERVICE"
 
