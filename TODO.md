@@ -278,7 +278,7 @@
 
 ## Phase 11: Documentation & Packaging
 
-- [ ] Update project `README.md`
+- [x] 2026-04-18  Update project `README.md`
 - [ ] Write plugin installation guide
 - [ ] Write admin user guide
 - [ ] Create `.wbm.gz` Virtualmin plugin package
