@@ -112,6 +112,8 @@ sub feature_setup {
         quotemeta($group),
         quotemeta($php),
         quotemeta($d->{'dom'}),
+        quotemeta($mw_default_install_type),
+        quotemeta($mw_default_db_driver),
     );
 
     my $output = &backquote_logged("$cmd 2>&1");

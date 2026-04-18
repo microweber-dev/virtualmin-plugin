@@ -374,6 +374,38 @@ command fires) and `first_print` / `second_print` are coderefs
   - `feature_restore` returned 0 for a missing archive and did
     NOT mutate the filesystem (unchanged file-path hash)
 
+## MySQL + SQLite Database Modes (offline simulation)
+
+`scripts/simulate-db-modes.sh` verifies both database drivers
+advertised in `plugin/config.info` end-to-end. Caught and fixed a
+bug in the process: `feature_setup()` in
+`plugin/virtual_feature.pl` was not forwarding
+`$mw_default_install_type` / `$mw_default_db_driver` to
+`install-microweber.sh` as positional args. The script's own
+defaults (`symlink`, `sqlite`) always won, so an admin who set
+`default_db_driver=mysql` in the module config got a webhook that
+claimed `"db_driver":"mysql"` while the actual install was still
+sqlite. The fix appends both values to the install-script argv.
+
+- Smoke-tested in an `ubuntu:24.04` container with `perl`,
+  `php-cli`. The stub artisan records its full argv to
+  `/tmp/mw-artisan-argv.log` so tests can assert exactly what the
+  shared tree received.
+- All 12 checks PASS:
+  - `install-microweber.sh <...> symlink sqlite` →
+    artisan received `--db-driver=sqlite`
+  - `install-microweber.sh <...> symlink mysql` →
+    artisan received `--db-driver=mysql`
+  - `feature_setup($d)` with `default_db_driver=sqlite` →
+    returned 1; artisan received `--db-driver=sqlite`; webhook
+    body carried `"db_driver":"sqlite"` and
+    `"install_type":"symlink"`
+  - `feature_setup($d)` with `default_db_driver=mysql` →
+    returned 1; artisan received `--db-driver=mysql`; webhook
+    body carried `"db_driver":"mysql"` and
+    `"install_type":"symlink"` (confirms the fix: config flows
+    through BOTH layers, not just the webhook)
+
 ## Laravel Migrations (SQLite)
 
 - `php artisan migrate` — PASS against a clean SQLite database.
