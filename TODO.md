@@ -283,7 +283,7 @@
 - [x] 2026-04-18  Write admin user guide
 - [x] 2026-04-18  Create `.wbm.gz` Virtualmin plugin package
 - [x] 2026-04-18  Create automated installer script
-- [ ] Tag `v1.0.0` release
+- [x] 2026-04-18  Tag `v1.0.0` release
 
 ---
 
