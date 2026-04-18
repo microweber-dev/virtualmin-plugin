@@ -262,8 +262,8 @@ if [[ $WITH_DASHBOARD -eq 1 ]]; then
         log "  ${wk:-<not generated — check install-microweber-manager.sh log>}"
     fi
     log "Paste it into Webmin → Microweber CMS Manager → Module Config → Webhook key"
-    log "First Filament user:"
-    log "  cd /usr/share/microweber/virtualmin-plugin && sudo -u root php artisan make:filament-user"
+    log "First admin (mw:make-admin is non-interactive friendly; Filament's make:filament-user works too in a TTY):"
+    log "  cd /usr/share/microweber/virtualmin-plugin && sudo -u root php artisan mw:make-admin"
     log "Seed the shared Microweber tree (required before any domain create):"
     log "  cd /usr/share/microweber/virtualmin-plugin && sudo -u root php artisan microweber:download"
     log "  watch: sudo tail -f /usr/share/microweber/virtualmin-plugin/storage/logs/queue-worker.log"

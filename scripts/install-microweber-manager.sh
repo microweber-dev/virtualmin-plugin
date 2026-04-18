@@ -570,9 +570,13 @@ $( [[ "$MW_DB_DRIVER" == "mysql" ]] && echo "  DB User       : ${MW_DB_USER}" ||
     sudo supervisorctl restart microweber:*
 
   Next steps:
-    1. Create an admin account:
+    1. Create an admin account so https://<host>:${MW_NGINX_PORT}/admin/login lets you in:
          cd ${MW_APP_DIR}
-         sudo php artisan make:filament-user
+         sudo -u root php artisan mw:make-admin                       # interactive
+         # or non-interactive (Ansible / Terraform / GH Actions):
+         sudo -u root php artisan mw:make-admin --email=you@local --password=...
+         # Filament's bundled make:filament-user works too, but only
+         # in TTY mode — mw:make-admin accepts flags and is idempotent.
 
     2. Install the Virtualmin Perl plugin (.wbm.gz):
          sudo /usr/share/webmin/install-module.pl \\

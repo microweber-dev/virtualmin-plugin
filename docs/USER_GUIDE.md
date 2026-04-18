@@ -25,14 +25,26 @@ you to the codebase).
 | Queue table     | `jobs` in the dashboard's MySQL DB (`microweber_manager` default) |
 | Install records | `microweber_installations` in the same DB                         |
 
-A first login needs a Filament user — create one with:
+A first login needs a Filament user. Use `mw:make-admin` — it's the
+orchestrator-friendly companion to Filament's stock `make:filament-user`
+(accepts flags, idempotent, generates a random password when one isn't
+supplied):
 
 ```bash
 cd /usr/share/microweber/virtualmin-plugin
-sudo -u root php artisan make:filament-user
+
+# Interactive — prompts for name + email + password
+sudo -u root php artisan mw:make-admin
+
+# Non-interactive — Ansible / Terraform / GH Actions
+sudo -u root php artisan mw:make-admin --email=ops@example.com --password='s3cr3t!'
+
+# Auto-generate the password (printed once at the end of the run)
+sudo -u root php artisan mw:make-admin --email=ops@example.com
 ```
 
-You'll be asked for name + email + password. From then on,
+Re-running with the same email resets the password rather than failing,
+which is handy for "I forgot my password" recovery. From then on,
 `https://<host>:8443/admin/login` accepts those credentials.
 
 ---

@@ -165,9 +165,17 @@ trigger a browser warning the first time). The Laravel app's
 default credentials are written to
 `/usr/share/microweber/virtualmin-plugin/.env` —
 see `DB_PASSWORD` for the MySQL password the install script
-generated. There's no Filament admin user out of the box; create
-one with `php artisan make:filament-user` from the deployed app
-dir.
+generated. There's no Filament admin user out of the box; create one with our
+`mw:make-admin` command from the deployed app dir (the orchestrator-
+friendly companion to Filament's stock `make:filament-user` — accepts
+flags + idempotent, so it works in CI / `--non-interactive` flows):
+
+```bash
+cd /usr/share/microweber/virtualmin-plugin
+sudo -u root php artisan mw:make-admin
+# or non-interactive:
+sudo -u root php artisan mw:make-admin --email=ops@example.com --password='s3cr3t!'
+```
 
 ---
 
