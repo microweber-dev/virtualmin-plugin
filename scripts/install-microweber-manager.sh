@@ -509,10 +509,20 @@ cat <<EOF
   Database      : ${MW_DB_NAME} (driver: ${MW_DB_DRIVER})
 $( [[ "$MW_DB_DRIVER" == "mysql" ]] && echo "  DB User       : ${MW_DB_USER}" || echo "  SQLite path   : ${MW_DB_SQLITE_PATH}" )
 
-  Webhook key (paste this into the Webmin "Microweber CMS Manager"
-  → Module Config → "Webhook key" field):
+  Webhook key — written to ${MW_APP_DIR}/.env (chmod 0600 root:root).
+  The secret is intentionally NOT echoed here so a wrapping
+  \`tee install.log\` or CI artifact capture can't leak it.
 
-    ${MW_WEBHOOK_KEY}
+  When you're at a private terminal, retrieve and paste it into
+  Webmin → "Microweber CMS Manager" → Module Config → Webhook key:
+
+    sudo grep '^VIRTUALMIN_WEBHOOK_KEY=' ${MW_APP_DIR}/.env | cut -d= -f2-
+
+  If you need to rotate the key (suspect leak, key rotation policy):
+
+    sudo sed -i "s|^VIRTUALMIN_WEBHOOK_KEY=.*|VIRTUALMIN_WEBHOOK_KEY=\$(openssl rand -hex 32)|" ${MW_APP_DIR}/.env
+    sudo -u root php ${MW_APP_DIR}/artisan config:cache
+    sudo supervisorctl restart microweber:*
 
   Next steps:
     1. Create an admin account:

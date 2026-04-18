@@ -518,7 +518,7 @@ a concrete fix; checked items have landed and been verified.
 
 - [x] 2026-04-18  **fix(install): tighten `.env` permissions to `0600` after writing secrets** — `install-microweber-manager.sh` line 427 runs `find … -type f -exec chmod 644 {} +`, leaving `.env` (which now contains `DB_PASSWORD` + `VIRTUALMIN_WEBHOOK_KEY` per Phase 13) world-readable. After every shared-host login. Add an explicit `chmod 0600 "$MW_APP_DIR/.env"` after the storage-perms loop. _(ref: scripts/install-microweber-manager.sh:427)_
 
-- [ ] **fix(install): scrub the webhook key from terminal scrollback** — the install summary heredoc (scripts/install-microweber-manager.sh ~line 460) prints the 64-hex secret in plain text. Operators piping the install to `tee install.log` persist it; CI artifacts then leak it. Either write the secret only to `${MW_APP_DIR}/.env` and tell the summary to `cat .env | grep VIRTUALMIN_WEBHOOK_KEY` (so it's not in stdout), OR mark the line with a clear "rotate this if you didn't run the install in a private terminal" warning + emit a `setterm -clear` hint. _(ref: scripts/install-microweber-manager.sh ~460)_
+- [x] 2026-04-18  **fix(install): scrub the webhook key from terminal scrollback** — the install summary heredoc (scripts/install-microweber-manager.sh ~line 460) prints the 64-hex secret in plain text. Operators piping the install to `tee install.log` persist it; CI artifacts then leak it. Either write the secret only to `${MW_APP_DIR}/.env` and tell the summary to `cat .env | grep VIRTUALMIN_WEBHOOK_KEY` (so it's not in stdout), OR mark the line with a clear "rotate this if you didn't run the install in a private terminal" warning + emit a `setterm -clear` hint. _(ref: scripts/install-microweber-manager.sh ~460)_
 
 ### Tests
 
