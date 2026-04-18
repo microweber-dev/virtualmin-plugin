@@ -303,4 +303,160 @@
 | [09-deployment.md](PLAN/09-deployment.md) | Nginx + SSL + PHP-FPM + Supervisor deployment guide |
 | [10-testing.md](PLAN/10-testing.md) | Test plan & checklists |
 
-- [ ] make a plan in the todo.md to test the whole systme your wirldacr domain is *.vibecode.takebesthosting.com
+- [x] 2026-04-18  make a plan in the todo.md to test the whole systme your wirldacr domain is *.vibecode.takebesthosting.com
+
+---
+
+## Phase 12: Live System Test Plan (`*.vibecode.takebesthosting.com`)
+
+End-to-end exercise of the entire stack on the operator's live
+Virtualmin host. Uses subdomains of the wildcard
+`*.vibecode.takebesthosting.com` so every step has a real DNS
+name from the moment the test starts. Goes top-to-bottom: bare
+host → bootstrap install → first MW domain → bulk ops →
+backup/restore → cleanup → uninstall. Stop at the first failure.
+
+> **Subdomain reservations.** Pin the same names every test run
+> so log lines are easy to correlate.
+>
+> | Subdomain                                | Purpose                                     |
+> |------------------------------------------|---------------------------------------------|
+> | `dash.vibecode.takebesthosting.com`      | Dashboard public DNS (only used if you front the dashboard with Virtualmin's Apache for a real cert; otherwise just `:8443` on the host's IP) |
+> | `mw1.vibecode.takebesthosting.com`       | First test domain — symlink install, sqlite |
+> | `mw2.vibecode.takebesthosting.com`       | Second test domain — standalone install, mysql |
+> | `mw3.vibecode.takebesthosting.com`       | Third test domain — bulk-ops target         |
+> | `mw-backup.vibecode.takebesthosting.com` | Backup/restore round-trip target            |
+
+### 12.1 Pre-flight on the bare host
+
+- [ ] Snapshot the host (provider snapshot or `virt-manager` shutdown copy) so step 12.10 can roll back cleanly.
+- [ ] `ssh root@<host>` works.
+- [ ] `virtualmin list-domains --name-only` runs and lists the existing domains (or is empty on a fresh host).
+- [ ] `apt update` / `dnf check-update` succeed (no broken mirrors).
+- [ ] Apache is on `:80` + `:443`, NOTHING on `:8443` yet:
+      `ss -tlnp | grep -E ':80\b|:443\b|:8443\b'`
+- [ ] Wildcard DNS resolves: `dig +short anything.vibecode.takebesthosting.com` returns the host's IP.
+- [ ] Clock is in sync: `chronyc tracking` or `timedatectl status` (drift < 5s — webhook timestamp skew default is 300s).
+
+### 12.2 One-shot bootstrap install (`scripts/install.sh --with-dashboard`)
+
+- [ ] On a workstation, push the v1.0.0 tag to the repo (`git push origin v1.0.0`) and create the GitHub Release with `dist/virtualmin-microweber-1.0.0.wbm.gz` + `.sha256` + `.files.txt` attached.
+- [ ] On the Virtualmin host:
+      ```
+      curl -sSL https://raw.githubusercontent.com/<owner>/virtualmin-plugin/main/scripts/install.sh \
+          | sudo bash -s -- --with-dashboard
+      ```
+- [ ] Final summary lists `Webmin module: /usr/share/webmin/virtualmin-microweber` and `Dashboard: https://<host>:8443/admin`.
+- [ ] `sudo /opt/virtualmin-microweber/scripts/verify-plugin-registration.sh` — all 22 checks PASS.
+
+### 12.3 Dashboard health (each verifier exits 0)
+
+- [ ] `sudo /opt/virtualmin-microweber/scripts/verify-dashboard-nginx.sh`
+- [ ] `sudo /opt/virtualmin-microweber/scripts/verify-dashboard-php-fpm.sh`
+- [ ] `sudo /opt/virtualmin-microweber/scripts/verify-dashboard-supervisor.sh`
+- [ ] `sudo /opt/virtualmin-microweber/scripts/verify-dashboard-queue-worker.sh`
+- [ ] `sudo /opt/virtualmin-microweber/scripts/verify-dashboard-scheduler.sh` (~90s tick window)
+- [ ] Browse `https://<host>:8443/admin` — login page renders (after dismissing self-signed cert warning).
+- [ ] Create a Filament admin user and log in:
+      ```
+      cd /usr/share/microweber/virtualmin-plugin
+      sudo -u root php artisan make:filament-user
+      ```
+
+### 12.4 Webhook handshake
+
+- [ ] Generate a 64-hex shared secret: `openssl rand -hex 32`
+- [ ] Edit `/usr/share/microweber/virtualmin-plugin/.env`:
+      `VIRTUALMIN_WEBHOOK_KEY=<secret>` +
+      `VIRTUALMIN_WEBHOOK_ALLOWED_IPS=127.0.0.1,::1` +
+      `VIRTUALMIN_WEBHOOK_MAX_SKEW=300`
+- [ ] `php artisan config:cache && supervisorctl restart microweber:*`
+- [ ] Webmin → **Microweber CMS Manager → Module Config**: paste the same secret into "Webhook key", set "Dashboard URL" to `https://localhost:8443`, save.
+
+### 12.5 Shared Microweber tree
+
+- [ ] If `/usr/share/microweber/latest/artisan` is missing:
+      `cd /usr/share/microweber/virtualmin-plugin && sudo -u root php artisan microweber:download`
+- [ ] Watch progress: `sudo tail -f storage/logs/queue-worker.log` — wait for the success line + the auto-fired `microweber:reinstall-installations` step.
+
+### 12.6 First MW domain — `mw1` (symlink + sqlite)
+
+- [ ] Webmin → **Virtualmin → Create Virtual Server**: domain `mw1.vibecode.takebesthosting.com`, plan "Default", **enable "Microweber CMS Manager"**.
+- [ ] Domain creation completes without errors.
+- [ ] On the host: `ls -la /home/mw1/microweber/` shows the install tree owned by the unix user.
+- [ ] `readlink /home/mw1/public_html` → `…/microweber/public`.
+- [ ] `https://mw1.vibecode.takebesthosting.com/` returns the Microweber install/setup page.
+- [ ] Dashboard → **Microweber Management → Virtualmin Domains**: `mw1.vibecode.takebesthosting.com` row shows status **Installed**.
+- [ ] Dashboard → **Installations**: a row exists with the right `system_username`, `installation_type=symlink`, `language=en`.
+- [ ] `tail /etc/webmin/virtualmin-microweber/webhook.log` shows `[installed] ok domain=mw1.vibecode...`.
+- [ ] `tail /usr/share/microweber/virtualmin-plugin/storage/logs/laravel.log` — no errors during the request.
+- [ ] Click **Microweber Management → Open Microweber Admin** in the Virtualmin domain menu — opens `https://mw1.vibecode.takebesthosting.com/admin` in a new tab.
+
+### 12.7 Second MW domain — `mw2` (standalone + mysql)
+
+- [ ] Webmin → **Microweber CMS Manager → Module Config**: temporarily set "Default install type" = `standalone`, "Default DB driver" = `mysql`, save.
+- [ ] Create `mw2.vibecode.takebesthosting.com` with the Microweber feature.
+- [ ] Confirm `/home/mw2/microweber/` is a real tree (not symlinked into `/usr/share/microweber/latest`).
+- [ ] Confirm a fresh MySQL DB exists for the new install: `mysql -e 'show databases' | grep mw2` (Virtualmin auto-creates this when MW is mysql).
+- [ ] Dashboard webhook body for the install carries `"install_type":"standalone"` and `"db_driver":"mysql"` — verify by reading the row in `microweber_installations`.
+- [ ] Restore the Module Config defaults to `symlink` + `sqlite` for the rest of the test.
+
+### 12.8 Bulk utilities — `mw3` plus all installs
+
+- [ ] Create `mw3.vibecode.takebesthosting.com` with the MW feature.
+- [ ] On the host, dispatch a bulk cache-clear:
+      `cd /usr/share/microweber/virtualmin-plugin && sudo -u root php artisan microweber:run-command 'cache:clear'`
+- [ ] `tail storage/logs/queue-worker.log` — three success lines, one per install (mw1, mw2, mw3).
+- [ ] Dispatch one targeted only at mw3:
+      `microweber:run-command 'composer:dump' --installation-id=<mw3-id>`
+- [ ] Confirm only one log line, for mw3.
+- [ ] Run `microweber:run-vendor-assets-symlink` and confirm `public/vendor/` symlinks exist on all three installs.
+
+### 12.9 Whitelabel + Env vars + Scan
+
+- [ ] Dashboard → **Whitelabel**: change a logo or brand string, save.
+- [ ] Trigger the apply via **Versions → Reapply Whitelabel** (or `microweber:reinstall-installations`); wait for the queue worker.
+- [ ] Browse `mw1.vibecode.takebesthosting.com/admin` — branding reflects the new value.
+- [ ] Dashboard → **Env Vars**: add a line e.g. `MW_TEST_FLAG=v12`, save.
+- [ ] Trigger the apply (same path as whitelabel) and confirm `/home/mw1/microweber/.env` contains the new line.
+- [ ] On the host, manually `rm -rf /home/mw3/microweber` to simulate drift.
+- [ ] `microweber:scan-installations --dry-run` → reports mw3 as missing.
+- [ ] `microweber:scan-installations --prune` → mw3 row flips to `status=error`; the **Domains** page shows it as **Error**.
+
+### 12.10 Backup & restore round-trip — `mw-backup`
+
+- [ ] Create `mw-backup.vibecode.takebesthosting.com` with the MW feature.
+- [ ] Add a marker file: `sudo -u <user> bash -c 'echo "marker-from-12.10" > /home/mw-backup/microweber/marker.txt'`
+- [ ] Webmin → Virtualmin → Backup the domain to a local file (Microweber feature included).
+- [ ] Delete the domain (Virtualmin → Delete) — confirm `/home/mw-backup/` and the dashboard row are gone.
+- [ ] Restore the domain from the same backup file — confirm `/home/mw-backup/microweber/marker.txt` is back with the original content.
+- [ ] Dashboard `Installations` row reappears (the restore re-creates it via the install hook on the restored shell tree, OR via a follow-up `microweber:scan-installations`).
+
+### 12.11 Domain delete — cleanup
+
+- [ ] Delete `mw1.vibecode.takebesthosting.com` via Virtualmin.
+- [ ] `/home/mw1/` is gone; `/home/mw1/public_html_old` (if it existed) was removed.
+- [ ] `tail webhook.log` shows `[deleted] ok domain=mw1.vibecode...`.
+- [ ] Dashboard `Installations` no longer shows mw1.
+- [ ] Repeat the same delete for mw2 and mw3.
+
+### 12.12 Dashboard uninstall (smoke the rollback path)
+
+- [ ] `sudo /opt/virtualmin-microweber/scripts/uninstall-microweber-manager.sh` — phases 1–6 complete.
+- [ ] `https://<host>:8443/` no longer responds (nginx site removed, FPM pool gone, supervisor processes gone).
+- [ ] `/usr/share/microweber/virtualmin-plugin` is gone.
+- [ ] Apache on `:80/:443` still serves Virtualmin's other domains (no collateral damage).
+- [ ] (Optional) Re-run with `--drop-database` to remove the dashboard's MySQL DB too.
+
+### 12.13 Plugin uninstall
+
+- [ ] Webmin → **Webmin Configuration → Webmin Modules → Delete**, choose `virtualmin-microweber`.
+- [ ] `sed -i 's| virtualmin-microweber||' /etc/webmin/virtual-server/config && systemctl restart webmin`
+- [ ] `virtualmin list-features` no longer mentions virtualmin-microweber.
+- [ ] Existing Virtualmin domains are unaffected.
+
+### 12.14 Sign-off
+
+- [ ] All boxes 12.1 → 12.13 ticked, no manual workarounds applied.
+- [ ] File any defects against the matching automated test in `plugin/TEST_RESULTS.md` so the next release catches them in CI.
+- [ ] Restore the host snapshot from 12.1 so the next test run is reproducible from a known state.
