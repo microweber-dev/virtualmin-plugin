@@ -133,7 +133,46 @@ else
 fi
 
 # ---------------------------------------------------------------
-# 5. Apache/Virtualmin sanity — :80/:443 must NOT belong to nginx
+# 5. Asset round-trip: scrape the URLs the admin login page asks
+# for and confirm every one is reachable through nginx. Catches the
+# regression where the static-asset `location ~* \.(js|css|...)$`
+# block lacks `try_files $uri /index.php?$query_string;`, which
+# silently breaks Livewire's hashed asset URL and leaves the UI
+# dead even though Laravel itself is up.
+# ---------------------------------------------------------------
+if command -v curl >/dev/null 2>&1; then
+    step "Admin login page assets"
+    page=$(curl -ksS --max-time 10 "https://${HOST}:${PORT}/admin/login" 2>/dev/null || true)
+    if [[ -z "$page" ]]; then
+        fail "could not fetch /admin/login to scrape asset list"
+    else
+        # Pull href= and src= URLs that point at our own host.
+        urls=$(printf '%s\n' "$page" \
+            | grep -oE '(href|src)="https://[^"]+"' \
+            | sed -e 's|.*"https://[^/]*||' -e 's|"$||' \
+            | sort -u)
+        if [[ -z "$urls" ]]; then
+            fail "login page had no <link>/<script> URLs to verify"
+        else
+            asset_fail=0
+            while IFS= read -r url; do
+                code=$(curl -ksS -o /dev/null -w '%{http_code}' --max-time 10 "https://${HOST}:${PORT}${url}")
+                if [[ "$code" == "200" ]]; then
+                    ok "asset 200: ${url}"
+                else
+                    fail "asset ${code}: ${url}"
+                    asset_fail=1
+                fi
+            done <<<"$urls"
+            if [[ $asset_fail -eq 0 ]]; then
+                ok "all $(printf '%s\n' "$urls" | wc -l | tr -d ' ') login-page assets returned HTTP 200"
+            fi
+        fi
+    fi
+fi
+
+# ---------------------------------------------------------------
+# 6. Apache/Virtualmin sanity — :80/:443 must NOT belong to nginx
 # ---------------------------------------------------------------
 if command -v ss >/dev/null 2>&1; then
     step "Apache vs Nginx port sanity"

@@ -474,6 +474,13 @@ composer dump-autoload --optimize --no-interaction
 # Migrations
 php artisan migrate --force || err "Migrations failed — will need manual intervention"
 
+# Publish vendor assets — Filament + Livewire ship their own CSS/JS
+# under public/css/, public/js/, public/fonts/. Without this step the
+# admin login page renders unstyled (HTTP 404 on every asset URL) and
+# Livewire wires never connect, so the UI is dead even though Laravel
+# itself is up.
+php artisan filament:assets || err "filament:assets failed — UI will render without styles"
+
 # Optimize
 php artisan config:cache || true
 php artisan route:cache || true
