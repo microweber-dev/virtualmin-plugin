@@ -71,13 +71,31 @@ sub feature_check {
 
 sub feature_depends {
     my ($d) = @_;
-    # Microweber needs a web server — depend on the "web" feature.
-    return ("web");
+    # Virtualmin treats the return value as an ERROR STRING when the
+    # dependency is unmet (anything truthy = fail). Return undef on
+    # happy path. Microweber requires the `web` feature because its
+    # installer symlinks public_html → microweber/public; without a
+    # webserver there is nowhere for that symlink to be served from.
+    return $d->{'web'} ? undef
+                      : ($text{'feature_depends_web'}
+                         || "Microweber needs the Apache website feature enabled first.");
 }
 
 sub feature_clash {
     my ($d) = @_;
     return undef;
+}
+
+# feature_suitable($parentdom, $aliasdom, $subdom)
+# Virtualmin gate: "can this feature be offered on this server type?"
+# Default Virtualmin assumption is "no" unless the plugin says
+# otherwise. Microweber works fine on top-level domains and sub-servers
+# (both get their own public_html); alias domains just forward to
+# another site and have no filesystem root of their own, so MW can't
+# install there.
+sub feature_suitable {
+    my ($parentdom, $aliasdom, $subdom) = @_;
+    return $aliasdom ? 0 : 1;
 }
 
 # ============================================================

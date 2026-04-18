@@ -15,6 +15,7 @@ feature_label=Install Microweber CMS
 
 feature_check_php=PHP is not installed on the system
 feature_check_shared=Microweber shared installation not found at $1. Run download from the Laravel dashboard first.
+feature_depends_web=Microweber needs the Apache website feature enabled first.
 
 feature_setup_start=Installing Microweber CMS for $1 ..
 feature_setup_done=.. done

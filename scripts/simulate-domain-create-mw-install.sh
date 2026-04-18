@@ -73,14 +73,33 @@ ok "user + home + public_html created"
 # 2. Build the "shared Microweber tree" stub
 # ---------------------------------------------------------------
 step "Build fake shared tree with stub artisan"
-mkdir -p "$TEST_SHARED"
+# Layout mirrors a real Microweber shared install so the per-domain
+# install-microweber.sh can symlink entries out of it. The new install
+# pipeline symlinks every top-level entry except storage/, bootstrap/,
+# and .env (those must be per-domain and writable). public/ and
+# config/ must exist here as real dirs so the symlinks land somewhere.
+mkdir -p "$TEST_SHARED/public" \
+         "$TEST_SHARED/config" \
+         "$TEST_SHARED/app"    \
+         "$TEST_SHARED/bootstrap"
+echo '<?php // microweber stub root' > "$TEST_SHARED/index.php"
+echo '<?php // microweber stub'      > "$TEST_SHARED/public/index.php"
+echo '<?php return [];'              > "$TEST_SHARED/config/microweber.php"
+echo 'stub-bootstrap'                > "$TEST_SHARED/bootstrap/app.php"
 cat >"$TEST_SHARED/artisan" <<'PHP'
 #!/usr/bin/env php
 <?php
-// Stub Microweber artisan. The real shared tree's microweber:install
-// command does the heavy work; we replicate just the on-disk shape
-// downstream code expects so install-microweber.sh's assertions pass.
+// Stub Microweber artisan. install-microweber.sh symlinks this into
+// $INSTALL_PATH/artisan and then runs it from there with the real MW
+// signature: --db-driver --db-name --email --username --password
+// --language --non-interaction. No --path/--source flags any more.
 $cmd = $argv[1] ?? '?';
+if ($cmd === 'key:generate') {
+    // Laravel's artisan key:generate — the install script runs it
+    // before microweber:install. The stub accepts --force and exits 0.
+    fwrite(STDOUT, "[stub] APP_KEY set\n");
+    exit(0);
+}
 if ($cmd !== 'microweber:install') {
     fwrite(STDERR, "[stub] unsupported command: $cmd\n");
     exit(1);
@@ -90,22 +109,17 @@ foreach (array_slice($argv, 2) as $a) {
     if (preg_match('/^--([^=]+)=(.*)$/', $a, $m)) $opts[$m[1]] = $m[2];
     else $opts[ltrim($a, '-')] = true;
 }
-$path = $opts['path'] ?? null;
-if (!$path) { fwrite(STDERR, "[stub] missing --path\n"); exit(1); }
-
-mkdir($path . '/public', 0755, true);
-mkdir($path . '/storage/framework', 0755, true);
-mkdir($path . '/storage/logs', 0755, true);
-mkdir($path . '/config', 0755, true);
-file_put_contents($path . '/public/index.php', "<?php // microweber stub\n");
-file_put_contents($path . '/index.php', "<?php // microweber stub root\n");
-file_put_contents($path . '/config/microweber.php', "<?php return [];\n");
-file_put_contents($path . '/storage/.gitignore', "*\n!.gitignore\n");
-fwrite(STDOUT, "[stub] microweber installed at $path for {$opts['url']}\n");
+// artisan runs from $INSTALL_PATH/artisan (the symlink), so CWD is
+// $INSTALL_PATH. The shared tree's public/ + config/ already got
+// symlinked in for us by install-microweber.sh — nothing more to do
+// here. Just log and exit 0 so the install script continues to the
+// public_html symlink step.
+$db = $opts['db-driver'] ?? '?';
+fwrite(STDOUT, "[stub] microweber:install completed (db=$db)\n");
 exit(0);
 PHP
 chmod +x "$TEST_SHARED/artisan"
-ok "shared tree at $TEST_SHARED with stub artisan"
+ok "shared tree at $TEST_SHARED with stub artisan + public/ + config/"
 
 # ---------------------------------------------------------------
 # 3. Run install-microweber.sh exactly as feature_setup() would
@@ -138,7 +152,12 @@ step "On-disk install layout"
 [[ -d "$TEST_INSTALL/storage" ]]          && ok "storage/"           || fail "storage/ missing"
 
 if [[ -L "$TEST_PUBLIC_HTML" ]]; then
-    target=$(readlink -f "$TEST_PUBLIC_HTML")
+    # Use plain readlink (single hop) instead of readlink -f: with
+    # the symlink install type, $INSTALL_PATH/public is itself a
+    # symlink into the shared tree, so `readlink -f` chases all the
+    # way through. What we actually care about is whether
+    # public_html's first hop lands on $INSTALL_PATH/public.
+    target=$(readlink "$TEST_PUBLIC_HTML")
     if [[ "$target" == "$TEST_INSTALL/public" ]]; then
         ok "public_html → microweber/public symlink"
     else
@@ -231,17 +250,27 @@ sub _parse_http_url {
 }
 
 sub _http_post {
-    my ($host, $port, $page, $body, $err_ref, $cookies, $ssl,
-        $user, $pass, $timeout, $headers) = @_;
+    # Match Webmin's real 14-slot positional signature so the lib's
+    # notify_laravel_dashboard -> http_post call resolves the same way
+    # here as it does in production. The old stub had its own
+    # invented signature which masked a real production bug (headers
+    # must be a HASH ref, not array-of-pairs; $cbfunc must be
+    # explicitly undef or Webmin tries `&$cbfunc(1,...)` = crash).
+    my ($host, $port, $page, $body,
+        $dest, $err_ref, $cbfunc,
+        $ssl, $user, $pass,
+        $timeout, $osdn, $nocache, $headers) = @_;
     my $sock = IO::Socket::INET->new(
         PeerAddr => $host, PeerPort => $port,
         Proto => 'tcp', Timeout => $timeout || 5,
     );
-    if (!$sock) { $$err_ref = "connect failed: $!"; return undef; }
+    if (!$sock) { $$err_ref = "connect failed: $!" if $err_ref; return undef; }
 
     my $req = "POST $page HTTP/1.1\r\nHost: $host\r\n";
-    for my $h (@{$headers || []}) {
-        $req .= "$h->[0]: $h->[1]\r\n";
+    if (ref($headers) eq 'HASH') {
+        for my $name (keys %$headers) {
+            $req .= "$name: $headers->{$name}\r\n";
+        }
     }
     $req .= "Content-Length: " . length($body) . "\r\n";
     $req .= "Connection: close\r\n\r\n$body";

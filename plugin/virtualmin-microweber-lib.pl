@@ -205,11 +205,26 @@ sub notify_laravel_dashboard {
         my $error;
         my $resp;
         eval {
+            # Webmin's http_post signature (positional, 14 slots):
+            #   host, port, page, content, dest, error, cbfunc,
+            #   ssl, user, pass, timeout, osdn, nocache, headers
+            #
+            # `headers` is a HASH ref ({name => value}), NOT an
+            # array-of-pairs — Webmin iterates it with `keys %$h`.
+            # Passing an arrayref crashes deep in http_post with
+            # "Not a HASH reference at web-lib-funcs.pl".
+            my %headers_hash = map { $_->[0] => $_->[1] } @headers;
             $resp = &http_post($host, $port, $page, $body,
-                               \$error, undef, $ssl,
-                               undef, undef,
-                               $mw_webhook_timeout,
-                               \@headers);
+                               undef,          # dest
+                               \$error,        # error
+                               undef,          # cbfunc
+                               $ssl,           # ssl
+                               undef,          # user
+                               undef,          # pass
+                               $mw_webhook_timeout,  # timeout
+                               undef,          # osdn
+                               undef,          # nocache
+                               \%headers_hash);
         };
         if ($@) {
             $last_error = "eval: $@";
