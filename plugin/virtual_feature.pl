@@ -280,26 +280,20 @@ sub feature_enable {
 # anywhere in Virtualmin.
 
 sub settings_links {
-    my $dash_url = $mw_dashboard_url || 'https://localhost:8443';
-
+    # Only server-relative URLs work here: Virtualmin's
+    # get_all_global_links() prefixes anything that doesn't start
+    # with "/" with "/virtual-server/", which would mangle a
+    # fully-qualified dashboard URL into
+    # /virtual-server/https://.../admin. That's why we ship a
+    # single link to our Webmin module's own index.cgi — its page
+    # already has an "Open Dashboard" button that jumps to the
+    # external dashboard URL the operator configured.
     return (
         {
-            # Absolute URL into the plugin's own Webmin module page.
-            # Virtualmin treats URLs starting with "/" as non-prefixed
-            # and uses them verbatim, so this lands on
-            # /virtualmin-microweber/ no matter what the current cwd
-            # is. index.cgi then shows the "Open Dashboard" button.
             'link'  => "/$module_name/",
             'title' => $text{'settings_link_title'}
                      || 'Microweber CMS Manager',
             'icon'  => 'web',
-            'cat'   => 'setting',
-        },
-        {
-            'link'  => "$dash_url/admin",
-            'title' => $text{'settings_link_dashboard'}
-                     || 'Open Microweber Dashboard',
-            'icon'  => 'virtualmin',
             'cat'   => 'setting',
         },
     );

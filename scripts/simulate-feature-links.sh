@@ -241,24 +241,25 @@ sl_out=$(perl -I "$STUB_DIR" -I "$REPO_ROOT/plugin" -e "
     }
 " 2>&1)
 count=$(printf '%s\n' "$sl_out" | head -1)
-if [[ "$count" == "2" ]]; then
-    ok "settings_links returned 2 entries"
+if [[ "$count" == "1" ]]; then
+    ok "settings_links returned 1 server-relative entry"
 else
     printf '%s\n' "$sl_out" | sed 's/^/    /'
-    fail "expected 2 entries, got: ${count}"
+    fail "expected 1 entry, got: ${count}"
 fi
 
+# Only server-relative URLs are supported — Virtualmin's
+# get_all_global_links prefixes non-"/" links with /virtual-server/,
+# which mangles fully-qualified URLs like https://localhost:8443/admin.
+# The plugin ships a single entry pointing at its own Webmin module
+# page; index.cgi there has an "Open Dashboard" button for the
+# external dashboard URL.
 if grep -qF 'link=/virtualmin-microweber/' <<<"$sl_out"; then
-    ok "entry 1 points at /virtualmin-microweber/"
+    ok "entry points at /virtualmin-microweber/ (server-relative)"
 else
-    fail "entry 1 link wrong"
+    fail "entry link wrong"
 fi
-if grep -qF "link=${DASHBOARD_URL}/admin" <<<"$sl_out"; then
-    ok "entry 2 points at ${DASHBOARD_URL}/admin"
-else
-    fail "entry 2 link wrong"
-fi
-grep -q 'cat=setting' <<<"$sl_out" && ok "entries have cat=setting (Virtualmin system-settings group)" \
+grep -q 'cat=setting' <<<"$sl_out" && ok "entry has cat=setting (Virtualmin system-settings group)" \
                                     || fail "cat=setting missing"
 
 # ---------------------------------------------------------------
