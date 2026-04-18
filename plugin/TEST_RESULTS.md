@@ -433,6 +433,33 @@ in the shared Microweber tree's `microweber:install` artisan
 command; that's out of scope for an offline plugin test and is
 covered on a live host by `scripts/test-plugin-on-target.sh`.
 
+## Whitelabel Apply (unit test)
+
+`tests/Unit/WhitelabelApplyTest.php` pins the contract between
+`App\Services\MicroweberInstallationService::applyWhitelabel()`
+and the shared-server-scripts package's
+`MicroweberWhitelabelWebsiteApply` class. The real class only
+ships on production hosts; tests use a recording stub added to
+`tests/Fixtures/SharedServerScriptsShim.php` that captures every
+setter call and `apply()` invocation in a static buffer.
+
+- `php artisan test --filter=WhitelabelApplyTest` — 3 tests,
+  8 assertions, all PASS:
+  - the service calls `setWebPath($install) → setSharedPath($shared)
+    → apply()` in that exact order (regression guard against
+    someone reshuffling the method)
+  - a `Throwable` out of `apply()` is caught and downgraded to a
+    `Log::warning('Whitelabel apply failed: ...')` so a single
+    install's whitelabel failure doesn't abort the overall
+    onDomainCreated flow
+  - two back-to-back installs get two independent 3-call cycles
+    with distinct web paths — the apply is per-install, not shared
+- Full suite also PASS: 62 tests / 159 assertions (no regression
+  from adding the stub class to the shim).
+
+Live-host verification of the whitelabel output on the actual
+filesystem belongs to `test-plugin-on-target.sh`.
+
 ## Laravel Migrations (SQLite)
 
 - `php artisan migrate` — PASS against a clean SQLite database.
