@@ -460,6 +460,35 @@ setter call and `apply()` invocation in a static buffer.
 Live-host verification of the whitelabel output on the actual
 filesystem belongs to `test-plugin-on-target.sh`.
 
+## Env Vars Apply (unit test)
+
+`tests/Unit/EnvVarsApplyTest.php` pins the contract between
+`App\Services\MicroweberInstallationService::applyEnvVars()` and
+the shared-server-scripts package's
+`MicroweberEnvFileWebsiteApply` class, plus the parsing rules for
+`setting('microweber.env_vars')['custom_env']`. Real class +
+`setting()` helper are production-only, so the test shim gains
+both a recording stub class and a configurable `setting()`
+function driven by `$GLOBALS['__mw_setting_store']`.
+
+- `php artisan test --filter=EnvVarsApplyTest` — 6 tests,
+  11 assertions, all PASS:
+  - no settings configured → shared package is NOT touched
+  - `custom_env` is an empty string → short-circuits
+  - `custom_env` has only blanks / comments / lines without `=`
+    → short-circuits
+  - valid input is parsed correctly: whitespace on both sides of
+    KEY and VALUE is trimmed, blank lines and lines without `=`
+    are skipped, and the shared package receives
+    `setWebPath($installation_path)` then
+    `applyEnvVars([...])` with the parsed hash
+  - values containing literal `=` characters (e.g. query strings
+    in `APP_URL=https://host/?tracking=true`) survive intact
+    because the parser uses `explode('=', $line, 2)`
+  - a Throwable out of `applyEnvVars()` is swallowed and
+    downgraded to a `Log::warning('Env vars apply failed: ...')`
+- Full suite still green: 68 tests / 170 assertions.
+
 ## Laravel Migrations (SQLite)
 
 - `php artisan migrate` — PASS against a clean SQLite database.

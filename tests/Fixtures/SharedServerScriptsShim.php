@@ -66,4 +66,54 @@ namespace MicroweberPackages\SharedServerScripts {
             }
         }
     }
+
+    /**
+     * Stub for MicroweberEnvFileWebsiteApply. Same recording pattern
+     * as MicroweberWhitelabelWebsiteApply but for the .env writer.
+     */
+    if (!class_exists(MicroweberEnvFileWebsiteApply::class)) {
+        class MicroweberEnvFileWebsiteApply
+        {
+            public static array $calls = [];
+            public static ?\Throwable $throwOnApply = null;
+
+            public static function reset(): void
+            {
+                self::$calls = [];
+                self::$throwOnApply = null;
+            }
+
+            public function setWebPath(string $path): void
+            {
+                self::$calls[] = ['setWebPath', $path];
+            }
+
+            public function applyEnvVars(array $envVars): void
+            {
+                self::$calls[] = ['applyEnvVars', $envVars];
+                if (self::$throwOnApply !== null) {
+                    throw self::$throwOnApply;
+                }
+            }
+        }
+    }
+}
+
+namespace {
+    /**
+     * Stub for the `setting()` helper used by
+     * MicroweberInstallationService::applyEnvVars(). The real
+     * helper comes from a Filament settings package in production;
+     * tests drive it through this configurable global state.
+     *
+     * Tests control the return value via
+     * $GLOBALS['__mw_setting_store'][$key].
+     */
+    if (!function_exists('setting')) {
+        function setting(string $key, $default = null)
+        {
+            $store = $GLOBALS['__mw_setting_store'] ?? [];
+            return $store[$key] ?? $default;
+        }
+    }
 }

@@ -270,7 +270,7 @@
 - [x] 2026-04-18  MySQL + SQLite database modes
 - [x] 2026-04-18  Symlink + standalone install types
 - [x] 2026-04-18  Whitelabel apply
-- [ ] Env vars apply
+- [x] 2026-04-18  Env vars apply
 - [ ] Bulk utilities (cache clear, composer dump, etc.)
 - [ ] Version download/update
 
