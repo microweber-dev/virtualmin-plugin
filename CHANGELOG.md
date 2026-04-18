@@ -4,6 +4,105 @@ All notable changes to virtualmin-microweber are recorded here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 the project follows semver.
 
+## [Unreleased] — post-v1.0.0 hardening on `main`
+
+Work that landed on `main` after the `v1.0.0` tag (commit `c8a63d9`,
+2026-04-18 00:29 UTC). Will fold into the next tagged release.
+
+### Added
+
+- **Audit trail for every webhook** — `App\Models\VirtualminWebhookLog`
+  + a Filament `WebhookLogs` resource. The middleware records each
+  rejected request with its `reason=` code; the controller records
+  each accepted request as `received` and updates the same row to
+  `processed` / `failed` once the handler returns. Captures `event`,
+  `domain`, `user`, `home`, `source_ip`, `payload`, `status`, `error`.
+  Backed by the migration that already shipped in v1.0.0.
+- **Filament admin panel registration** — `App\Providers\Filament\AdminPanelProvider`
+  wired into `bootstrap/providers.php` so `/admin` resolves and
+  `php artisan make:filament-user` works on a fresh install. `User`
+  implements `FilamentUser::canAccessPanel()` so production-env
+  logins don't 403.
+- **Installer flags** for orchestrators — `install-microweber-manager.sh`
+  now accepts `--non-interactive` (no-op today, future-proofs against
+  prompts) and `--print-key-only` (idempotent re-read of the
+  generated `VIRTUALMIN_WEBHOOK_KEY` from `.env` for Ansible /
+  Terraform `remote-exec` / GitHub Actions self-hosted runners).
+- **`scripts/_lib_color.sh`** — single shared TTY-detection helper.
+  All twelve `verify-*.sh` + `simulate-*.sh` scripts source it, so
+  the colour escapes (`\033[1;3Xm`) auto-disable when `NO_COLOR=1`
+  is set or stdout is not a TTY (CI logs, `journalctl`, `grep`,
+  `less` without `-R`). Follows the [no-color.org](https://no-color.org)
+  standard.
+- **`tests/Feature/AdminPanelProviderTest.php`** pins the panel
+  registration so a future provider deletion doesn't reintroduce the
+  pre-launch `/admin` 404.
+- **`scripts/simulate-install-no-mysql.sh`** — CI-runnable
+  `ubuntu:24.04` docker smoke for the installer's SQLite-fallback
+  path. Asserts `.env` has `DB_CONNECTION=sqlite` + a 64-hex
+  `VIRTUALMIN_WEBHOOK_KEY` + `APP_KEY=base64:…`, that `route:list`
+  shows `/admin`, and that `DB::table('jobs')->count()` returns a
+  number.
+
+### Changed
+
+- **Pre-launch BLOCKER fixes** (`1ca0177`) — six issues a code
+  audit surfaced against the v1.0.0 tag:
+  - Filament admin panel was not registered → `/admin` 404'd, no
+    way to `make:filament-user`. Provider added (above).
+  - Phase-6-claimed Filament pages did not exist outside
+    `__old/PhyrePanel-main/`. Ported the minimum needed
+    (`InstallationResource` + the Utilities action surface +
+    `Versions` page) to live tree.
+  - `install-microweber-manager.sh` silently downgraded to SQLite
+    when the `mysql` CLI was missing, while continuing to use the
+    `.env.example` defaults. Now writes a real
+    `DB_CONNECTION=sqlite` + `DB_DATABASE=…/database.sqlite`,
+    `touch`es the file, and runs migrations against it explicitly.
+  - `.env.example` shipped with `VIRTUALMIN_WEBHOOK_KEY=` empty,
+    so every plugin webhook was rejected. Installer now generates a
+    64-hex key and persists it.
+  - `microweber-packages/shared-server-scripts` was not in
+    `composer.json`, so every domain create fataled with "Class not
+    found". Added as `dev-main` (real package replaces the test
+    fixture shim).
+  - Shared MW tree at `/usr/share/microweber/latest` was created
+    empty by the installer, so `install-microweber.sh` died on
+    "Shared tree is missing artisan" for every new domain until
+    the operator ran `microweber:download` by hand. The dashboard
+    installer now kicks the download through the queue.
+  - Added a `command -v composer` guard before phase 9.
+  - `scripts/install.sh --with-dashboard` summary now mentions the
+    `microweber:download` next step + the webhook-key retrieval
+    one-liner.
+- **`.env` is `chmod 0600` + `chown root:root`** after the install
+  storage-perms loop. Previously the post-install `find … chmod 644`
+  left `DB_PASSWORD` + `VIRTUALMIN_WEBHOOK_KEY` world-readable on
+  any shared host.
+- **Install summary no longer echoes the webhook key** in plain
+  text. Operators piping to `tee install.log` (or CI artifact
+  capture) won't persist the secret. The summary tells you the
+  exact `sudo grep` to run at a private terminal instead.
+- **`docs/INSTALLATION.md` step 5** rewritten around the
+  auto-generated key (the old version walked operators through
+  `openssl rand -hex 32` + manual `.env` edit + `php artisan
+  config:cache`, which silently rotated the installer-generated
+  key and broke the running supervisor workers).
+
+### Verified
+
+Suite is now **101 tests / 251 assertions** all green
+(`php artisan test`). New `simulate-install-no-mysql.sh` smoke
+passes in `ubuntu:24.04`. `NO_COLOR=1 simulate-feature-links.sh`
+produces zero ANSI escape bytes; default piped-to-file
+auto-detects the non-TTY and behaves identically. Manual webhook
+audit-log spot-check: a rejected request creates a `rejected` row
+with the `reason=` code in `error`; an accepted request creates
+a `received` row that flips to `processed` after the handler
+returns.
+
+---
+
 ## [1.0.0] — 2026-04-18
 
 First production release. The PhyrePanel-era Microweber module
@@ -123,4 +222,5 @@ their respective docker smoke setups. Plugin registration and
 the `.wbm.gz` install path are verified end-to-end against a
 freshly built archive.
 
+[Unreleased]: https://github.com/boksiora/virtualmin-plugin/compare/v1.0.0...HEAD
 [1.0.0]: https://github.com/boksiora/virtualmin-plugin/releases/tag/v1.0.0
