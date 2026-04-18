@@ -180,28 +180,24 @@ class DownloadMicroweberTest extends TestCase
     // getComposerClientHelper() + runDownloader()
     // ---------------------------------------------------------------
 
-    public function test_composer_client_helper_returns_null_when_no_candidate_class_exists(): void
+    public function test_composer_client_helper_resolves_to_the_app_microweber_class(): void
     {
-        // Neither candidate class exists in this repo's app tree.
         $job = new DownloadMicroweber();
         $result = $this->invoke($job, 'getComposerClientHelper');
 
-        $this->assertNull($result);
-        Log::shouldHaveReceived('warning')->withArgs(
-            fn ($msg) => is_string($msg) && str_contains($msg, 'no MicroweberComposerClientHelper available')
-        )->once();
+        $this->assertInstanceOf(\App\Microweber\MicroweberComposerClientHelper::class, $result);
     }
 
-    public function test_run_downloader_short_circuits_when_helper_is_null(): void
+    public function test_run_downloader_invokes_the_runner_with_the_resolved_helper(): void
     {
         $job = new DownloadMicroweber();
-        $invoked = false;
-        $runner = function () use (&$invoked) { $invoked = true; };
+        $captured = null;
+        $runner = function ($helper) use (&$captured) { $captured = $helper; };
 
         $this->invoke($job, 'runDownloader', ['core', '/dest', $runner]);
 
-        $this->assertFalse($invoked,
-            'runDownloader must not call the runner when the helper is null');
+        $this->assertInstanceOf(\App\Microweber\MicroweberComposerClientHelper::class, $captured,
+            'runDownloader must hand the resolved helper to the runner so the downloader stage can use the shared composer client');
     }
 
     public function test_run_downloader_catches_runner_throws_and_logs_error(): void
