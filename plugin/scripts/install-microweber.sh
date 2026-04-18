@@ -28,7 +28,7 @@ set -euo pipefail
 # Argument parsing
 # ---------------------------------------------------------------
 if [[ $# -lt 7 ]]; then
-    echo "Usage: $0 <install_path> <shared_path> <public_html> <user> <group> <php_bin> <domain> [install_type] [db_driver]" >&2
+    echo "Usage: $0 <install_path> <shared_path> <public_html> <user> <group> <php_bin> <domain> [install_type] [db_driver] [language] [template]" >&2
     exit 2
 fi
 
@@ -41,6 +41,8 @@ readonly PHP_BIN="$6"
 readonly DOMAIN="$7"
 readonly INSTALL_TYPE="${8:-symlink}"
 readonly DB_DRIVER="${9:-sqlite}"
+readonly LANGUAGE="${10:-en}"
+readonly TEMPLATE="${11:-default}"
 
 log() { printf '[install-microweber] %s\n' "$*"; }
 die() { printf '[install-microweber][ERROR] %s\n' "$*" >&2; exit 1; }
@@ -129,21 +131,33 @@ log "Generating Laravel APP_KEY"
 sudo -u "$DOMAIN_USER" -H "$PHP_BIN" "$INSTALL_PATH/artisan" key:generate --force \
     2>&1 | sed 's/^/[mw:key] /' || log "key:generate failed (non-fatal, MW installer will regenerate)"
 
-log "Running microweber:install for $DOMAIN (db=$DB_DRIVER)"
+log "Running microweber:install for $DOMAIN (db=$DB_DRIVER lang=$LANGUAGE template=$TEMPLATE)"
 # microweber:install's real signature: --db-driver --db-name
 # --db-username --db-password --email --username --password
 # --language --template --default-content. No --path / --source /
 # --url flags; it runs against the current install's artisan.
+#
+# --template=default is the safe blank default; passing the caller's
+# value only when it isn't literally "default" avoids calling MW with
+# a flag whose stock value is already the command's own default (MW
+# log-warns on unknown template slugs).
+MW_INSTALL_ARGS=(
+    --db-driver="$DB_DRIVER"
+    --db-name="$INSTALL_PATH/storage/database.sqlite"
+    --email="admin@${DOMAIN}"
+    --username="admin"
+    --password="$(head -c 12 /dev/urandom | base64 | tr -d '+/=' | head -c 16)"
+    --language="$LANGUAGE"
+    --non-interaction
+)
+if [[ -n "$TEMPLATE" && "$TEMPLATE" != "default" ]]; then
+    MW_INSTALL_ARGS+=(--template="$TEMPLATE")
+fi
+
 sudo -u "$DOMAIN_USER" -H \
     APP_URL="https://${DOMAIN}" \
     "$PHP_BIN" "$INSTALL_PATH/artisan" microweber:install \
-    --db-driver="$DB_DRIVER" \
-    --db-name="$INSTALL_PATH/storage/database.sqlite" \
-    --email="admin@${DOMAIN}" \
-    --username="admin" \
-    --password="$(head -c 12 /dev/urandom | base64 | tr -d '+/=' | head -c 16)" \
-    --language="en" \
-    --non-interaction 2>&1 | sed 's/^/[mw:install] /' \
+    "${MW_INSTALL_ARGS[@]}" 2>&1 | sed 's/^/[mw:install] /' \
     || log "microweber:install reported non-zero — files are laid out, operator can finish via https://${DOMAIN}/"
 
 # ---------------------------------------------------------------

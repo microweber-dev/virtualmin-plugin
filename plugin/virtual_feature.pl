@@ -26,12 +26,18 @@ BEGIN {
     require File::Basename;
     $__self_dir = File::Basename::dirname(__FILE__);
 }
+# Only `do` the lib if our config-derived vars aren't already
+# populated — otherwise the simulators (which pre-load the lib via
+# their own `do`) trigger "Subroutine redefined" noise on every
+# helper, and the warnings pollute stdout-based assertions.
 do "$__self_dir/virtualmin-microweber-lib.pl"
-    if -r "$__self_dir/virtualmin-microweber-lib.pl";
+    if -r "$__self_dir/virtualmin-microweber-lib.pl"
+    && !defined(&get_mw_install_path);
 
 our (%text, %config, $module_name, $module_root_directory);
 our ($mw_shared_path, $mw_dashboard_url,
-     $mw_default_install_type, $mw_default_db_driver);
+     $mw_default_install_type, $mw_default_db_driver,
+     $mw_default_language, $mw_default_template);
 
 # ============================================================
 # REQUIRED: Feature identification
@@ -131,6 +137,16 @@ sub feature_setup {
         return 0;
     }
 
+    # Resolve defaults: template first (per-plan), then module config,
+    # then hardcoded fallback. This lets operators have "Basic plan
+    # defaults to symlink+sqlite+en" while "Pro plan defaults to
+    # standalone+mysql+en+business-template" without any flag on the
+    # create-domain form.
+    my $install_type = plan_setting($d, 'install_type', $mw_default_install_type);
+    my $db_driver    = plan_setting($d, 'db_driver',    $mw_default_db_driver);
+    my $language     = plan_setting($d, 'language',     $mw_default_language);
+    my $template     = plan_setting($d, 'template',     $mw_default_template);
+
     my $cmd = join(' ',
         quotemeta($script),
         quotemeta($install_path),
@@ -140,8 +156,10 @@ sub feature_setup {
         quotemeta($group),
         quotemeta($php),
         quotemeta($d->{'dom'}),
-        quotemeta($mw_default_install_type),
-        quotemeta($mw_default_db_driver),
+        quotemeta($install_type),
+        quotemeta($db_driver),
+        quotemeta($language),
+        quotemeta($template),
     );
 
     my $output = &backquote_logged("$cmd 2>&1");
@@ -159,8 +177,10 @@ sub feature_setup {
     eval {
         notify_laravel_dashboard("installed", $d, {
             install_path => $install_path,
-            install_type => $mw_default_install_type,
-            db_driver    => $mw_default_db_driver,
+            install_type => $install_type,
+            db_driver    => $db_driver,
+            language     => $language,
+            template     => $template,
             php_binary   => $php,
         });
     };
@@ -383,6 +403,77 @@ sub feature_restore {
     &$virtual_server::second_print(
         $text{'feature_restore_done'} || ".. done");
     return 1;
+}
+
+# ============================================================
+# Per-plan / per-template defaults
+# ============================================================
+#
+# Virtualmin plans share an underlying "server template". We piggyback
+# on that — the operator edits Virtualmin → Server Templates → <plan>
+# and finds a "Microweber CMS" section (template_section) with four
+# fields whose input + save paths are template_input / template_parse.
+# `feature_setup` reads them via `plan_setting($d, …)`, which falls
+# back to the module config and then to hardcoded defaults so plans
+# that opt out get sensible behaviour too.
+
+# HTML-form-safe prefix for input names. $module_name is
+# "virtualmin-microweber" — non-alphanumerics get mapped to
+# underscores so the emitted input names are legal per HTML4.
+our $tmpl_input_prefix = $module_name;
+$tmpl_input_prefix =~ s/[^A-Za-z0-9]/_/g;
+
+sub template_section {
+    return ( "web", $text{'tmpl_section'} || "Microweber CMS" );
+}
+
+sub template_input {
+    my ($tmpl) = @_;
+    my $mn = $module_name;
+
+    my $it = defined($tmpl->{"${mn}_install_type"}) ? $tmpl->{"${mn}_install_type"} : '';
+    my $db = defined($tmpl->{"${mn}_db_driver"})    ? $tmpl->{"${mn}_db_driver"}    : '';
+    my $lg = defined($tmpl->{"${mn}_language"})     ? $tmpl->{"${mn}_language"}     : '';
+    my $tp = defined($tmpl->{"${mn}_template"})     ? $tmpl->{"${mn}_template"}     : '';
+
+    # Default-plan radio has one more entry ("Default from module config"
+    # = empty string); non-default plans drop it so their explicit pick
+    # always wins.
+    my $is_default = $tmpl->{'default'} ? 1 : 0;
+    my $blank_label = $text{'tmpl_inherit'} || "Inherit from module config";
+
+    my $install_radio = &ui_radio("${tmpl_input_prefix}_install_type", $it,
+        [ ($is_default ? ( ) : ( [ '', $blank_label ] )),
+          [ 'symlink',    $text{'tmpl_install_symlink'}    || "Symlink (share vendor with other installs)" ],
+          [ 'standalone', $text{'tmpl_install_standalone'} || "Standalone (full copy, self-contained)" ] ]);
+
+    my $db_radio = &ui_radio("${tmpl_input_prefix}_db_driver", $db,
+        [ ($is_default ? ( ) : ( [ '', $blank_label ] )),
+          [ 'sqlite', $text{'tmpl_db_sqlite'} || "SQLite (per-domain file, no MySQL needed)" ],
+          [ 'mysql',  $text{'tmpl_db_mysql'}  || "MySQL (use Virtualmin-provisioned DB)" ] ]);
+
+    # Language + template free-text: Microweber supports many locales
+    # and arbitrary template slugs, so we don't lock them into a radio.
+    my $lang_input = &ui_textbox("${tmpl_input_prefix}_language", $lg, 5) .
+        " <i>" . ($text{'tmpl_language_hint'} || "(ISO 639-1 code, e.g. en, bg, de — blank = inherit)") . "</i>";
+
+    my $tpl_input = &ui_textbox("${tmpl_input_prefix}_template", $tp, 30) .
+        " <i>" . ($text{'tmpl_template_hint'} || "(template slug, e.g. default, business — blank = inherit)") . "</i>";
+
+    return &ui_table_row($text{'tmpl_install_type_label'} || "Default install type", $install_radio) .
+           &ui_table_row($text{'tmpl_db_driver_label'}    || "Default DB driver",     $db_radio) .
+           &ui_table_row($text{'tmpl_language_label'}     || "Default language",      $lang_input) .
+           &ui_table_row($text{'tmpl_template_label'}    || "Default template",      $tpl_input);
+}
+
+sub template_parse {
+    my ($tmpl, $in) = @_;
+    my $mn = $module_name;
+
+    for my $key (qw(install_type db_driver language template)) {
+        my $raw = $in->{"${tmpl_input_prefix}_${key}"};
+        $tmpl->{"${mn}_${key}"} = defined($raw) ? $raw : '';
+    }
 }
 
 # Module must evaluate to a true value.

@@ -25,6 +25,8 @@ our $mw_shared_path  = $config{'shared_path'}   || "/usr/share/microweber/latest
 our $mw_dashboard_url = $config{'dashboard_url'} || "https://localhost:8443";
 our $mw_default_install_type = $config{'default_install_type'} || "symlink";
 our $mw_default_db_driver    = $config{'default_db_driver'}    || "sqlite";
+our $mw_default_language     = $config{'default_language'}     || "en";
+our $mw_default_template     = $config{'default_template'}     || "default";
 our $mw_webhook_key = $config{'webhook_key'} || "";
 
 # Webhook endpoint path (relative to dashboard URL).
@@ -82,6 +84,46 @@ sub get_php_binary {
 
 sub has_shared_microweber {
     return -d $mw_shared_path && -f "$mw_shared_path/artisan";
+}
+
+# --------------------------------------------------------------
+# Plan / template settings resolution
+# --------------------------------------------------------------
+#
+# Operators edit Virtualmin → Server Templates → <plan> → "Microweber
+# CMS" to set per-plan defaults for install_type / db_driver / language
+# / template. This helper looks those up with a three-level fallback:
+#
+#   1. The current domain's server template (what the operator picked)
+#   2. The module-wide config (Webmin → Microweber CMS Manager → Config)
+#   3. The hardcoded fallback passed in as $fallback.
+#
+# Valid $key values: "install_type", "db_driver", "language",
+# "template". Anything else returns $fallback directly — we don't
+# want arbitrary config-key lookups to be a surprise attack surface.
+
+sub plan_setting {
+    my ($d, $key, $fallback) = @_;
+
+    return $fallback unless defined($key) && length($key);
+    return $fallback unless $key =~ /^(install_type|db_driver|language|template)$/;
+
+    # 1. Template-level: load the template associated with this domain.
+    if (ref($d) eq 'HASH' && $d->{'template'}) {
+        my $tmpl;
+        eval { $tmpl = &virtual_server::get_template($d->{'template'}); };
+        if (!$@ && ref($tmpl) eq 'HASH') {
+            my $v = $tmpl->{"${module_name}_${key}"};
+            return $v if defined($v) && $v ne '';
+        }
+    }
+
+    # 2. Module config.
+    my $v = $config{"default_${key}"};
+    return $v if defined($v) && $v ne '';
+
+    # 3. Hardcoded caller default.
+    return $fallback;
 }
 
 # --------------------------------------------------------------

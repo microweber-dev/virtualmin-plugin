@@ -47,6 +47,21 @@ config_dashboard_url=Laravel Dashboard URL
 config_shared_path=Shared Microweber installation path
 config_default_install_type=Default installation type
 config_default_db_driver=Default database driver
+config_default_language=Default language (ISO 639-1)
+config_default_template=Default template slug
 config_webhook_key=Webhook shared secret
+
+tmpl_section=Microweber CMS
+tmpl_inherit=Inherit from module config
+tmpl_install_type_label=Default install type
+tmpl_install_symlink=Symlink (share vendor with other installs)
+tmpl_install_standalone=Standalone (full copy, self-contained)
+tmpl_db_driver_label=Default DB driver
+tmpl_db_sqlite=SQLite (per-domain file, no MySQL needed)
+tmpl_db_mysql=MySQL (use Virtualmin-provisioned DB)
+tmpl_language_label=Default language
+tmpl_language_hint=(ISO 639-1 code, e.g. en, bg, de — blank = inherit)
+tmpl_template_label=Default template
+tmpl_template_hint=(template slug, e.g. default, business — blank = inherit)
 
 acl_dashboard=Allow opening the Microweber Manager dashboard
