@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace App\Http\Middleware;
 
+use App\Models\VirtualminWebhookLog;
 use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Symfony\Component\HttpFoundation\Response;
+use Throwable;
 
 /**
  * Verifies webhook posts from the Virtualmin Perl plugin before they
@@ -109,6 +111,28 @@ class VerifyVirtualminWebhook
             'path'  => $request->path(),
             'event' => $request->input('event'),
         ], $extra));
+
+        // Persist the rejection to virtualmin_webhook_logs for the
+        // Filament audit page. The body may not be valid JSON
+        // (signature_mismatch can fire on tampered payloads); fall
+        // back to the raw input bag.
+        try {
+            $payload = $request->json()->all() ?: $request->all();
+            VirtualminWebhookLog::create([
+                'event'     => (string) ($request->input('event') ?? ''),
+                'domain'    => (string) ($request->input('domain') ?? ''),
+                'user'      => $request->input('user'),
+                'home'      => $request->input('home'),
+                'source_ip' => $request->ip(),
+                'payload'   => $payload,
+                'status'    => VirtualminWebhookLog::STATUS_REJECTED,
+                'error'     => $reason,
+            ]);
+        } catch (Throwable $e) {
+            // Audit logging is best-effort — never let it mask the real
+            // rejection. The Log::warning above is the source of truth.
+            Log::warning('Failed to persist webhook rejection to audit log: ' . $e->getMessage());
+        }
 
         return response()->json(
             ['status' => 'error', 'reason' => $reason],

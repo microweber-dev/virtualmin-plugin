@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
+use App\Models\VirtualminWebhookLog;
 use App\Services\MicroweberInstallationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
+use Throwable;
 
 /**
  * HTTP entry point for events sent by the Virtualmin Perl plugin.
@@ -45,6 +47,7 @@ class VirtualminWebhookController extends Controller
         $domain = trim((string) $request->input('domain', ''));
         $user   = (string) $request->input('user', '');
         $home   = (string) $request->input('home', '');
+        $payload = $request->json()->all() ?: $request->all();
 
         if ($event === '' || $domain === '') {
             Log::warning('Virtualmin webhook missing required fields', [
@@ -52,6 +55,10 @@ class VirtualminWebhookController extends Controller
                 'domain' => $domain,
                 'ip'     => $request->ip(),
             ]);
+
+            $this->logAudit($request, $event, $domain, $user, $home, $payload,
+                VirtualminWebhookLog::STATUS_REJECTED,
+                'missing_required_fields');
 
             return response()->json(
                 ['status' => 'error', 'message' => 'event and domain are required'],
@@ -65,15 +72,68 @@ class VirtualminWebhookController extends Controller
             'ip'   => $request->ip(),
         ]);
 
-        match ($event) {
-            'installed' => $installations->onDomainCreated($domain, $user, $home),
-            'deleted'   => $installations->onDomainDeleted($domain),
-            'modified',
-            'enabled',
-            'disabled'  => $installations->onDomainModified($domain, $user, $home),
-            default     => Log::warning("Unknown Virtualmin webhook event: {$event}"),
-        };
+        // Mark the request as received before invoking the side-effecting
+        // service call. If the handler then throws, the catch block
+        // updates the same row to status=failed with the exception
+        // message, so a single audit row tracks the full lifecycle.
+        $log = $this->logAudit($request, $event, $domain, $user, $home, $payload,
+            VirtualminWebhookLog::STATUS_RECEIVED);
+
+        try {
+            match ($event) {
+                'installed' => $installations->onDomainCreated($domain, $user, $home),
+                'deleted'   => $installations->onDomainDeleted($domain),
+                'modified',
+                'enabled',
+                'disabled'  => $installations->onDomainModified($domain, $user, $home),
+                default     => Log::warning("Unknown Virtualmin webhook event: {$event}"),
+            };
+
+            $log?->update(['status' => VirtualminWebhookLog::STATUS_PROCESSED]);
+        } catch (Throwable $e) {
+            Log::error("Virtualmin webhook handler failed for {$event}/{$domain}: " . $e->getMessage());
+            $log?->update([
+                'status' => VirtualminWebhookLog::STATUS_FAILED,
+                'error'  => $e->getMessage(),
+            ]);
+            // Don't 500 — the plugin's retry would just re-create the
+            // same failure. Surface "ok" with a warning so the webhook
+            // sender doesn't queue retries against a permanent fault.
+        }
 
         return response()->json(['status' => 'ok', 'event' => $event, 'domain' => $domain]);
+    }
+
+    /**
+     * Persist one audit row (best-effort — never lets a logging
+     * failure mask the real handler outcome).
+     *
+     * @param array<string, mixed> $payload
+     */
+    protected function logAudit(
+        Request $request,
+        string $event,
+        string $domain,
+        string $user,
+        string $home,
+        array $payload,
+        string $status,
+        ?string $error = null,
+    ): ?VirtualminWebhookLog {
+        try {
+            return VirtualminWebhookLog::create([
+                'event'     => $event,
+                'domain'    => $domain,
+                'user'      => $user !== '' ? $user : null,
+                'home'      => $home !== '' ? $home : null,
+                'source_ip' => $request->ip(),
+                'payload'   => $payload,
+                'status'    => $status,
+                'error'     => $error,
+            ]);
+        } catch (Throwable $e) {
+            Log::warning('Failed to persist webhook to audit log: ' . $e->getMessage());
+            return null;
+        }
     }
 }
