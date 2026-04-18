@@ -525,6 +525,45 @@ exactly without spawning subprocesses.
     `"failed for b.example.com"` get recorded
 - Full suite still green: 79 tests / 189 assertions.
 
+## Version Download/Update (unit test)
+
+`tests/Unit/DownloadMicroweberTest.php` pins the command routing
+and every branch of the `DownloadMicroweber` job that shapes the
+pipeline around the real shared-server-scripts downloaders
+(`MicroweberDownloader`, `MicroweberModuleConnectorsDownloader`,
+`MicroweberTemplatesDownloader`). Those real downloaders aren't
+in vendor/ for this repo; we cover their surrounding logic via
+reflection + Process::fake + Bus::fake.
+
+- `php artisan test --filter=DownloadMicroweberTest` — 11 tests,
+  21 assertions, all PASS:
+  - `sharedPath($kind)` prefers `microweber.sharedPaths.<kind>`
+    when set (override path for each of app/modules/templates)
+  - `sharedPath($kind)` falls back to
+    `virtualmin.shared_mw_path` + subdirs `/Modules` + `/Templates`
+  - `sharedPath()` strips a trailing slash from the base so
+    `/srv/microweber/latest/` → `/srv/microweber/latest`
+  - `chmodShellScripts()` logs info + no-ops when the vendor
+    scripts dir is absent
+  - `chmodShellScripts()` runs `chmod +x <file …>` with every
+    script in the dir when present
+  - `chmodShellScripts()` downgrades a non-zero chmod exit to
+    `Log::warning('chmod +x failed …')`
+  - `getComposerClientHelper()` returns null + logs a warning
+    when neither `App\Microweber\MicroweberComposerClientHelper`
+    nor `Modules\Microweber\MicroweberComposerClientHelper` is
+    present
+  - `runDownloader()` short-circuits (no runner invocation) when
+    the helper is null
+  - `runDownloader()` catches Throwable from the runner and logs
+    `Log::error('<label> → <dest> failed: <message>')` without
+    aborting the other stages
+  - `microweber:download` (default --queue=true) dispatches the
+    job onto the queue via Bus::fake
+  - `microweber:download --queue=false` does NOT queue the job
+    (runs inline instead)
+- Full suite still green: 90 tests / 210 assertions.
+
 ## Laravel Migrations (SQLite)
 
 - `php artisan migrate` — PASS against a clean SQLite database.
