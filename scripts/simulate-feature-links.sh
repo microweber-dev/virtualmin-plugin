@@ -217,6 +217,51 @@ grep -qx "url=https://${TEST_DOMAIN}/admin" <<<"$block2" \
     || fail "link2 url wrong: $(grep '^url=' <<<"$block2")"
 
 # ---------------------------------------------------------------
+# 5. settings_links — Virtualmin's system-settings / sidebar hook.
+#    Virtualmin calls this on every registered plugin to populate
+#    get_all_global_links. We ship two entries: the plugin's index
+#    CGI (/virtualmin-microweber/) and a shortcut to the Laravel
+#    dashboard at the configured `dashboard_url`. If either
+#    regresses, this step catches it before the sidebar goes blank.
+# ---------------------------------------------------------------
+step "settings_links renders system-settings entries"
+sl_out=$(perl -I "$STUB_DIR" -I "$REPO_ROOT/plugin" -e "
+    use strict; use warnings;
+    use virtual_server;
+    our \$module_config_directory = '/tmp/mw-links-config';
+    our \$module_name             = 'virtualmin-microweber';
+    our %config = (dashboard_url => '${DASHBOARD_URL}');
+    our %text   = ();
+    do '$REPO_ROOT/plugin/virtualmin-microweber-lib.pl' or die \"load lib: \$@\";
+    do '$REPO_ROOT/plugin/virtual_feature.pl' or die \"load feat: \$@\";
+    my @sl = settings_links();
+    print scalar(@sl), \"\n\";
+    for my \$l (@sl) {
+        print \"--- link=\$l->{link} title=\$l->{title} icon=\$l->{icon} cat=\$l->{cat}\n\";
+    }
+" 2>&1)
+count=$(printf '%s\n' "$sl_out" | head -1)
+if [[ "$count" == "2" ]]; then
+    ok "settings_links returned 2 entries"
+else
+    printf '%s\n' "$sl_out" | sed 's/^/    /'
+    fail "expected 2 entries, got: ${count}"
+fi
+
+if grep -qF 'link=/virtualmin-microweber/' <<<"$sl_out"; then
+    ok "entry 1 points at /virtualmin-microweber/"
+else
+    fail "entry 1 link wrong"
+fi
+if grep -qF "link=${DASHBOARD_URL}/admin" <<<"$sl_out"; then
+    ok "entry 2 points at ${DASHBOARD_URL}/admin"
+else
+    fail "entry 2 link wrong"
+fi
+grep -q 'cat=setting' <<<"$sl_out" && ok "entries have cat=setting (Virtualmin system-settings group)" \
+                                    || fail "cat=setting missing"
+
+# ---------------------------------------------------------------
 # Summary
 # ---------------------------------------------------------------
 echo

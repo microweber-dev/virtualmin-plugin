@@ -268,6 +268,44 @@ sub feature_enable {
 }
 
 # ============================================================
+# Global / per-system sidebar quick access
+# ============================================================
+#
+# Virtualmin's get_all_global_links() harvests `settings_links`
+# from every registered plugin and renders them on the Virtualmin
+# System Settings page / left sidebar. Returning a single entry
+# here is what makes "Microweber CMS Manager" show up as a
+# top-level system-scoped link (not per-domain) so an operator
+# can jump to the plugin index / dashboard in one click from
+# anywhere in Virtualmin.
+
+sub settings_links {
+    my $dash_url = $mw_dashboard_url || 'https://localhost:8443';
+
+    return (
+        {
+            # Absolute URL into the plugin's own Webmin module page.
+            # Virtualmin treats URLs starting with "/" as non-prefixed
+            # and uses them verbatim, so this lands on
+            # /virtualmin-microweber/ no matter what the current cwd
+            # is. index.cgi then shows the "Open Dashboard" button.
+            'link'  => "/$module_name/",
+            'title' => $text{'settings_link_title'}
+                     || 'Microweber CMS Manager',
+            'icon'  => 'web',
+            'cat'   => 'setting',
+        },
+        {
+            'link'  => "$dash_url/admin",
+            'title' => $text{'settings_link_dashboard'}
+                     || 'Open Microweber Dashboard',
+            'icon'  => 'virtualmin',
+            'cat'   => 'setting',
+        },
+    );
+}
+
+# ============================================================
 # Menu links in the virtual server page
 # ============================================================
 

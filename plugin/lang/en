@@ -43,6 +43,9 @@ link_manage=Microweber CMS Manager
 link_admin=Open Microweber Admin
 link_status=Microweber install status
 
+settings_link_title=Microweber CMS Manager
+settings_link_dashboard=Open Microweber Dashboard
+
 config_dashboard_url=Laravel Dashboard URL
 config_shared_path=Shared Microweber installation path
 config_default_install_type=Default installation type

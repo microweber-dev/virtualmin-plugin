@@ -222,17 +222,25 @@ sub _parse_http_url {
 }
 
 sub _http_post {
-    my ($host, $port, $page, $body, $err_ref, $cookies, $ssl,
-        $user, $pass, $timeout, $headers) = @_;
+    # Match Webmin's real 14-slot positional signature so
+    # notify_laravel_dashboard's http_post call resolves the same way
+    # here as in production. Headers are passed as a HASH ref
+    # (matching Webmin's web-lib-funcs.pl), not an array-of-pairs.
+    my ($host, $port, $page, $body,
+        $dest, $err_ref, $cbfunc,
+        $ssl, $user, $pass,
+        $timeout, $osdn, $nocache, $headers) = @_;
     my $sock = IO::Socket::INET->new(
         PeerAddr => $host, PeerPort => $port,
         Proto => 'tcp', Timeout => $timeout || 5,
     );
-    if (!$sock) { $$err_ref = "connect failed: $!"; return undef; }
+    if (!$sock) { $$err_ref = "connect failed: $!" if $err_ref; return undef; }
 
     my $req = "POST $page HTTP/1.1\r\nHost: $host\r\n";
-    for my $h (@{$headers || []}) {
-        $req .= "$h->[0]: $h->[1]\r\n";
+    if (ref($headers) eq 'HASH') {
+        for my $name (keys %$headers) {
+            $req .= "$name: $headers->{$name}\r\n";
+        }
     }
     $req .= "Content-Length: " . length($body) . "\r\n";
     $req .= "Connection: close\r\n\r\n$body";

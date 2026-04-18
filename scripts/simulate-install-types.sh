@@ -106,11 +106,23 @@ for t in symlink standalone; do
         }
     rm -f /tmp/mw-install.log
 
-    if grep -q "microweber:install.*--type=${t}" "$ARTISAN_ARGV_LOG"; then
-        ok "artisan received --type=${t}"
+    # The real microweber:install command takes no --type flag;
+    # install-microweber.sh controls symlink-vs-standalone at the
+    # filesystem layout stage BEFORE invoking artisan. Check the
+    # layout: symlink type leaves $INSTALL_PATH/artisan as a symlink
+    # into the shared tree, standalone type makes it a real file.
+    if [[ "$t" == "symlink" ]]; then
+        if [[ -L "$TEST_INSTALL/artisan" ]]; then
+            ok "symlink install: \$INSTALL_PATH/artisan is a symlink into the shared tree"
+        else
+            fail "symlink install: expected \$INSTALL_PATH/artisan to be a symlink"
+        fi
     else
-        cat "$ARTISAN_ARGV_LOG" | sed 's/^/    /'
-        fail "artisan did NOT receive --type=${t}"
+        if [[ -f "$TEST_INSTALL/artisan" && ! -L "$TEST_INSTALL/artisan" ]]; then
+            ok "standalone install: \$INSTALL_PATH/artisan is a real file (full copy)"
+        else
+            fail "standalone install: expected \$INSTALL_PATH/artisan to be a real file"
+        fi
     fi
 done
 
@@ -260,11 +272,20 @@ test_feature_setup_type() {
         fail "feature_setup did not return 1 (${type})"
     fi
 
-    if grep -q "microweber:install.*--type=${type}" "$ARTISAN_ARGV_LOG"; then
-        ok "artisan got --type=${type} (feature_setup forwarded it)"
+    # Same story as step 1: microweber:install has no --type flag;
+    # filesystem layout is the contract. Assert it.
+    if [[ "$type" == "symlink" ]]; then
+        if [[ -L "$TEST_INSTALL/artisan" ]]; then
+            ok "symlink install-type → artisan is a symlink into the shared tree"
+        else
+            fail "symlink install-type: \$INSTALL_PATH/artisan is not a symlink"
+        fi
     else
-        cat "$ARTISAN_ARGV_LOG" | sed 's/^/    /'
-        fail "artisan did NOT get --type=${type}"
+        if [[ -f "$TEST_INSTALL/artisan" && ! -L "$TEST_INSTALL/artisan" ]]; then
+            ok "standalone install-type → artisan is a real copy (full tree)"
+        else
+            fail "standalone install-type: \$INSTALL_PATH/artisan is not a real file"
+        fi
     fi
 
     sleep 1
