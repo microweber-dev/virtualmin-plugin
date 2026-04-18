@@ -274,7 +274,7 @@ asks `virtualmin list-features` whether the feature is visible.
 
 ---
 
-## Step 5 — Configure the webhook between plugin and dashboard
+## Step 5 — Paste the webhook key into the plugin
 
 The plugin posts to the dashboard's
 `POST /api/virtualmin/webhook` endpoint, signed with HMAC-SHA256
@@ -286,45 +286,62 @@ on:
 - **the IP the plugin will be calling from** (allowlisted on
   the dashboard side)
 
-### Pick a shared secret
+The dashboard side is already set up: `install-microweber-manager.sh`
+generated a 64-hex `VIRTUALMIN_WEBHOOK_KEY` for you, wrote it
+into `/usr/share/microweber/virtualmin-plugin/.env` (chmod 0600,
+owned by root), and seeded `VIRTUALMIN_WEBHOOK_ALLOWED_IPS=127.0.0.1,::1`
++ `VIRTUALMIN_WEBHOOK_MAX_SKEW=300`. **Do not run
+`openssl rand -hex 32` and overwrite the value** — the
+config cache + supervisor workers were primed against the
+generated key, and a duplicate value would just rotate it
+mid-install.
+
+### Read the key back
+
+The install summary intentionally does not echo the secret (so
+a `tee install.log` / CI artifact won't leak it). Pull it from
+`.env` at a private terminal:
 
 ```bash
-openssl rand -hex 32   # → e.g. 7c4d... use this everywhere below
+sudo grep '^VIRTUALMIN_WEBHOOK_KEY=' /usr/share/microweber/virtualmin-plugin/.env \
+    | cut -d= -f2-
 ```
 
-### Tell the dashboard
-
-Edit `/usr/share/microweber/virtualmin-plugin/.env`:
-
-```ini
-VIRTUALMIN_WEBHOOK_KEY=7c4d... # the secret from above
-VIRTUALMIN_WEBHOOK_ALLOWED_IPS=127.0.0.1,::1
-VIRTUALMIN_WEBHOOK_MAX_SKEW=300   # seconds
-```
-
-Then clear the config cache so the running supervisor workers
-pick up the new value:
+Or use the installer's read-only flag (idempotent, safe to call
+from Ansible / Terraform `remote-exec`):
 
 ```bash
-cd /usr/share/microweber/virtualmin-plugin
-sudo -u root php artisan config:cache
-sudo supervisorctl restart microweber:*
+sudo /opt/virtualmin-microweber/scripts/install-microweber-manager.sh --print-key-only
 ```
 
-### Tell the plugin
+### Paste it into Webmin
 
 Webmin → **Microweber CMS Manager → Module Config**, fill in:
 
 | Setting               | Value                                                       |
 |-----------------------|-------------------------------------------------------------|
 | Dashboard URL         | `https://localhost:8443` (or the public DNS of the host)    |
-| Webhook key           | the same `7c4d...` secret                                   |
+| Webhook key           | the value you just read out of `.env`                       |
 | Webhook path          | `/api/virtualmin/webhook` (default — leave it)              |
 | Webhook timeout       | `5` seconds                                                 |
 | Default install type  | `symlink` (recommended) or `standalone`                     |
 | Default DB driver     | `sqlite` (recommended) or `mysql`                           |
 
 Save. The next domain you create will fire its first webhook.
+
+### Rotating the key later
+
+If you need to rotate (suspected leak, scheduled rotation,
+unprivate terminal at install time):
+
+```bash
+sudo sed -i "s|^VIRTUALMIN_WEBHOOK_KEY=.*|VIRTUALMIN_WEBHOOK_KEY=$(openssl rand -hex 32)|" \
+    /usr/share/microweber/virtualmin-plugin/.env
+sudo -u root php /usr/share/microweber/virtualmin-plugin/artisan config:cache
+sudo supervisorctl restart microweber:*
+```
+
+Then re-paste the new value into the plugin's Module Config.
 
 ---
 
