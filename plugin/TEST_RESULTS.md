@@ -653,6 +653,40 @@ isn't smoke-tested here because it requires a live release; once
 v1.0.0 is tagged the same script can be exercised end-to-end with
 just `curl -sSL .../install.sh | sudo bash`.
 
+## Install Script — SQLite Fallback (Phase 14 regression guard)
+
+`scripts/simulate-install-no-mysql.sh` is a CI-runnable end-to-end
+smoke test for the SQLite-fallback path Phase 13 added to
+`scripts/install-microweber-manager.sh`. It boots a fresh
+`ubuntu:24.04` container with NO mysql installed, mocks `systemctl`
++ `supervisorctl` so the apt + service phases complete without an
+init system, runs the real installer, and asserts on the
+post-install state.
+
+- Reproducible locally:
+  ```
+  scripts/simulate-install-no-mysql.sh
+  ```
+- All 9 assertions PASS:
+  - install exit 0
+  - `.env` has `DB_CONNECTION=sqlite`
+  - `.env` has `DB_DATABASE=…/database/database.sqlite`
+  - `.env` has `APP_KEY=base64:…` (key:generate fired)
+  - `.env` has `VIRTUALMIN_WEBHOOK_KEY=` followed by 64 hex chars
+  - `.env` is `chmod 600 root:root` (the secret-perms fix)
+  - the literal webhook key is NOT in the install log (the
+    scrub-from-scrollback fix)
+  - `filament.admin.pages.dashboard` route registered
+  - `filament.admin.resources.microweber-installations.index`
+    route registered
+  - `jobs` table reachable (count=1 — phase 9b's queued
+    `microweber:download`)
+- Implementation note: the route assertions read
+  `php artisan route:list --json` and pull `name` out of the
+  array; the text-mode output truncates long route names with an
+  ellipsis on narrow terminals. The `--columns=` flag isn't
+  supported in this Laravel version; `--json` is.
+
 ## Laravel Migrations (SQLite)
 
 - `php artisan migrate` — PASS against a clean SQLite database.
