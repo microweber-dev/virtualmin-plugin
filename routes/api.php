@@ -2,7 +2,12 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\Api\DomainsController;
+use App\Http\Controllers\Api\HealthController;
+use App\Http\Controllers\Api\InstallationsController;
+use App\Http\Controllers\Api\WebhookLogsController;
 use App\Http\Controllers\VirtualminWebhookController;
+use App\Http\Middleware\ApiKeyMiddleware;
 use App\Http\Middleware\VerifyVirtualminWebhook;
 use Illuminate\Support\Facades\Route;
 
@@ -29,3 +34,33 @@ use Illuminate\Support\Facades\Route;
 Route::post('/virtualmin/webhook', [VirtualminWebhookController::class, 'handle'])
     ->middleware(VerifyVirtualminWebhook::class)
     ->name('virtualmin.webhook');
+
+// ----------------------------------------------------------------------------
+// Public health probe
+// ----------------------------------------------------------------------------
+//
+// No auth — load balancers and monitoring probes hit this to confirm
+// the dashboard is up. Mirrors PhyrePanel's /api/health so existing
+// monitoring keeps working after the migration.
+Route::get('/health', [HealthController::class, 'index'])->name('api.health');
+
+// ----------------------------------------------------------------------------
+// API-key-protected resource endpoints
+// ----------------------------------------------------------------------------
+//
+// Callers send `X-Api-Key` + `X-Api-Secret` header pair. Keys are
+// managed via the `api_keys` table (one row per caller); see
+// App\Models\ApiKey::generateKey / generateSecret for new keys.
+Route::middleware(ApiKeyMiddleware::class)->group(function () {
+    // Microweber installations — read-only reflection of the local DB.
+    // Writes belong to the Virtualmin plugin, not this API.
+    Route::get('/installations',       [InstallationsController::class, 'index'])->name('api.installations.index');
+    Route::get('/installations/{id}',  [InstallationsController::class, 'show'])->whereNumber('id')->name('api.installations.show');
+
+    // Virtualmin domains — read-only view via the CLI service.
+    Route::get('/domains',             [DomainsController::class, 'index'])->name('api.domains.index');
+    Route::get('/domains/{domain}',    [DomainsController::class, 'show'])->where('domain', '[A-Za-z0-9.\-]+')->name('api.domains.show');
+
+    // Webhook audit log tail — for ops tooling.
+    Route::get('/webhook-logs',        [WebhookLogsController::class, 'index'])->name('api.webhook-logs.index');
+});
