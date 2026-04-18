@@ -708,6 +708,26 @@ post-install state.
   `is_symlink_install`) and scopes (`active`, `forDomain`) all return
   the expected values.
 
+## Live install on operator host (2026-04-18)
+
+- `sudo MW_PHP_VERSION=8.4 scripts/install-microweber-manager.sh` ran
+  end-to-end on the operator's Virtualmin host (Ubuntu 22.04 + sury.org
+  PPA, PHP 8.4.20, Apache on :80/:443, Webmin on :10000). All 10 phases
+  completed; MySQL DB `microweber_manager` provisioned, migrations ran
+  (7/7 DONE), supervisor brought up `mw-queue-worker_00`,
+  `mw-queue-worker_01`, `mw-scheduler` all RUNNING as root.
+- Dashboard endpoints: `https://localhost:8443/` → 200,
+  `https://localhost:8443/admin/login` → 200, `https://localhost:8443/admin/`
+  → 302 redirect to `/admin/login` (correct unauth behaviour).
+- `verify-dashboard-{nginx,php-fpm,supervisor,queue-worker}.sh` all
+  PASS (the scheduler verifier needs a 90s tick window; supervisor
+  status already confirmed `mw-scheduler` RUNNING).
+- Surfaced + fixed a false negative in `verify-dashboard-php-fpm.sh`:
+  the `systemctl list-unit-files | awk | grep -q` pipeline tripped
+  `set -o pipefail` (SIGPIPE from systemctl) and always reported "no
+  php-fpm unit". Switched to `systemctl cat ${unit}.service` which
+  has the same semantics without the pipe-pair.
+
 ## Reproducing locally
 
 ```bash

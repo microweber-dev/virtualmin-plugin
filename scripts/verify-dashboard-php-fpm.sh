@@ -123,7 +123,10 @@ if [[ $SKIP_SERVICE_CHECK -eq 0 ]] && command -v systemctl >/dev/null 2>&1; then
     step "PHP-FPM service"
     fpm_unit=""
     for unit in php8.3-fpm php8.4-fpm php-fpm; do
-        if systemctl list-unit-files 2>/dev/null | awk '{print $1}' | grep -qx "${unit}.service"; then
+        # systemctl cat exits 0 only if the unit exists; avoids the
+        # SIGPIPE-vs-pipefail false negative `list-unit-files | awk |
+        # grep -q` was producing under `set -o pipefail`.
+        if systemctl cat "${unit}.service" >/dev/null 2>&1; then
             fpm_unit="$unit"; break
         fi
     done
