@@ -1,3 +1,0 @@
-[xdebug]
-zend_extension=/usr/local/phyre/php/zend-xdebug/xdebug.so
-xdebug.mode=coverage

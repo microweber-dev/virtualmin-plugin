@@ -6,8 +6,15 @@
 
 ## Module Structure
 
+> The original tree was kept under `__old/PhyrePanel-main/` during
+> the migration. Now archived on the `legacy/phyrepanel` branch
+> (`git checkout legacy/phyrepanel -- __old/PhyrePanel-main/` to
+> bring it back into a working tree); the path below is preserved
+> as it was during the audit so the cross-references in the rest
+> of this document still resolve.
+
 ```
-__old/PhyrePanel-main/PhyrePanel-main/web/Modules/Microweber/
+PhyrePanel-main/web/Modules/Microweber/
 ├── App/
 │   ├── Actions/
 │   │   └── MicroweberScanner.php            → Scans domains for MW installations
