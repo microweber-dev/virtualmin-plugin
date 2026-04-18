@@ -49,9 +49,11 @@ for arg in "$@"; do
 done
 
 fails=0
-ok()   { printf '  \033[1;32m✓\033[0m %s\n' "$*"; }
-fail() { printf '  \033[1;31m✗\033[0m %s\n' "$*"; fails=$((fails+1)); }
-step() { printf '\n\033[1;34m==\033[0m %s\n' "$*"; }
+# shellcheck source=_lib_color.sh
+source "$(dirname "${BASH_SOURCE[0]}")/_lib_color.sh"
+ok()   { printf '  %s✓%s %s\n' "$C_GREEN" "$C_RESET" "$*"; }
+fail() { printf '  %s✗%s %s\n' "$C_RED" "$C_RESET" "$*"; fails=$((fails+1)); }
+step() { printf '\n%s==%s %s\n' "$C_BLUE" "$C_RESET" "$*"; }
 
 # ---------------------------------------------------------------
 # 1. Locate Webmin root + module directory
@@ -67,7 +69,7 @@ fi
 if [[ -z "$WEBMIN_ROOT" || ! -d "$WEBMIN_ROOT" ]]; then
     fail "Webmin root not found (looked for /usr/libexec/webmin and /usr/share/webmin)"
     echo
-    printf '\033[1;31m%d check(s) failed.\033[0m\n' "$fails"
+    printf '%s%d check(s) failed.%s\n' "$C_RED" "$fails" "$C_RESET"
     exit 1
 fi
 ok "webmin root: $WEBMIN_ROOT"
@@ -78,7 +80,7 @@ if [[ -d "$MODULE_DIR" ]]; then
 else
     fail "module dir missing: $MODULE_DIR"
     echo
-    printf '\033[1;31m%d check(s) failed.\033[0m\n' "$fails"
+    printf '%s%d check(s) failed.%s\n' "$C_RED" "$fails" "$C_RESET"
     exit 1
 fi
 
@@ -213,7 +215,7 @@ if [[ $SKIP_VIRTUALMIN_CLI -eq 0 ]] && command -v virtualmin >/dev/null 2>&1; th
         # Some Virtualmin builds don't list plugin features here;
         # that's not a hard failure, but flag it so the operator can
         # check via the UI.
-        printf '  \033[1;33m!\033[0m virtualmin list-features did not list %s — verify in Webmin UI\n' "$MODULE_NAME"
+        printf '  %s!%s virtualmin list-features did not list %s — verify in Webmin UI\n' "$C_YELLOW" "$C_RESET" "$MODULE_NAME"
     fi
 fi
 
@@ -222,9 +224,9 @@ fi
 # ---------------------------------------------------------------
 echo
 if [[ $fails -eq 0 ]]; then
-    printf '\033[1;32mPlugin is correctly registered with Webmin + Virtualmin.\033[0m\n'
+    printf '%sPlugin is correctly registered with Webmin + Virtualmin.%s\n' "" ""
     exit 0
 else
-    printf '\033[1;31m%d check(s) failed.\033[0m\n' "$fails"
+    printf '%s%d check(s) failed.%s\n' "$C_RED" "$fails" "$C_RESET"
     exit 1
 fi

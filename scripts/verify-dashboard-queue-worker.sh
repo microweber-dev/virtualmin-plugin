@@ -47,9 +47,11 @@ for arg in "$@"; do
 done
 
 fails=0
-ok()   { printf '  \033[1;32m✓\033[0m %s\n' "$*"; }
-fail() { printf '  \033[1;31m✗\033[0m %s\n' "$*"; fails=$((fails+1)); }
-step() { printf '\n\033[1;34m==\033[0m %s\n' "$*"; }
+# shellcheck source=_lib_color.sh
+source "$(dirname "${BASH_SOURCE[0]}")/_lib_color.sh"
+ok()   { printf '  %s✓%s %s\n' "$C_GREEN" "$C_RESET" "$*"; }
+fail() { printf '  %s✗%s %s\n' "$C_RED" "$C_RESET" "$*"; fails=$((fails+1)); }
+step() { printf '\n%s==%s %s\n' "$C_BLUE" "$C_RESET" "$*"; }
 
 MARKER="/tmp/mw-queue-worker-marker-$$"
 DISPATCHER=""
@@ -82,7 +84,7 @@ step "Laravel app at ${APP_DIR}"
 if [[ ! -f "$APP_DIR/artisan" ]]; then
     fail "no artisan at ${APP_DIR}/artisan"
     echo
-    printf '\033[1;31m%d check(s) failed.\033[0m\n' "$fails"
+    printf '%s%d check(s) failed.%s\n' "$C_RED" "$fails" "$C_RESET"
     exit 1
 fi
 ok "found artisan"
@@ -121,7 +123,7 @@ if [[ "$pending_before" =~ ^[0-9]+$ ]]; then
 else
     fail "could not read jobs table — migrate first?"
     echo
-    printf '\033[1;31m%d check(s) failed.\033[0m\n' "$fails"
+    printf '%s%d check(s) failed.%s\n' "$C_RED" "$fails" "$C_RESET"
     exit 1
 fi
 
@@ -135,7 +137,7 @@ if ! php "$DISPATCHER" >/tmp/verify-queue-dispatch.log 2>&1; then
     rm -f /tmp/verify-queue-dispatch.log
     fail "dispatch failed"
     echo
-    printf '\033[1;31m%d check(s) failed.\033[0m\n' "$fails"
+    printf '%s%d check(s) failed.%s\n' "$C_RED" "$fails" "$C_RESET"
     exit 1
 fi
 rm -f /tmp/verify-queue-dispatch.log
@@ -175,7 +177,7 @@ fi
 # residue can live there).
 failed_count=$(cd "$APP_DIR" && php artisan tinker --execute='echo \DB::table("failed_jobs")->count();' 2>/dev/null | tail -1 | tr -d '[:space:]' || true)
 if [[ "$failed_count" =~ ^[0-9]+$ ]] && [[ "$failed_count" -gt 0 ]]; then
-    printf '  \033[1;33m!\033[0m failed_jobs table has %s row(s) — investigate with `artisan queue:failed`\n' "$failed_count"
+    printf '  %s!%s failed_jobs table has %s row(s) — investigate with `artisan queue:failed`\n' "$C_YELLOW" "$C_RESET" "$failed_count"
 fi
 
 # ---------------------------------------------------------------
@@ -183,9 +185,9 @@ fi
 # ---------------------------------------------------------------
 echo
 if [[ $fails -eq 0 ]]; then
-    printf '\033[1;32mQueue worker is processing jobs.\033[0m\n'
+    printf '%sQueue worker is processing jobs.%s\n' "" ""
     exit 0
 else
-    printf '\033[1;31m%d check(s) failed.\033[0m\n' "$fails"
+    printf '%s%d check(s) failed.%s\n' "$C_RED" "$fails" "$C_RESET"
     exit 1
 fi

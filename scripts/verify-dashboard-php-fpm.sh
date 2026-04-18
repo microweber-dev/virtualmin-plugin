@@ -48,9 +48,11 @@ for arg in "$@"; do
 done
 
 fails=0
-ok()   { printf '  \033[1;32m✓\033[0m %s\n' "$*"; }
-fail() { printf '  \033[1;31m✗\033[0m %s\n' "$*"; fails=$((fails+1)); }
-step() { printf '\n\033[1;34m==\033[0m %s\n' "$*"; }
+# shellcheck source=_lib_color.sh
+source "$(dirname "${BASH_SOURCE[0]}")/_lib_color.sh"
+ok()   { printf '  %s✓%s %s\n' "$C_GREEN" "$C_RESET" "$*"; }
+fail() { printf '  %s✗%s %s\n' "$C_RED" "$C_RESET" "$*"; fails=$((fails+1)); }
+step() { printf '\n%s==%s %s\n' "$C_BLUE" "$C_RESET" "$*"; }
 
 # ---------------------------------------------------------------
 # 0. Locate pool config if not given
@@ -72,7 +74,7 @@ if [[ -n "$POOL_CONF" && -f "$POOL_CONF" ]]; then
 else
     fail "pool config not found (searched debian + rhel paths). Pass --pool-conf=/path"
     echo
-    printf '\033[1;31m%d check(s) failed.\033[0m\n' "$fails"
+    printf '%s%d check(s) failed.%s\n' "$C_RED" "$fails" "$C_RESET"
     exit 1
 fi
 
@@ -222,9 +224,9 @@ fi
 # ---------------------------------------------------------------
 echo
 if [[ $fails -eq 0 ]]; then
-    printf '\033[1;32mAll PHP-FPM pool checks passed.\033[0m\n'
+    printf '%sAll PHP-FPM pool checks passed.%s\n' "" ""
     exit 0
 else
-    printf '\033[1;31m%d check(s) failed.\033[0m\n' "$fails"
+    printf '%s%d check(s) failed.%s\n' "$C_RED" "$fails" "$C_RESET"
     exit 1
 fi

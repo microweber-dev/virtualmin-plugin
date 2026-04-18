@@ -39,9 +39,11 @@ TEST_INSTALL="$TEST_HOME/microweber"
 TEST_BACKUP="/tmp/mw-backup-$$.tar.gz"
 
 fails=0
-ok()   { printf '  \033[1;32m✓\033[0m %s\n' "$*"; }
-fail() { printf '  \033[1;31m✗\033[0m %s\n' "$*"; fails=$((fails+1)); }
-step() { printf '\n\033[1;34m==\033[0m %s\n' "$*"; }
+# shellcheck source=_lib_color.sh
+source "$(dirname "${BASH_SOURCE[0]}")/_lib_color.sh"
+ok()   { printf '  %s✓%s %s\n' "$C_GREEN" "$C_RESET" "$*"; }
+fail() { printf '  %s✗%s %s\n' "$C_RED" "$C_RESET" "$*"; fails=$((fails+1)); }
+step() { printf '\n%s==%s %s\n' "$C_BLUE" "$C_RESET" "$*"; }
 
 cleanup() {
     rm -rf "$TEST_HOME" "$TEST_BACKUP" "${STUB_DIR:-}"
@@ -283,9 +285,9 @@ fi
 # ---------------------------------------------------------------
 echo
 if [[ $fails -eq 0 ]]; then
-    printf '\033[1;32mBackup + restore pipeline simulated successfully.\033[0m\n'
+    printf '%sBackup + restore pipeline simulated successfully.%s\n' "" ""
     exit 0
 else
-    printf '\033[1;31m%d check(s) failed.\033[0m\n' "$fails"
+    printf '%s%d check(s) failed.%s\n' "$C_RED" "$fails" "$C_RESET"
     exit 1
 fi
