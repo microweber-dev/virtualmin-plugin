@@ -441,6 +441,17 @@ find "$MW_APP_DIR" -type f -exec chmod 644 {} +
 chmod -R 775 "$MW_APP_DIR/storage" "$MW_APP_DIR/bootstrap/cache"
 chmod +x "$MW_APP_DIR/artisan" 2>/dev/null || true
 
+# Lock down secrets after the broad `find … -exec chmod 644` above.
+# `.env` now contains DB_PASSWORD + VIRTUALMIN_WEBHOOK_KEY (per Phase
+# 13); leaving it world-readable on a shared Virtualmin host means
+# every customer with shell access can `cat` the dashboard's secrets.
+# 0600 keeps it root-only — PHP-FPM also runs as root, so the
+# dashboard can still read it.
+if [[ -f "$MW_APP_DIR/.env" ]]; then
+    chmod 0600 "$MW_APP_DIR/.env"
+    chown root:root "$MW_APP_DIR/.env"
+fi
+
 # Start supervisor processes
 supervisorctl reread
 supervisorctl update
