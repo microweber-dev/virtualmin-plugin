@@ -82,6 +82,18 @@ scripts/package-plugin.sh
 # → dist/virtualmin-microweber-1.0.0.wbm.gz
 ```
 
+Or, on a fresh host without first cloning anything:
+
+```bash
+# Plugin only:
+curl -sSL https://raw.githubusercontent.com/boksiora/virtualmin-plugin/main/scripts/install.sh \
+    | sudo bash
+
+# Plugin + dashboard (clones the repo, runs install-microweber-manager.sh):
+curl -sSL https://raw.githubusercontent.com/boksiora/virtualmin-plugin/main/scripts/install.sh \
+    | sudo bash -s -- --with-dashboard
+```
+
 Tested in containers against `ubuntu:24.04` and `almalinux:9`
 (both static + partial verification — see `plugin/TEST_RESULTS.md`).
 The end-to-end smoke against a live Virtualmin 7.x host lives in

@@ -615,6 +615,44 @@ all 11 required files present, module.info has every expected
 key, both Perl files `perl -c` clean, helper scripts executable,
 plugin is registered in the Virtualmin plugins= line.
 
+## Bootstrap Installer (`scripts/install.sh`)
+
+The one-shot `curl | sudo bash` entry point an operator runs on
+a fresh Virtualmin host without first cloning the repo. Resolves
+the latest release from the GitHub API (or accepts `--version=`
+or `--archive=` for pinning / air-gapped installs), verifies
+SHA-256, untars into Webmin's modules dir, registers in
+`/etc/webmin/virtual-server/config`'s `plugins=` line, restarts
+webmin, and runs the basic file-shape verification.
+
+- Smoke-tested in an `ubuntu:24.04` Docker container with the
+  freshly built `dist/virtualmin-microweber-1.0.0.wbm.gz`. Two
+  scenarios:
+
+  1. **Fresh install** (`--archive=...` skips download):
+     - Detects `/usr/share/webmin` correctly
+     - SHA-256 verifies against the sidecar
+     - Untars to `/usr/share/webmin/virtualmin-microweber/`
+     - Appends to a pre-existing `plugins=other-plugin` line
+       producing `plugins=other-plugin virtualmin-microweber`
+     - `systemctl restart webmin` fails gracefully in the
+       container (no systemd) and tells the operator to do it
+       manually
+     - All file-shape verification checks PASS
+
+  2. **Re-install (idempotency)**:
+     - Existing `virtualmin-microweber/` is renamed to
+       `virtualmin-microweber.backup.<timestamp>` BEFORE the new
+       tree is extracted
+     - Already-present `plugins=` entry is detected — no
+       duplicate appended
+     - Verification still PASSes
+
+The download path (GitHub releases API → `.wbm.gz` + `.sha256`)
+isn't smoke-tested here because it requires a live release; once
+v1.0.0 is tagged the same script can be exercised end-to-end with
+just `curl -sSL .../install.sh | sudo bash`.
+
 ## Laravel Migrations (SQLite)
 
 - `php artisan migrate` — PASS against a clean SQLite database.

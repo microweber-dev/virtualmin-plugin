@@ -195,7 +195,8 @@ run means the archive is safe to install.
 
 ## Step 4 — Install the plugin into Webmin
 
-Two options. Use **A** if you have GUI access, **B** if you're SSHing.
+Three options. Use **A** if you have GUI access, **B** if you're SSHing,
+**C** for a one-shot bootstrap from a release.
 
 ### A. Webmin GUI
 
@@ -215,6 +216,33 @@ sudo /usr/share/webmin/install-module.pl                    \
 # RHEL/AlmaLinux: /usr/libexec/webmin/install-module.pl ...
 sudo systemctl restart webmin
 ```
+
+### C. One-shot release bootstrap
+
+Skips the package-build step entirely — fetches the latest
+`.wbm.gz` from GitHub releases, verifies its SHA-256, untars it
+into Webmin, registers it with Virtualmin, restarts webmin, and
+runs the same verification suite the maintainer runs in CI:
+
+```bash
+curl -sSL https://raw.githubusercontent.com/boksiora/virtualmin-plugin/main/scripts/install.sh \
+    | sudo bash
+```
+
+Useful flags:
+
+| Flag                       | What it does                                            |
+|----------------------------|---------------------------------------------------------|
+| `--version=1.0.1`          | Pin a specific release instead of "latest"              |
+| `--with-dashboard`         | After the plugin install, clone the repo into `/opt/virtualmin-microweber` and chain into `install-microweber-manager.sh` to stand up the dashboard |
+| `--archive=/tmp/x.wbm.gz`  | Skip downloading and use a local file (e.g. an air-gapped install) |
+| `--mirror=https://my.cdn`  | Fetch from a private mirror instead of GitHub releases  |
+| `--skip-verify`            | Skip the SHA-256 check (use only if you really know what you're doing) |
+
+Re-running is safe: if `<webmin_root>/virtualmin-microweber/`
+already exists, it's moved to `*.backup.<timestamp>` before the
+new tree lands. The `plugins=` registration is detected and not
+duplicated.
 
 ### Register as a Virtualmin "plugin feature"
 
