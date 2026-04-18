@@ -1,6 +1,6 @@
 desc=Microweber CMS Manager
 longdesc=Auto-installs and manages Microweber CMS on Virtualmin virtual servers. Integrates with the Laravel-based Microweber Manager dashboard running on port 8443.
 version=1.0.0
-category=server
+category=servers
 depends=virtual-server
 hidden=0

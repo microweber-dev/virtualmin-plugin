@@ -38,8 +38,9 @@ feature_restore_start=Restoring Microweber installation ..
 feature_restore_done=.. done
 feature_restore_failed=.. restore failed
 
-link_manage=Manage Microweber
+link_manage=Microweber CMS Manager
 link_admin=Open Microweber Admin
+link_status=Microweber install status
 
 config_dashboard_url=Laravel Dashboard URL
 config_shared_path=Shared Microweber installation path

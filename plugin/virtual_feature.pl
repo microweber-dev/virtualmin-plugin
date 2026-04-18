@@ -15,9 +15,19 @@
 use strict;
 use warnings;
 
-do "$ENV{'WEBMIN_CONFIG'}/virtualmin-microweber/virtualmin-microweber-lib.pl"
-    if $ENV{'WEBMIN_CONFIG'} && -r "$ENV{'WEBMIN_CONFIG'}/virtualmin-microweber/virtualmin-microweber-lib.pl";
-do './virtualmin-microweber-lib.pl';
+# Load the shared lib robustly. Virtualmin's `foreign_call`
+# (which dispatches feature_links and friends from another
+# process) does NOT `chdir` into the plugin directory first, so
+# `do './virtualmin-microweber-lib.pl'` alone would silently miss
+# when CWD is `/usr/share/webmin/virtual-server/` etc.
+# Resolve relative to this script's own directory via __FILE__.
+our $__self_dir;
+BEGIN {
+    require File::Basename;
+    $__self_dir = File::Basename::dirname(__FILE__);
+}
+do "$__self_dir/virtualmin-microweber-lib.pl"
+    if -r "$__self_dir/virtualmin-microweber-lib.pl";
 
 our (%text, %config, $module_name, $module_root_directory);
 our ($mw_shared_path, $mw_dashboard_url,
@@ -226,27 +236,58 @@ sub feature_enable {
 sub feature_links {
     my ($d) = @_;
 
-    return () unless is_mw_installed($d);
-
+    # Virtualmin only calls feature_links for domains where this
+    # feature is enabled, so we always return at least one entry —
+    # previously an is_mw_installed early-return left the sidebar
+    # empty between "feature enabled" and "install finished", which
+    # surfaced to operators as "Microweber isn't in the sidebar".
     my $dash_url  = $mw_dashboard_url;
     my $admin_url = "https://" . $d->{'dom'} . "/admin";
+    my $mod_url   = "/$module_name/";
 
-    return (
+    # Domain names are [a-z0-9.-], already URL-safe — skip urlize()
+    # so this sub works in the plugin package where WebminCore's
+    # exports aren't visible (plugin_call runs us under
+    # `virtualmin_microweber::` which doesn't inherit main::urlize).
+    my @links = (
         {
             'mod'    => $module_name,
-            'desc'   => $text{'link_manage'} || "Manage Microweber",
-            'url'    => "$dash_url/domain/" . &urlize($d->{'dom'}),
+            'desc'   => $text{'link_manage'} || "Microweber CMS Manager",
+            'url'    => "$dash_url/domain/" . $d->{'dom'},
             'cat'    => 'services',
             'target' => '_blank',
         },
-        {
+    );
+
+    # Inline the "is MW installed?" check: feature_links runs via
+    # Virtualmin's foreign_call under the plugin's own namespace,
+    # where `is_mw_installed` (defined in our -lib.pl) may not be
+    # visible depending on how Webmin loaded the lib this request.
+    # A direct `-f` test has no cross-package dependency.
+    my $install_marker = ($d->{'home'} || '') . '/microweber/config/microweber.php';
+    if (-f $install_marker) {
+        # Installed — offer the admin shortcut too.
+        push @links, {
             'mod'    => $module_name,
             'desc'   => $text{'link_admin'} || "Open Microweber Admin",
             'url'    => $admin_url,
             'cat'    => 'services',
             'target' => '_blank',
-        },
-    );
+        };
+    } else {
+        # Feature toggled on but MW isn't on disk yet (first-run
+        # race, failed feature_setup, or manual removal). Give the
+        # operator a link straight to the plugin's own page so they
+        # can see the status and retry the install.
+        push @links, {
+            'mod'    => $module_name,
+            'desc'   => $text{'link_status'} || "Microweber install status",
+            'url'    => $mod_url,
+            'cat'    => 'services',
+        };
+    }
+
+    return @links;
 }
 
 # ============================================================

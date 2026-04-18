@@ -135,7 +135,13 @@ chown -R "$TEST_USER:$TEST_GROUP" "$TEST_HOME"
 ok "user + home created, no microweber/ present"
 
 # ---------------------------------------------------------------
-# 2. feature_links when MW is NOT installed → must be empty
+# 2. feature_links when MW is NOT installed yet
+#    Virtualmin only calls feature_links for domains where the
+#    feature is enabled, so the hook ALWAYS returns at least a
+#    Manage Microweber link (pointing at the dashboard) and a
+#    "Microweber install status" fallback pointing at the plugin
+#    module page — that lets the operator retry a failed install
+#    without hunting through Webmin's Webmin Modules menu.
 # ---------------------------------------------------------------
 step "feature_links with Microweber NOT installed"
 out=$(run_feature_links 2>/tmp/mw-links-err.log) || {
@@ -144,12 +150,21 @@ out=$(run_feature_links 2>/tmp/mw-links-err.log) || {
     exit 1
 }
 count=$(printf '%s\n' "$out" | head -1)
-if [[ "$count" == "0" ]]; then
-    ok "feature_links returned 0 items (as expected — no MW install)"
+if [[ "$count" == "2" ]]; then
+    ok "feature_links returned 2 items (Manage + install-status fallback)"
 else
     printf '%s\n' "$out" | sed 's/^/    /'
-    fail "expected 0 items, got ${count}"
+    fail "expected 2 items, got ${count}"
 fi
+
+# Block 2 (install-status) must point at the plugin's own CGI page.
+pre_block2=$(printf '%s\n' "$out" | awk 'BEGIN{n=0} /^---$/{n++; next} n==1 {print}')
+grep -qx 'url=/virtualmin-microweber/' <<<"$pre_block2" \
+    && ok "fallback link url=/virtualmin-microweber/" \
+    || fail "fallback link url wrong: $(grep '^url=' <<<"$pre_block2")"
+grep -qE '^desc=(Microweber install status|link_status)' <<<"$pre_block2" \
+    && ok "fallback link desc looks right" \
+    || fail "fallback link desc wrong: $(grep '^desc=' <<<"$pre_block2")"
 
 # ---------------------------------------------------------------
 # 3. Lay down the MW install tree so is_mw_installed($d) = 1
@@ -181,7 +196,7 @@ block1=$(printf '%s\n' "$out" | awk 'BEGIN{n=0} /^---$/{n++; next} n==0 && NR>1 
 grep -qx 'mod=virtualmin-microweber' <<<"$block1"     && ok "mod=virtualmin-microweber"     || fail "link1 wrong mod"
 grep -qx 'cat=services' <<<"$block1"                  && ok "cat=services"                  || fail "link1 wrong cat"
 grep -qx 'target=_blank' <<<"$block1"                 && ok "target=_blank"                 || fail "link1 wrong target"
-grep -qE '^desc=(Manage Microweber|link_manage)' <<<"$block1" \
+grep -qE '^desc=(Microweber CMS Manager|link_manage)' <<<"$block1" \
     && ok "desc looks right" \
     || fail "link1 desc wrong: $(grep '^desc=' <<<"$block1")"
 expected_url="${DASHBOARD_URL}/domain/${TEST_DOMAIN}"
