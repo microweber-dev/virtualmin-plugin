@@ -264,11 +264,15 @@ install -m 0644 "$SOURCE_DIR/deploy/supervisor/microweber-dashboard.conf" \
 systemctl enable --now supervisor 2>/dev/null || systemctl enable --now supervisord 2>/dev/null || true
 
 # ---------------------------------------------------------------
-# 8. Dedicated MySQL database
+# 8. Dashboard database — MySQL if available, else fall back to SQLite
 # ---------------------------------------------------------------
-log "[8/10] Creating MySQL database and user..."
+log "[8/10] Provisioning dashboard database..."
+MW_DB_DRIVER="mysql"
+MW_DB_PASS=""
+MW_DB_SQLITE_PATH="${MW_APP_DIR}/database/database.sqlite"
+
 if command -v mysql >/dev/null 2>&1; then
-    # Only generate/store password once — reuse if already configured in .env
+    # Reuse existing password if a previous install already wrote one.
     if [[ -f "$MW_APP_DIR/.env" ]] && grep -q '^DB_PASSWORD=' "$MW_APP_DIR/.env"; then
         MW_DB_PASS=$(grep '^DB_PASSWORD=' "$MW_APP_DIR/.env" | cut -d= -f2-)
         log "  Reusing existing DB password from .env"
@@ -276,14 +280,29 @@ if command -v mysql >/dev/null 2>&1; then
         MW_DB_PASS="$(openssl rand -base64 24 | tr -d '/+=' | head -c 32)"
     fi
 
-    mysql -e "CREATE DATABASE IF NOT EXISTS \`${MW_DB_NAME}\`;"
-    mysql -e "CREATE USER IF NOT EXISTS '${MW_DB_USER}'@'127.0.0.1' IDENTIFIED BY '${MW_DB_PASS}';"
-    mysql -e "ALTER USER '${MW_DB_USER}'@'127.0.0.1' IDENTIFIED BY '${MW_DB_PASS}';"
-    mysql -e "GRANT ALL PRIVILEGES ON \`${MW_DB_NAME}\`.* TO '${MW_DB_USER}'@'127.0.0.1';"
-    mysql -e "FLUSH PRIVILEGES;"
+    if mysql -e "CREATE DATABASE IF NOT EXISTS \`${MW_DB_NAME}\`;" 2>/dev/null \
+       && mysql -e "CREATE USER IF NOT EXISTS '${MW_DB_USER}'@'127.0.0.1' IDENTIFIED BY '${MW_DB_PASS}';" \
+       && mysql -e "ALTER USER '${MW_DB_USER}'@'127.0.0.1' IDENTIFIED BY '${MW_DB_PASS}';" \
+       && mysql -e "GRANT ALL PRIVILEGES ON \`${MW_DB_NAME}\`.* TO '${MW_DB_USER}'@'127.0.0.1';" \
+       && mysql -e "FLUSH PRIVILEGES;"
+    then
+        log "  MySQL database $MW_DB_NAME ready"
+    else
+        err "  mysql CLI present but DDL failed — falling back to SQLite"
+        MW_DB_DRIVER="sqlite"
+    fi
 else
-    err "mysql CLI not found — install Virtualmin with MySQL first."
-    MW_DB_PASS=""
+    err "  mysql CLI not found — falling back to SQLite at $MW_DB_SQLITE_PATH"
+    MW_DB_DRIVER="sqlite"
+fi
+
+if [[ "$MW_DB_DRIVER" == "sqlite" ]]; then
+    install -d "${MW_APP_DIR}/database"
+    : > "$MW_DB_SQLITE_PATH"
+    chown root:root "$MW_DB_SQLITE_PATH"
+    chmod 0664      "$MW_DB_SQLITE_PATH"
+    MW_DB_PASS=""    # not used by sqlite
+    log "  SQLite database initialised at $MW_DB_SQLITE_PATH"
 fi
 
 # ---------------------------------------------------------------
@@ -304,12 +323,16 @@ fi
 
 cd "$MW_APP_DIR"
 
-# Composer
-if [[ -f composer.json ]]; then
-    composer install --no-dev --optimize-autoloader --no-interaction
-fi
+# Composer — apt/dnf phase 1 should have installed it; hard-fail if not.
+command -v composer >/dev/null 2>&1 || {
+    err "composer not on PATH after phase 1 — install it manually and re-run"
+    exit 1
+}
 
-# .env
+# Stage `.env` and storage/cache dirs BEFORE `composer install` runs
+# Laravel's post-autoload-dump (which calls `package:discover` and
+# needs both .env to read APP_KEY and storage/framework/{cache,
+# views,sessions} to write compiled views).
 if [[ ! -f .env ]]; then
     if [[ -f .env.example ]]; then
         cp .env.example .env
@@ -317,15 +340,79 @@ if [[ ! -f .env ]]; then
         : > .env
     fi
 fi
+install -d -m 0775 \
+    storage/app                           \
+    storage/framework/cache/data          \
+    storage/framework/sessions            \
+    storage/framework/views               \
+    storage/logs                          \
+    bootstrap/cache
 
-# Patch DB credentials
-if [[ -n "$MW_DB_PASS" ]]; then
-    sed -i "s/^DB_CONNECTION=.*/DB_CONNECTION=mysql/" .env 2>/dev/null || echo "DB_CONNECTION=mysql" >> .env
-    sed -i "s/^DB_HOST=.*/DB_HOST=127.0.0.1/" .env 2>/dev/null || echo "DB_HOST=127.0.0.1" >> .env
-    sed -i "s/^DB_PORT=.*/DB_PORT=3306/" .env 2>/dev/null || echo "DB_PORT=3306" >> .env
-    sed -i "s/^DB_DATABASE=.*/DB_DATABASE=${MW_DB_NAME}/" .env 2>/dev/null || echo "DB_DATABASE=${MW_DB_NAME}" >> .env
-    sed -i "s/^DB_USERNAME=.*/DB_USERNAME=${MW_DB_USER}/" .env 2>/dev/null || echo "DB_USERNAME=${MW_DB_USER}" >> .env
-    sed -i "s|^DB_PASSWORD=.*|DB_PASSWORD=${MW_DB_PASS}|" .env 2>/dev/null || echo "DB_PASSWORD=${MW_DB_PASS}" >> .env
+# Wipe any rsync'd cache/packages from the source tree — those reference
+# dev-only providers (Pail, Faker) that --no-dev intentionally omits.
+# Composer's package:discover post-autoload-dump rebuilds them cleanly
+# from the installed (no-dev) vendor tree.
+rm -f bootstrap/cache/packages.php \
+      bootstrap/cache/services.php \
+      bootstrap/cache/config.php   \
+      bootstrap/cache/routes-v7.php \
+      bootstrap/cache/events.php
+
+if [[ -f composer.json ]]; then
+    # --no-scripts on the first pass: storage perms + .env DB rewrite
+    # below need to land before package:discover boots Laravel.
+    composer install --no-dev --optimize-autoloader --no-interaction --no-scripts
+fi
+
+# Helper: idempotent KEY=VALUE upsert into .env
+set_env() {
+    local key="$1" val="$2"
+    if grep -qE "^${key}=" .env; then
+        # Use a sentinel delimiter unlikely to appear in webhook keys / passwords.
+        sed -i "s|^${key}=.*|${key}=${val}|" .env
+    else
+        printf '%s=%s\n' "$key" "$val" >> .env
+    fi
+}
+
+# Patch DB credentials based on the driver the previous step picked.
+if [[ "$MW_DB_DRIVER" == "mysql" && -n "$MW_DB_PASS" ]]; then
+    set_env DB_CONNECTION mysql
+    set_env DB_HOST       127.0.0.1
+    set_env DB_PORT       3306
+    set_env DB_DATABASE   "$MW_DB_NAME"
+    set_env DB_USERNAME   "$MW_DB_USER"
+    set_env DB_PASSWORD   "$MW_DB_PASS"
+else
+    # SQLite fallback — point Laravel at the file we initialised earlier.
+    set_env DB_CONNECTION sqlite
+    set_env DB_DATABASE   "$MW_DB_SQLITE_PATH"
+    # Comment out the now-unused mysql-only knobs so `php artisan` doesn't
+    # complain about empty values.
+    sed -i 's|^DB_HOST=.*|# DB_HOST= (sqlite, unused)|'     .env || true
+    sed -i 's|^DB_PORT=.*|# DB_PORT= (sqlite, unused)|'     .env || true
+    sed -i 's|^DB_USERNAME=.*|# DB_USERNAME= (sqlite, unused)|' .env || true
+    sed -i 's|^DB_PASSWORD=.*|# DB_PASSWORD= (sqlite, unused)|' .env || true
+fi
+
+# Generate the webhook HMAC key once, persist it into .env, and surface
+# it in the install summary so the operator can paste it into the
+# Webmin plugin's Module Config.
+if grep -qE '^VIRTUALMIN_WEBHOOK_KEY=.+' .env; then
+    MW_WEBHOOK_KEY=$(grep '^VIRTUALMIN_WEBHOOK_KEY=' .env | cut -d= -f2-)
+    log "  Reusing existing VIRTUALMIN_WEBHOOK_KEY from .env"
+else
+    MW_WEBHOOK_KEY="$(openssl rand -hex 32)"
+    set_env VIRTUALMIN_WEBHOOK_KEY        "$MW_WEBHOOK_KEY"
+    log "  Generated 64-hex VIRTUALMIN_WEBHOOK_KEY"
+fi
+# Lock the webhook to localhost by default — the Perl plugin runs on
+# the same host. The operator can broaden this later in .env.
+if ! grep -qE '^VIRTUALMIN_WEBHOOK_ALLOWED_IPS=.+' .env; then
+    set_env VIRTUALMIN_WEBHOOK_ALLOWED_IPS '127.0.0.1,::1'
+fi
+if ! grep -qE '^VIRTUALMIN_WEBHOOK_MAX_SKEW=.+' .env; then
+    set_env VIRTUALMIN_WEBHOOK_MAX_SKEW   300
 fi
 
 # Generate app key if missing
@@ -333,8 +420,11 @@ if ! grep -qE '^APP_KEY=base64:' .env; then
     php artisan key:generate --force
 fi
 
-# Storage symlink + cache dirs
-install -d -m 0775 storage/app storage/framework/cache storage/framework/sessions storage/framework/views storage/logs bootstrap/cache
+# Now that .env has APP_KEY + DB and storage dirs are present, run
+# the post-autoload-dump scripts we deferred above. This is what
+# fires Laravel's package:discover for the Filament + microweber
+# packages and rebuilds the optimised autoloader.
+composer dump-autoload --optimize --no-interaction
 
 # Migrations
 php artisan migrate --force || err "Migrations failed — will need manual intervention"
@@ -359,6 +449,30 @@ supervisorctl start microweber:* 2>/dev/null || true
 systemctl restart "$FPM_SERVICE"
 
 # ---------------------------------------------------------------
+# 9b. Seed the shared Microweber tree (best-effort, async)
+# ---------------------------------------------------------------
+# install-microweber.sh on every domain create asserts that
+# /usr/share/microweber/latest/artisan exists. If we leave the
+# directory empty, every Virtualmin domain create fails. Kick the
+# downloader through the supervisor queue worker so it doesn't
+# block the rest of the install. The operator can verify with
+# `tail storage/logs/queue-worker.log`.
+log "[9b/10] Seeding shared MW tree at $MW_SHARED_DIR (async)..."
+install -d "$MW_SHARED_DIR"
+if [[ ! -f "$MW_SHARED_DIR/artisan" ]]; then
+    if php artisan microweber:download --queue=true 2>/dev/null; then
+        log "  microweber:download dispatched to queue worker"
+        MW_DOWNLOAD_PENDING=1
+    else
+        err "  microweber:download dispatch failed — run it manually after install"
+        MW_DOWNLOAD_PENDING=2
+    fi
+else
+    log "  shared tree already seeded — skipping download"
+    MW_DOWNLOAD_PENDING=0
+fi
+
+# ---------------------------------------------------------------
 # 10. Firewall
 # ---------------------------------------------------------------
 log "[10/10] Opening firewall port $MW_NGINX_PORT..."
@@ -381,20 +495,35 @@ cat <<EOF
 
   Dashboard URL : https://${IP}:${MW_NGINX_PORT}
   Location      : ${MW_APP_DIR}
-  Database      : ${MW_DB_NAME}
-  DB User       : ${MW_DB_USER}
+  Database      : ${MW_DB_NAME} (driver: ${MW_DB_DRIVER})
+$( [[ "$MW_DB_DRIVER" == "mysql" ]] && echo "  DB User       : ${MW_DB_USER}" || echo "  SQLite path   : ${MW_DB_SQLITE_PATH}" )
+
+  Webhook key (paste this into the Webmin "Microweber CMS Manager"
+  → Module Config → "Webhook key" field):
+
+    ${MW_WEBHOOK_KEY}
 
   Next steps:
     1. Create an admin account:
          cd ${MW_APP_DIR}
          sudo php artisan make:filament-user
 
-    2. Verify services:
+    2. Install the Virtualmin Perl plugin (.wbm.gz):
+         sudo /usr/share/webmin/install-module.pl \\
+              \$(ls -1 ${SOURCE_DIR}/dist/virtualmin-microweber-*.wbm.gz | tail -1)
+         # Then add 'virtualmin-microweber' to plugins= in
+         # /etc/webmin/virtual-server/config and restart webmin.
+
+    3. Verify services:
          systemctl status nginx
          systemctl status ${FPM_SERVICE}
          supervisorctl status microweber:*
-
-    3. Install the Virtualmin Perl plugin (see plugin/ directory).
+         sudo ${SOURCE_DIR}/scripts/verify-dashboard-{nginx,php-fpm,supervisor,queue-worker,scheduler}.sh
+$( case "$MW_DOWNLOAD_PENDING" in
+     1) printf "    4. Wait for the shared MW tree download:\n         sudo tail -f ${MW_APP_DIR}/storage/logs/queue-worker.log\n         # Domain creation will fail until this completes." ;;
+     2) printf "    4. Manually seed the shared MW tree (download failed in step 9b):\n         cd ${MW_APP_DIR} && sudo php artisan microweber:download --queue=false" ;;
+     0) printf "    4. Shared MW tree already present — ready to create domains." ;;
+   esac )
 
 ==================================================================
 EOF

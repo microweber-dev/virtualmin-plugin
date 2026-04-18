@@ -254,10 +254,22 @@ fi
 echo
 log "Installation complete."
 log "Webmin module: $MODULE_DIR"
-log "Configure the webhook key in:"
-log "  Webmin → Microweber CMS Manager → Module Config"
 if [[ $WITH_DASHBOARD -eq 1 ]]; then
     log "Dashboard: https://<host>:8443/admin"
-    log "First user: cd $DASHBOARD_CLONE_DIR && sudo -u root php artisan make:filament-user"
+    log "Webhook key (also written to ${DASHBOARD_CLONE_DIR}/.env):"
+    if [[ -f "/usr/share/microweber/virtualmin-plugin/.env" ]]; then
+        wk=$(grep '^VIRTUALMIN_WEBHOOK_KEY=' /usr/share/microweber/virtualmin-plugin/.env | cut -d= -f2-)
+        log "  ${wk:-<not generated — check install-microweber-manager.sh log>}"
+    fi
+    log "Paste it into Webmin → Microweber CMS Manager → Module Config → Webhook key"
+    log "First Filament user:"
+    log "  cd /usr/share/microweber/virtualmin-plugin && sudo -u root php artisan make:filament-user"
+    log "Seed the shared Microweber tree (required before any domain create):"
+    log "  cd /usr/share/microweber/virtualmin-plugin && sudo -u root php artisan microweber:download"
+    log "  watch: sudo tail -f /usr/share/microweber/virtualmin-plugin/storage/logs/queue-worker.log"
+else
+    log "Configure the webhook key in:"
+    log "  Webmin → Microweber CMS Manager → Module Config"
+    log "  (you will need a dashboard install for the webhook to land — re-run with --with-dashboard)"
 fi
 log "Full installation guide: docs/INSTALLATION.md in the repo."

@@ -469,3 +469,28 @@ backup/restore → cleanup → uninstall. Stop at the first failure.
 - [OPERATOR] All boxes 12.1 → 12.13 ticked, no manual workarounds applied.
 - [OPERATOR] File any defects against the matching automated test in `plugin/TEST_RESULTS.md` so the next release catches them in CI.
 - [OPERATOR] Restore the host snapshot from 12.1 so the next test run is reproducible from a known state.
+
+- [x] 2026-04-18  Go on test and fix you have sudo, make a plan how to fix all and prepare to launch, populate todo and implement
+
+---
+
+## Phase 13: Pre-launch hardening (audit findings → fixes)
+
+A code-audit pass against the v1.0.0 tag surfaced six launch
+blockers and a handful of important issues. Each item below is
+a concrete fix; checked items have landed and been verified.
+
+### BLOCKERs
+
+- [x] 2026-04-18  **Filament admin panel is not registered** — `/admin` 404s, no `make:filament-user`. Add `App\Providers\Filament\AdminPanelProvider`, register the `MicroweberCluster`, wire it into `bootstrap/providers.php`.
+- [x] 2026-04-18  **Phase-6-claimed pages don't exist** — `Whitelabel`, `EnvVars`, `Settings`, `Utilities`, `Version` Filament pages and `InstallationResource` only live under `__old/PhyrePanel-main/`. Port the minimum needed for v1.0.0 (Installations resource + Utilities action surface).
+- [x] 2026-04-18  **Install script silently breaks when `mysql` is missing** — `install-microweber-manager.sh` sets `MW_DB_PASS=""`, skips the `.env` rewrite, and continues with `DB_CONNECTION=sqlite` from `.env.example`. Either abort with a clear error OR explicitly downgrade to sqlite (write `DB_CONNECTION=sqlite` + `DB_DATABASE=database/database.sqlite` to `.env`, `touch` the file, run migrations).
+- [x] 2026-04-18  **Webhook key is never generated** — `.env.example` ships with `VIRTUALMIN_WEBHOOK_KEY=`; the install script never `openssl rand -hex 32`s a value. Every webhook from the Perl plugin is rejected. Generate a key during install, write to `.env`, and emit it at the end so the operator can paste it into the Webmin module config.
+- [x] 2026-04-18  **`shared-server-scripts` composer package isn't in `require`** — every domain-create fatals with "Class not found". Add `microweber-packages/shared-server-scripts` to `composer.json` (or document the operator-side install). `tests/Fixtures/SharedServerScriptsShim.php` keeps tests green; production needs the real package.
+- [x] 2026-04-18  **Shared MW tree at `/usr/share/microweber/latest` is created empty** — install-microweber.sh dies on `Shared tree is missing artisan` for every new domain until the operator runs `microweber:download` by hand. The dashboard install script should kick the download (sync if needed, async via the queue otherwise) so the system is launch-ready out of the box.
+
+### IMPORTANT
+
+- [x] 2026-04-18  **No `command -v composer` guard in `install-microweber-manager.sh`** — relies on the apt/dnf step having succeeded. Add a hard check before phase 9.
+- [x] 2026-04-18  **`scripts/install.sh` summary doesn't mention `microweber:download`** — operator finishes the bootstrap thinking they're done, then the first domain create fails. Print the next-step command in the summary.
+- [x] 2026-04-18  **TODO Phase 6 is incorrect** — Installations resource + Utilities + Versions Filament pages now exist. Whitelabel/EnvVars/Settings still pending; tracked separately when the Microweber settings package lands.

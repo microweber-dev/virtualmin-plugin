@@ -19,6 +19,11 @@
 /storage/*.key
 /storage/pail
 /vendor
+/bootstrap/cache/packages.php
+/bootstrap/cache/services.php
+/bootstrap/cache/config.php
+/bootstrap/cache/routes-v7.php
+/bootstrap/cache/events.php
 _ide_helper.php
 Homestead.json
 Homestead.yaml
@@ -27,3 +32,4 @@ Thumbs.db
 .autodev/
 /dist/
 /*.wbm.gz
+/.claude

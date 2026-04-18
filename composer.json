@@ -9,7 +9,8 @@
         "php": "^8.3",
         "filament/filament": "5.4",
         "laravel/framework": "^13.0",
-        "laravel/tinker": "^3.0"
+        "laravel/tinker": "^3.0",
+        "microweber-packages/shared-server-scripts": "dev-main"
     },
     "require-dev": {
         "fakerphp/faker": "^1.23",
@@ -82,8 +83,11 @@
         "allow-plugins": {
             "pestphp/pest-plugin": true,
             "php-http/discovery": true
+        },
+        "platform": {
+            "php": "8.3.0"
         }
     },
-    "minimum-stability": "stable",
+    "minimum-stability": "dev",
     "prefer-stable": true
 }

@@ -245,7 +245,7 @@ class MicroweberInstallationService
     protected function applyWhitelabel(string $installPath, string $sharedPath): void
     {
         try {
-            $apply = new MicroweberWhitelabelWebsiteApply();
+            $apply = $this->makeWhitelabelApplier();
             $apply->setWebPath($installPath);
             $apply->setSharedPath($sharedPath);
             $apply->apply();
@@ -276,11 +276,28 @@ class MicroweberInstallationService
                 return;
             }
 
-            $envApply = new MicroweberEnvFileWebsiteApply();
+            $envApply = $this->makeEnvFileApplier();
             $envApply->setWebPath($installation->installation_path);
             $envApply->applyEnvVars($envVars);
         } catch (Throwable $e) {
             Log::warning('Env vars apply failed: ' . $e->getMessage());
         }
+    }
+
+    /**
+     * Factory seam for the shared-server-scripts whitelabel applier.
+     * Tests override this to inject a Mockery double — the real class
+     * is constructed via `new` because that's how the upstream package
+     * is shaped (no container binding, no constructor args).
+     */
+    protected function makeWhitelabelApplier(): MicroweberWhitelabelWebsiteApply
+    {
+        return new MicroweberWhitelabelWebsiteApply();
+    }
+
+    /** Same factory seam for the env-file applier. */
+    protected function makeEnvFileApplier(): MicroweberEnvFileWebsiteApply
+    {
+        return new MicroweberEnvFileWebsiteApply();
     }
 }
