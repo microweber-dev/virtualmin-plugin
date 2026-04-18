@@ -528,7 +528,7 @@ a concrete fix; checked items have landed and been verified.
 
 ### Developer experience
 
-- [ ] **feat(installer): add `--non-interactive` + `--print-key-only` flags to `install-microweber-manager.sh`** — orchestrators (Ansible, Terraform `remote-exec`, GitHub Actions self-hosted runners) need a way to (a) confirm idempotency without prompting, (b) re-read the generated webhook key without re-running the install. Add `--non-interactive` (no-op today, future-proofs us) and `--print-key-only` that just `grep VIRTUALMIN_WEBHOOK_KEY $MW_APP_DIR/.env | cut -d= -f2-` and exits 0. _(ref: scripts/install-microweber-manager.sh)_
+- [x] 2026-04-18  **feat(installer): add `--non-interactive` + `--print-key-only` flags to `install-microweber-manager.sh`** — orchestrators (Ansible, Terraform `remote-exec`, GitHub Actions self-hosted runners) need a way to (a) confirm idempotency without prompting, (b) re-read the generated webhook key without re-running the install. Add `--non-interactive` (no-op today, future-proofs us) and `--print-key-only` that just `grep VIRTUALMIN_WEBHOOK_KEY $MW_APP_DIR/.env | cut -d= -f2-` and exits 0. _(ref: scripts/install-microweber-manager.sh)_
 
 - [ ] **fix(verifier): add `--no-color` / `NO_COLOR` env support to every `verify-dashboard-*.sh` script** — the colour escapes (`\033[1;32m`) clutter CI logs and don't render correctly in `journalctl`/`grep`/`less` without `-R`. The seven verify+simulate scripts all hardcode the codes. Add a single `_color_init` helper that respects `NO_COLOR=1` (the [no-color.org](https://no-color.org) standard) and `[[ ! -t 1 ]]` (auto-detect non-TTY). _(ref: scripts/verify-dashboard-*.sh, scripts/simulate-*.sh)_
 

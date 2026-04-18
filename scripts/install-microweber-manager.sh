@@ -8,7 +8,21 @@
 # Run as root on a Virtualmin server.
 #
 # Usage:
-#   sudo ./install-microweber-manager.sh [--source=/path/to/repo]
+#   sudo ./install-microweber-manager.sh [--source=/path/to/repo] [flags]
+#
+# Flags:
+#   --source=PATH       repo to deploy from (default: script's parent dir)
+#   --non-interactive   no-op today; declares the operator's intent so a
+#                       future prompt can short-circuit cleanly. Safe for
+#                       Ansible / Terraform `remote-exec` / GH Actions.
+#   --print-key-only    print the VIRTUALMIN_WEBHOOK_KEY from the
+#                       already-installed dashboard's .env to stdout
+#                       and exit 0. Nothing else runs. Designed for
+#                       orchestrators that need the secret AFTER an
+#                       install (e.g. to push it into a Webmin module
+#                       config without re-running the whole installer).
+#                       Exits 1 if .env is missing or has no key.
+#   -h, --help          show this header and exit
 #
 # Environment overrides:
 #   MW_APP_DIR      — where to deploy the Laravel app (default: /usr/share/microweber/virtualmin-plugin)
@@ -40,13 +54,21 @@ readonly DEFAULT_SOURCE_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 # Argument parsing
 # ---------------------------------------------------------------
 SOURCE_DIR="${MW_SOURCE_DIR:-$DEFAULT_SOURCE_DIR}"
+NON_INTERACTIVE=0
+PRINT_KEY_ONLY=0
 for arg in "$@"; do
     case "$arg" in
         --source=*)
             SOURCE_DIR="${arg#*=}"
             ;;
+        --non-interactive)
+            NON_INTERACTIVE=1
+            ;;
+        --print-key-only)
+            PRINT_KEY_ONLY=1
+            ;;
         -h|--help)
-            sed -n '1,25p' "$0"
+            sed -n '1,40p' "$0"
             exit 0
             ;;
         *)
@@ -55,6 +77,29 @@ for arg in "$@"; do
             ;;
     esac
 done
+
+# --print-key-only: short-circuit before any provisioning. Read the
+# webhook key from the existing dashboard's .env and emit only that
+# value to stdout (no decoration), so an orchestrator can capture it
+# with `KEY=$(install-microweber-manager.sh --print-key-only)`.
+if [[ $PRINT_KEY_ONLY -eq 1 ]]; then
+    [[ $EUID -eq 0 ]] || {
+        echo "must be run as root to read $MW_APP_DIR/.env" >&2
+        exit 1
+    }
+    env_file="$MW_APP_DIR/.env"
+    if [[ ! -f "$env_file" ]]; then
+        echo "no .env at $env_file — run the installer first" >&2
+        exit 1
+    fi
+    key=$(grep '^VIRTUALMIN_WEBHOOK_KEY=' "$env_file" | cut -d= -f2-)
+    if [[ -z "$key" ]]; then
+        echo "VIRTUALMIN_WEBHOOK_KEY not set in $env_file" >&2
+        exit 1
+    fi
+    printf '%s\n' "$key"
+    exit 0
+fi
 
 # ---------------------------------------------------------------
 # Logging helpers
