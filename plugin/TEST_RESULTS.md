@@ -489,6 +489,42 @@ function driven by `$GLOBALS['__mw_setting_store']`.
     downgraded to a `Log::warning('Env vars apply failed: ...')`
 - Full suite still green: 68 tests / 170 assertions.
 
+## Bulk Utilities Job (unit test)
+
+`tests/Unit/RunInstallationCommandsTest.php` pins every branch of
+`App\Jobs\RunInstallationCommands`, the queue job the Filament
+Utilities page dispatches to run `cache:clear`, `composer:dump`,
+`microweber:vendor-assets-symlink` etc. across every Microweber
+install (or one target when `installationId` is set). Real
+shell-outs are replaced with `Process::fake()` so argv is asserted
+exactly without spawning subprocesses.
+
+- `php artisan test --filter=RunInstallationCommandsTest` —
+  11 tests, 19 assertions, all PASS:
+  - no installations matched → `Log::info("no installations
+    matched…")` and no Process runs
+  - `cache:clear` routes through artisan with argv
+    `sudo -u <user> -H php <install>/artisan cache:clear`
+  - Microweber-specific commands (`microweber:vendor-assets-symlink`
+    tested here; same branch covers `microweber:reload-database`)
+    also route through artisan
+  - `composer:dump` → `composer dump-autoload`
+  - `composer:publish-assets` → `composer publish-assets`
+  - unknown commands (e.g. `config:cache`) fall through to the
+    default artisan branch — never to composer
+  - `installationId` filter targets exactly one row — seeing two
+    installs, only the named one's `cache:clear` runs
+  - empty `system_username` → skip with warning, no Process runs
+  - missing install directory → skip with warning, no Process runs
+  - after each command the job runs
+    `chown -R <user>:<user> <install>` +
+    `chmod -R 775 <install>/storage` +
+    `chmod -R 775 <install>/public/storage`
+  - a failing Process on install A does NOT abort the batch; both
+    `Log::error("failed for a.example.com")` and
+    `"failed for b.example.com"` get recorded
+- Full suite still green: 79 tests / 189 assertions.
+
 ## Laravel Migrations (SQLite)
 
 - `php artisan migrate` — PASS against a clean SQLite database.
