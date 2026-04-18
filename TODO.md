@@ -281,7 +281,7 @@
 - [x] 2026-04-18  Update project `README.md`
 - [x] 2026-04-18  Write plugin installation guide
 - [x] 2026-04-18  Write admin user guide
-- [ ] Create `.wbm.gz` Virtualmin plugin package
+- [x] 2026-04-18  Create `.wbm.gz` Virtualmin plugin package
 - [ ] Create automated installer script
 - [ ] Tag `v1.0.0` release
 

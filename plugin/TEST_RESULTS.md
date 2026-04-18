@@ -564,6 +564,57 @@ reflection + Process::fake + Bus::fake.
     (runs inline instead)
 - Full suite still green: 90 tests / 210 assertions.
 
+## Release Artefact (`dist/virtualmin-microweber-1.0.0.wbm.gz`)
+
+The release artefact built by `scripts/package-plugin.sh`. Trimmed
+the package to exclude `*.md` (developer-facing docs that aren't
+consumed by Webmin at runtime), bringing the .wbm.gz from 24K
+down to 12K.
+
+Build + verify cycle (reproducible):
+
+```bash
+rm -rf dist
+scripts/package-plugin.sh
+# → dist/virtualmin-microweber-1.0.0.wbm.gz       (12K)
+# → dist/virtualmin-microweber-1.0.0.files.txt    (16 entries)
+# → dist/virtualmin-microweber-1.0.0.wbm.gz.sha256
+
+scripts/validate-plugin.sh \
+    --archive=dist/virtualmin-microweber-1.0.0.wbm.gz
+```
+
+Manifest the archive ships (16 entries, no markdown):
+
+```
+virtualmin-microweber/
+virtualmin-microweber/config
+virtualmin-microweber/config.info
+virtualmin-microweber/help/
+virtualmin-microweber/help/intro.html
+virtualmin-microweber/images/
+virtualmin-microweber/index.cgi
+virtualmin-microweber/lang/
+virtualmin-microweber/lang/en
+virtualmin-microweber/module.info
+virtualmin-microweber/scripts/
+virtualmin-microweber/scripts/install-microweber.sh
+virtualmin-microweber/scripts/scan-installations.sh
+virtualmin-microweber/scripts/uninstall-microweber.sh
+virtualmin-microweber/virtual_feature.pl
+virtualmin-microweber/virtualmin-microweber-lib.pl
+```
+
+Verified end-to-end in an `ubuntu:24.04` Docker container:
+untarred the archive into `/usr/share/webmin/` (the same path
+Webmin uses on Debian/Ubuntu), seeded
+`/etc/webmin/virtual-server/config` with `plugins=virtualmin-microweber`,
+ran `scripts/verify-plugin-registration.sh --skip-systemctl
+--skip-virtualmin-cli`. All 22 checks PASS — module dir present,
+all 11 required files present, module.info has every expected
+key, both Perl files `perl -c` clean, helper scripts executable,
+plugin is registered in the Virtualmin plugins= line.
+
 ## Laravel Migrations (SQLite)
 
 - `php artisan migrate` — PASS against a clean SQLite database.

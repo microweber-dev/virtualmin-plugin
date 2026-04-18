@@ -104,12 +104,17 @@ trap 'rm -rf "$STAGE" "$stub"' EXIT
 STAGE_MOD="$STAGE/$MODULE_NAME"
 mkdir -p "$STAGE_MOD"
 
-# Copy everything except common junk. We use a file-by-file copy so the
-# result is independent of whether the host has rsync installed.
+# Copy everything except common junk + developer-only files. Webmin
+# consumes module.info / config / config.info / lang/* / help/* /
+# *.pl / *.cgi / scripts/*.sh at runtime — markdown docs are for
+# people reading the source tree, not the installed module. We use
+# a file-by-file copy so the result is independent of whether the
+# host has rsync installed.
 tar -C "$PLUGIN_SRC" \
     --exclude='.DS_Store' \
     --exclude='*.swp' \
     --exclude='*.bak' \
+    --exclude='*.md' \
     -cf - . \
     | tar -C "$STAGE_MOD" -xf -
 
