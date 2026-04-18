@@ -1,0 +1,398 @@
+# virtualmin-microweber — Installation Guide
+
+Step-by-step ops guide for installing the Microweber Virtualmin
+plugin + dashboard on a Virtualmin 7.x host. Pairs with the
+shorter quickstart in [README.md](../README.md) and the running
+verification record in [`plugin/TEST_RESULTS.md`](../plugin/TEST_RESULTS.md).
+
+> **Audience.** A sysadmin with root on a Virtualmin host. You're
+> comfortable reading shell scripts, running `apt`/`dnf`, editing
+> config files, and resolving the occasional firewall question.
+> Everything here can be undone with `scripts/uninstall-microweber-manager.sh`
+> + Webmin's "Webmin Modules → Delete" dialog.
+
+---
+
+## What you're about to install
+
+```
+┌─────────────────────────────┐  Virtualmin events                ┌────────────────────────────────┐
+│ Virtualmin (Apache + Perl)  │ ────────────────────────────────▶ │ virtualmin-microweber plugin   │
+│   /etc/webmin/...            │  feature_setup, feature_delete,   │ /usr/share/webmin/virtualmin-* │
+└─────────────┬───────────────┘  feature_backup, feature_restore   └────────────────┬───────────────┘
+              │                                                                    │
+              │ HTTPS POST /api/virtualmin/webhook (HMAC-signed)                   │
+              ▼                                                                    ▼
+┌──────────────────────────────────────────────────┐         install-microweber.sh
+│ Laravel dashboard at :8443                        │         shells out to:
+│   /usr/share/microweber/virtualmin-plugin         │         /usr/share/microweber/latest/artisan
+│   - nginx site (its OWN nginx, NOT Apache)        │         microweber:install
+│   - dedicated PHP-FPM pool (root, www-data sock)  │
+│   - supervisord (queue x2 + scheduler)            │
+│   - dedicated MySQL DB                            │
+└──────────────────────────────────────────────────┘
+```
+
+Two artefacts are deployed:
+
+1. **The Webmin module** — `/usr/share/webmin/virtualmin-microweber/`
+   on Debian/Ubuntu, `/usr/libexec/webmin/virtualmin-microweber/`
+   on RHEL/AlmaLinux. Distributed as `dist/virtualmin-microweber-1.0.0.wbm.gz`.
+2. **The dashboard** — Laravel app at
+   `/usr/share/microweber/virtualmin-plugin/` running behind its
+   own nginx on `:8443`. Installed by
+   `scripts/install-microweber-manager.sh`.
+
+The dashboard is the receiver for the webhooks the plugin emits.
+You do not need both — you can run just the plugin (Microweber
+gets installed on every new domain, no UI) or both (full admin
+experience). Most operators install both.
+
+---
+
+## Prerequisites
+
+- **Virtualmin 7.x** already installed and running, with at least
+  one Virtualmin "plan" defined.
+- **Root SSH** to the host.
+- **Apache on :80/:443** (Virtualmin's default). Nothing else may
+  bind to these ports — the install script's verification will
+  refuse to proceed if it sees nginx already there.
+- **Microweber's "shared tree"** at the path the dashboard
+  expects (default `/usr/share/microweber/latest`). If it's
+  missing, the dashboard will install but every domain creation
+  will fail until you run `php artisan microweber:download` (see
+  step 7).
+
+OS support is matrix-tested on **Ubuntu 24.04 LTS** and
+**AlmaLinux 9**. Other distros in the same families (Debian 12,
+Rocky 9) should work but aren't pinned in CI.
+
+| Tool                                        | Debian/Ubuntu              | RHEL/AlmaLinux            |
+|---------------------------------------------|----------------------------|---------------------------|
+| Webmin                                      | from Virtualmin's setup    | from Virtualmin's setup   |
+| nginx                                       | `apt install nginx`        | `dnf install nginx`       |
+| PHP 8.3+ (cli + fpm + sqlite3, mbstring,    | `apt install php-cli       | `dnf install php-cli      |
+| xml, curl, zip, gd, intl, bcmath)           | php-fpm php-...`           | php-fpm php-...`          |
+| Supervisor                                  | `apt install supervisor`   | `dnf install supervisor`  |
+| MySQL/MariaDB CLI                           | comes with Virtualmin      | comes with Virtualmin     |
+| Composer 2.x                                | `apt install composer`     | `dnf install composer`    |
+| `tar`, `gzip`, `openssl`, `perl`, `curl`    | usually present            | usually present           |
+
+The install script will install missing packages on its own; the
+table above is what gets pulled in.
+
+---
+
+## Step 1 — Get the source on the host
+
+```bash
+sudo mkdir -p /opt/virtualmin-microweber
+sudo chown -R $USER /opt/virtualmin-microweber
+git clone https://github.com/<your-fork>/virtualmin-plugin.git /opt/virtualmin-microweber
+cd /opt/virtualmin-microweber
+```
+
+You can also untar a release tarball into the same path. The
+install scripts work from any source directory; pass
+`--source=/your/path` if it's not the script's parent.
+
+---
+
+## Step 2 — Install the dashboard
+
+```bash
+sudo scripts/install-microweber-manager.sh
+```
+
+This is one command, but it does ten phases. The `[N/10]` log
+prefixes track progress:
+
+| Phase | What it does                                                                |
+|-------|-----------------------------------------------------------------------------|
+| 1/10  | Detects OS family (debian / rhel) + installs missing packages               |
+| 2/10  | Generates a self-signed SSL cert at `/etc/nginx/ssl/microweber-virtualmin-plugin/` |
+| 3/10  | Creates the dashboard app dir at `/usr/share/microweber/virtualmin-plugin`  |
+| 4/10  | Opens firewall port `8443` (`ufw allow` or `firewall-cmd --add-port`)       |
+| 5/10  | Installs `deploy/nginx/microweber-dashboard.conf` and reloads nginx          |
+| 6/10  | Installs `deploy/php-fpm/microweber-dashboard.conf` + a systemd drop-in     |
+|       | adding `-R` so the FPM pool can run as root, then restarts php-fpm           |
+| 7/10  | Installs `deploy/supervisor/microweber-dashboard.conf` and starts the       |
+|       | queue worker (x2) + scheduler programs                                      |
+| 8/10  | Creates a MySQL database + user, generates a 32-char password, persists     |
+|       | both into the dashboard `.env`                                              |
+| 9/10  | rsync's the Laravel app from the source dir, runs `composer install`,       |
+|       | `php artisan key:generate`, `php artisan migrate --force`                   |
+| 10/10 | Prints an "Installation Complete" summary with the dashboard URL            |
+
+You can override any of the install paths via env var — see the
+top of `scripts/install-microweber-manager.sh`. Most operators
+take the defaults.
+
+### Environment overrides at a glance
+
+```bash
+# Examples — none of these are required.
+sudo MW_APP_DIR=/srv/mw-dash      \
+     MW_SHARED_DIR=/srv/mw-shared \
+     MW_PHP_VERSION=8.4           \
+     MW_DB_NAME=mwdash            \
+     MW_DB_USER=mwdash            \
+     scripts/install-microweber-manager.sh
+```
+
+### Verify the dashboard is up
+
+After "Installation Complete", run the verifier suite. Each script
+exits 0 on success and prints a colourful tick/cross tree:
+
+```bash
+sudo scripts/verify-dashboard-nginx.sh
+sudo scripts/verify-dashboard-php-fpm.sh
+sudo scripts/verify-dashboard-supervisor.sh
+sudo scripts/verify-dashboard-queue-worker.sh
+sudo scripts/verify-dashboard-scheduler.sh   # takes up to 90s (one tick window)
+```
+
+If any of them fail, fix the underlying issue before installing
+the Webmin plugin. The plugin needs the dashboard webhook to be
+reachable for its install/delete events to land.
+
+### Browse the dashboard
+
+`https://<your-host>:8443/admin` (the self-signed cert will
+trigger a browser warning the first time). The Laravel app's
+default credentials are written to
+`/usr/share/microweber/virtualmin-plugin/.env` —
+see `DB_PASSWORD` for the MySQL password the install script
+generated. There's no Filament admin user out of the box; create
+one with `php artisan make:filament-user` from the deployed app
+dir.
+
+---
+
+## Step 3 — Build the Webmin plugin archive
+
+```bash
+scripts/package-plugin.sh
+```
+
+This produces three artefacts under `dist/`:
+
+```
+dist/virtualmin-microweber-1.0.0.wbm.gz         ← the plugin
+dist/virtualmin-microweber-1.0.0.files.txt      ← contents listing
+dist/virtualmin-microweber-1.0.0.wbm.gz.sha256  ← integrity checksum
+```
+
+It also runs the static validator (`scripts/validate-plugin.sh`)
+end-to-end on both the source tree and the built archive — bash
+syntax, perl syntax (with a WebminCore stub), required files
+present, configs in parity. Any failure fails the build; a clean
+run means the archive is safe to install.
+
+---
+
+## Step 4 — Install the plugin into Webmin
+
+Two options. Use **A** if you have GUI access, **B** if you're SSHing.
+
+### A. Webmin GUI
+
+1. Log into Webmin at `https://<host>:10000/`.
+2. **Webmin → Webmin Configuration → Webmin Modules**.
+3. **From uploaded file** → choose
+   `dist/virtualmin-microweber-1.0.0.wbm.gz` from your local box.
+4. Click **Install Module**.
+
+### B. CLI
+
+Webmin ships an `install-module.pl` helper:
+
+```bash
+sudo /usr/share/webmin/install-module.pl                    \
+       /opt/virtualmin-microweber/dist/virtualmin-microweber-1.0.0.wbm.gz
+# RHEL/AlmaLinux: /usr/libexec/webmin/install-module.pl ...
+sudo systemctl restart webmin
+```
+
+### Register as a Virtualmin "plugin feature"
+
+The plugin is now installed but Virtualmin doesn't know to call
+it for new domains until you list it in
+`/etc/webmin/virtual-server/config`:
+
+```bash
+# Append to the plugins= line, creating it if missing.
+if grep -q '^plugins=' /etc/webmin/virtual-server/config; then
+    sudo sed -i 's|^plugins=\(.*\)|plugins=\1 virtualmin-microweber|' \
+        /etc/webmin/virtual-server/config
+else
+    echo 'plugins=virtualmin-microweber' | \
+        sudo tee -a /etc/webmin/virtual-server/config
+fi
+sudo systemctl restart webmin
+```
+
+### Verify the plugin is registered
+
+```bash
+sudo scripts/verify-plugin-registration.sh
+```
+
+It checks the module dir, every required file's perl/bash
+syntax, the `plugins=` registration, the webmin service, and
+asks `virtualmin list-features` whether the feature is visible.
+
+---
+
+## Step 5 — Configure the webhook between plugin and dashboard
+
+The plugin posts to the dashboard's
+`POST /api/virtualmin/webhook` endpoint, signed with HMAC-SHA256
+of `<timestamp>.<body>` using a shared key. Both ends must agree
+on:
+
+- **the URL** — `https://<dashboard-host>:8443/api/virtualmin/webhook`
+- **the secret key**
+- **the IP the plugin will be calling from** (allowlisted on
+  the dashboard side)
+
+### Pick a shared secret
+
+```bash
+openssl rand -hex 32   # → e.g. 7c4d... use this everywhere below
+```
+
+### Tell the dashboard
+
+Edit `/usr/share/microweber/virtualmin-plugin/.env`:
+
+```ini
+VIRTUALMIN_WEBHOOK_KEY=7c4d... # the secret from above
+VIRTUALMIN_WEBHOOK_ALLOWED_IPS=127.0.0.1,::1
+VIRTUALMIN_WEBHOOK_MAX_SKEW=300   # seconds
+```
+
+Then clear the config cache so the running supervisor workers
+pick up the new value:
+
+```bash
+cd /usr/share/microweber/virtualmin-plugin
+sudo -u root php artisan config:cache
+sudo supervisorctl restart microweber:*
+```
+
+### Tell the plugin
+
+Webmin → **Microweber CMS Manager → Module Config**, fill in:
+
+| Setting               | Value                                                       |
+|-----------------------|-------------------------------------------------------------|
+| Dashboard URL         | `https://localhost:8443` (or the public DNS of the host)    |
+| Webhook key           | the same `7c4d...` secret                                   |
+| Webhook path          | `/api/virtualmin/webhook` (default — leave it)              |
+| Webhook timeout       | `5` seconds                                                 |
+| Default install type  | `symlink` (recommended) or `standalone`                     |
+| Default DB driver     | `sqlite` (recommended) or `mysql`                           |
+
+Save. The next domain you create will fire its first webhook.
+
+---
+
+## Step 6 — Test the round-trip on a throwaway domain
+
+```bash
+sudo scripts/test-plugin-on-target.sh test.example.com
+```
+
+The script:
+1. Creates `test.example.com` in Virtualmin with the
+   Microweber feature enabled.
+2. Asserts `~/microweber` is created with the right ownership.
+3. Asserts `public_html → microweber/public` symlink.
+4. Asserts the scan helper picks it up.
+5. Deletes the domain and asserts cleanup.
+
+A green summary at the end means the entire pipeline is wired up
+correctly. The dashboard should also show a new
+`MicroweberInstallation` row at
+`https://<host>:8443/admin/microweber/installations`.
+
+---
+
+## Step 7 — Download the shared Microweber tree
+
+If `/usr/share/microweber/latest/artisan` doesn't already exist
+(fresh host), kick the downloader from the dashboard:
+
+```bash
+cd /usr/share/microweber/virtualmin-plugin
+sudo -u root php artisan microweber:download
+# → "microweber:download dispatched to queue"
+```
+
+The supervisor queue worker will pull the latest core, modules
+and templates from upstream. This can take several minutes on a
+cold cache. Watch progress:
+
+```bash
+sudo tail -f /usr/share/microweber/virtualmin-plugin/storage/logs/queue-worker.log
+```
+
+When it finishes, every existing install gets the
+`microweber:reinstall-installations` artisan command run against
+it automatically (whitelabel + env vars get re-applied too).
+
+---
+
+## Common gotchas
+
+| Symptom                                       | Cause / fix                                                                  |
+|-----------------------------------------------|------------------------------------------------------------------------------|
+| `php-fpm: pool microweber-dashboard please specify user and group other than root` | Missing `-R` drop-in. Re-run `install-microweber-manager.sh`; it installs `/etc/systemd/system/<unit>.service.d/microweber-allow-root.conf`. |
+| nginx `bind() to :8443 failed`                | Something else owns :8443. `ss -tlnp | grep 8443` to find it; the dashboard config refuses to listen anywhere else by design. |
+| Webhook 401 with `reason=ip_not_allowed`      | Add the plugin's IP to `VIRTUALMIN_WEBHOOK_ALLOWED_IPS` in `.env`, then `php artisan config:cache`. |
+| Webhook 401 with `reason=signature_mismatch`  | Webhook key in plugin Module Config and `.env` don't match. |
+| Webhook 401 with `reason=timestamp_skew_exceeded` | Plugin host's clock is more than `VIRTUALMIN_WEBHOOK_MAX_SKEW` seconds off the dashboard. Run `chronyc tracking` / `timedatectl status`. |
+| Domain create succeeds but no `~/microweber/` | Shared tree missing or empty. Run `php artisan microweber:download` from the dashboard, then re-create the domain. |
+| Filament dashboard won't load                 | Run `sudo scripts/verify-dashboard-nginx.sh` + `php-fpm` + `supervisor`. The first failure tells you which layer broke. |
+
+---
+
+## Uninstalling
+
+```bash
+# 1. Remove the dashboard
+sudo scripts/uninstall-microweber-manager.sh           # keeps the MySQL DB
+sudo scripts/uninstall-microweber-manager.sh --drop-database   # removes it too
+
+# 2. Remove the Webmin plugin
+sudo /usr/share/webmin/delete-module.pl virtualmin-microweber
+# RHEL: /usr/libexec/webmin/delete-module.pl ...
+sudo systemctl restart webmin
+
+# 3. (Optional) Strip the plugins= line in /etc/webmin/virtual-server/config
+sudo sed -i 's| virtualmin-microweber||' /etc/webmin/virtual-server/config
+```
+
+The uninstall script preserves the customer-side state by
+default — `/home/*/microweber/` install trees on existing
+domains are untouched. To remove those, delete the domains via
+Virtualmin first (which fires the plugin's `feature_delete` and
+runs the cleanup script).
+
+---
+
+## Where to go next
+
+- [`docs/USER_GUIDE.md`](USER_GUIDE.md) — admin user guide for the
+  Filament dashboard (forthcoming).
+- [`PLAN/02-virtualmin-plugin.md`](../PLAN/02-virtualmin-plugin.md)
+  — internal architecture of the Perl plugin if you need to debug
+  a hook.
+- [`PLAN/09-deployment.md`](../PLAN/09-deployment.md) — the
+  detailed reference for every nginx / FPM / supervisor file the
+  install script writes.
+- [`plugin/TEST_RESULTS.md`](../plugin/TEST_RESULTS.md) — what's
+  been verified end-to-end and how to reproduce it locally.

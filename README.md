@@ -67,6 +67,8 @@ Key choices:
 
 ## Installing on a Virtualmin host
 
+> **Detailed step-by-step:** [`docs/INSTALLATION.md`](docs/INSTALLATION.md)
+
 The full operator-side install is two commands as root:
 
 ```bash
