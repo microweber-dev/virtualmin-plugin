@@ -494,3 +494,52 @@ a concrete fix; checked items have landed and been verified.
 - [x] 2026-04-18  **No `command -v composer` guard in `install-microweber-manager.sh`** — relies on the apt/dnf step having succeeded. Add a hard check before phase 9.
 - [x] 2026-04-18  **`scripts/install.sh` summary doesn't mention `microweber:download`** — operator finishes the bootstrap thinking they're done, then the first domain create fails. Print the next-step command in the summary.
 - [x] 2026-04-18  **TODO Phase 6 is incorrect** — Installations resource + Utilities + Versions Filament pages now exist. Whitelabel/EnvVars/Settings still pending; tracked separately when the Microweber settings package lands.
+
+- [x] 2026-04-18  populate th e todo as product owner and see what is not working  use htpe fprofile from https://agents.tools.ooyes.net/agents/autodev-product-owner/ and add in mtodo.md
+
+---
+
+## Phase 14: Product-Owner audit (post-v1.0.0)
+
+> Authored under the AutoDev Product Owner profile
+> ([ref](https://agents.tools.ooyes.net/agents/autodev-product-owner/)).
+> Lens: walk the codebase across **correctness → tests → DX →
+> docs → features → refactor → chores** and turn every "this
+> doesn't work the way we promised it does" into a concrete,
+> developer-ready task.
+>
+> Ordered by impact. Top items break documented behaviour;
+> bottom items are housekeeping. Each task is one logical change
+> a developer can pick up without follow-up questions.
+
+### Correctness
+
+- [ ] **fix(webhook): persist incoming webhooks to `virtualmin_webhook_logs`** — `database/migrations/2026_04_17_000004_create_virtualmin_webhook_logs_table.php` creates the audit table and `PLAN/04-domain-lifecycle.md` promises an audit trail, but **no model exists and nothing writes to the table**. Every domain create/delete event flows through the dashboard with zero on-disk record. Add `App\Models\VirtualminWebhookLog`, write one row per accepted (and per rejected) request from `App\Http\Controllers\VirtualminWebhookController` + `App\Http\Middleware\VerifyVirtualminWebhook`, capture `event`, `domain`, `user`, `home`, `source_ip`, `payload` (json), `status` (`ok` / `rejected`), `error` (the `reason=` code on rejects). Surface the table in a `WebhookLogs` Filament resource for operator visibility. _(ref: app/Http/Controllers/VirtualminWebhookController.php; database/migrations/2026_04_17_000004_…)_
+
+- [ ] **fix(install): tighten `.env` permissions to `0600` after writing secrets** — `install-microweber-manager.sh` line 427 runs `find … -type f -exec chmod 644 {} +`, leaving `.env` (which now contains `DB_PASSWORD` + `VIRTUALMIN_WEBHOOK_KEY` per Phase 13) world-readable. After every shared-host login. Add an explicit `chmod 0600 "$MW_APP_DIR/.env"` after the storage-perms loop. _(ref: scripts/install-microweber-manager.sh:427)_
+
+- [ ] **fix(install): scrub the webhook key from terminal scrollback** — the install summary heredoc (scripts/install-microweber-manager.sh ~line 460) prints the 64-hex secret in plain text. Operators piping the install to `tee install.log` persist it; CI artifacts then leak it. Either write the secret only to `${MW_APP_DIR}/.env` and tell the summary to `cat .env | grep VIRTUALMIN_WEBHOOK_KEY` (so it's not in stdout), OR mark the line with a clear "rotate this if you didn't run the install in a private terminal" warning + emit a `setterm -clear` hint. _(ref: scripts/install-microweber-manager.sh ~460)_
+
+### Tests
+
+- [ ] **test(filament): pin the AdminPanelProvider registration + route registration** — Phase 13 added the panel because `/admin` was 404'ing in production. There's nothing stopping someone from removing it again. Add a feature test that asserts (a) `App\Providers\Filament\AdminPanelProvider` is in `bootstrap/providers.php`, (b) `route('filament.admin.auth.login')` resolves, (c) `route('filament.admin.resources.microweber-installations.index')` resolves, (d) a logged-in user can GET `/admin` and receive a 200. _(ref: app/Providers/Filament/AdminPanelProvider.php)_
+
+- [ ] **test(install): smoke `install-microweber-manager.sh` SQLite-fallback in CI** — Phase 13 made the script fall back to SQLite when `mysql` is missing, but the only proof is the manual docker run in this session. Add `scripts/simulate-install-no-mysql.sh` that boots `ubuntu:24.04`, mocks systemd/nginx/supervisorctl, runs the installer, asserts (a) `.env` has `DB_CONNECTION=sqlite` + `DB_DATABASE=…/database.sqlite`, (b) `.env` has `APP_KEY=base64:…` + `VIRTUALMIN_WEBHOOK_KEY=…64-hex…`, (c) `php artisan route:list` shows `/admin`, (d) `php artisan tinker --execute='DB::table("jobs")->count()'` returns a number. Wire into `plugin/TEST_RESULTS.md`. _(ref: scripts/install-microweber-manager.sh; plugin/TEST_RESULTS.md)_
+
+### Developer experience
+
+- [ ] **feat(installer): add `--non-interactive` + `--print-key-only` flags to `install-microweber-manager.sh`** — orchestrators (Ansible, Terraform `remote-exec`, GitHub Actions self-hosted runners) need a way to (a) confirm idempotency without prompting, (b) re-read the generated webhook key without re-running the install. Add `--non-interactive` (no-op today, future-proofs us) and `--print-key-only` that just `grep VIRTUALMIN_WEBHOOK_KEY $MW_APP_DIR/.env | cut -d= -f2-` and exits 0. _(ref: scripts/install-microweber-manager.sh)_
+
+- [ ] **fix(verifier): add `--no-color` / `NO_COLOR` env support to every `verify-dashboard-*.sh` script** — the colour escapes (`\033[1;32m`) clutter CI logs and don't render correctly in `journalctl`/`grep`/`less` without `-R`. The seven verify+simulate scripts all hardcode the codes. Add a single `_color_init` helper that respects `NO_COLOR=1` (the [no-color.org](https://no-color.org) standard) and `[[ ! -t 1 ]]` (auto-detect non-TTY). _(ref: scripts/verify-dashboard-*.sh, scripts/simulate-*.sh)_
+
+### Documentation
+
+- [ ] **docs(install): drop step 5 from `docs/INSTALLATION.md` "Configure the webhook handshake" — it's no longer manual** — Phase 13 made `install-microweber-manager.sh` generate the webhook key automatically and print it. The current docs walk operators through `openssl rand -hex 32` + manual `.env` edit + `php artisan config:cache`, which now overrides the autogenerated key with a duplicate. Replace the section with "the install script generated a key for you — paste it from the install summary into the Webmin Module Config field". _(ref: docs/INSTALLATION.md "Step 5 — Configure the webhook between plugin and dashboard")_
+
+- [ ] **docs(changelog): correct `CHANGELOG.md` v1.0.0 release date** — `CHANGELOG.md:8` says "First production release. 2026-04-18" but `git log v1.0.0` shows the tag was cut on 2026-04-17 against commit `c8a63d9`. Either retag (low value, post-publication) or update CHANGELOG to read 2026-04-17 + add a "2026-04-18 — pre-launch hardening" entry covering the Phase 13 commit (`1ca0177`) so the changelog reflects what's actually on `main`. _(ref: CHANGELOG.md:8; git log v1.0.0)_
+
+### Maintainability
+
+- [ ] **chore: delete the `__old/PhyrePanel-main/` snapshot from the repo** — the directory is 22MB of legacy PhyrePanel source that was kept around as a reference during the migration. The migration is done (Phases 1–11 closed). Every clone/CI checkout pays the bandwidth + the directory has no active callers (`grep -r __old/ app scripts plugin docs PLAN tests` returns zero hits). Move the contents to a separate archive branch (`legacy/phyrepanel`) and `git rm -rf __old/` on `main`. _(ref: __old/; du -sh __old)_
+
+- [ ] **chore(composer): relax `filament/filament` from exact `5.4` to `^5.4`** — `composer validate` warns: *"exact version constraints (5.4) should be avoided if the package follows semantic versioning"*. The lock file pins the actual installed version anyway, so the constraint is just gatekeeping minor + patch upgrades behind a manual edit. Change to `^5.4` so `composer update filament/filament` picks up patch fixes without a composer.json edit. _(ref: composer.json:10; composer validate output)_
