@@ -387,7 +387,8 @@ runs the cleanup script).
 ## Where to go next
 
 - [`docs/USER_GUIDE.md`](USER_GUIDE.md) — admin user guide for the
-  Filament dashboard (forthcoming).
+  Filament dashboard, including troubleshooting playbook + day-2
+  checklist.
 - [`PLAN/02-virtualmin-plugin.md`](../PLAN/02-virtualmin-plugin.md)
   — internal architecture of the Perl plugin if you need to debug
   a hook.

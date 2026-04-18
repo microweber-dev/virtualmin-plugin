@@ -138,6 +138,13 @@ The full list of what's been exercised, and how, lives in
 
 | Document                                        | Topic                                          |
 |-------------------------------------------------|------------------------------------------------|
+| [`docs/INSTALLATION.md`](docs/INSTALLATION.md)  | Operator step-by-step install                  |
+| [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md)      | Day-2 admin guide for the Filament dashboard   |
+
+### Architecture & design
+
+| Document                                        | Topic                                          |
+|-------------------------------------------------|------------------------------------------------|
 | [`PLAN/00-overview.md`](PLAN/00-overview.md)    | Architecture overview & key decisions          |
 | [`PLAN/01-phyre-audit.md`](PLAN/01-phyre-audit.md)         | Audit of the legacy PhyrePanel module          |
 | [`PLAN/02-virtualmin-plugin.md`](PLAN/02-virtualmin-plugin.md) | Perl plugin design                       |
