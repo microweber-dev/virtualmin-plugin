@@ -268,7 +268,7 @@
 - [x] 2026-04-17  Feature links in domain menu
 - [x] 2026-04-17  Backup & restore
 - [x] 2026-04-18  MySQL + SQLite database modes
-- [ ] Symlink + standalone install types
+- [x] 2026-04-18  Symlink + standalone install types
 - [ ] Whitelabel apply
 - [ ] Env vars apply
 - [ ] Bulk utilities (cache clear, composer dump, etc.)

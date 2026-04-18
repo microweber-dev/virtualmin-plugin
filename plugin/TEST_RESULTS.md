@@ -406,6 +406,33 @@ sqlite. The fix appends both values to the install-script argv.
     `"install_type":"symlink"` (confirms the fix: config flows
     through BOTH layers, not just the webhook)
 
+## Symlink + Standalone Install Types (offline simulation)
+
+`scripts/simulate-install-types.sh` verifies both install types
+advertised in `plugin/config.info` propagate through every hop of
+the install pipeline. Counterpart of `simulate-db-modes.sh` for the
+`default_install_type` axis.
+
+- Smoke-tested in an `ubuntu:24.04` container with `perl`,
+  `php-cli`. Stub artisan records argv so the tests can assert
+  what the shared tree receives.
+- All 10 checks PASS:
+  - `install-microweber.sh <...> symlink sqlite` →
+    artisan received `--type=symlink`
+  - `install-microweber.sh <...> standalone sqlite` →
+    artisan received `--type=standalone`
+  - `feature_setup($d)` with `default_install_type=symlink` →
+    returned 1; artisan received `--type=symlink`; webhook body
+    carried `"install_type":"symlink"`
+  - `feature_setup($d)` with `default_install_type=standalone` →
+    returned 1; artisan received `--type=standalone`; webhook
+    body carried `"install_type":"standalone"`
+
+The actual behavioural difference between symlink/standalone lives
+in the shared Microweber tree's `microweber:install` artisan
+command; that's out of scope for an offline plugin test and is
+covered on a live host by `scripts/test-plugin-on-target.sh`.
+
 ## Laravel Migrations (SQLite)
 
 - `php artisan migrate` — PASS against a clean SQLite database.
