@@ -215,10 +215,24 @@ sub notify_laravel_dashboard {
     my $body = _encode_json_flat(\%payload);
 
     # Headers: JSON content-type, timestamp, and HMAC signature (if key set).
+    #
+    # Header keys must match Webmin's http_post auto-header casing
+    # EXACTLY, otherwise Webmin's dedup filter
+    # (`grep { !$headers->{$_->[0]} } @headers`) misses the match and
+    # BOTH headers go on the wire. Webmin pushes
+    #   [ "Content-type", "application/x-www-form-urlencoded" ]
+    #   [ "User-agent",   "Webmin" ]
+    # at web-lib-funcs.pl:3385 — lowercase-t "Content-type" and
+    # lowercase-a "User-agent". If we sent "Content-Type" + "User-Agent"
+    # (with capitals), Laravel then saw TWO Content-type headers on
+    # the inbound request, picked the first (form-urlencoded), and
+    # parsed our JSON body as form data — so `$request->input('event')`
+    # came back empty and every webhook was rejected with
+    # `missing_required_fields`.
     my @headers = (
-        [ "Content-Type",         "application/json" ],
+        [ "Content-type",         "application/json" ],
         [ "X-Webhook-Timestamp",  $payload{'timestamp'} ],
-        [ "User-Agent",           "virtualmin-microweber/1.0" ],
+        [ "User-agent",           "virtualmin-microweber/1.0" ],
     );
     if (length $mw_webhook_key) {
         my $sig = hmac_sha256_hex($payload{'timestamp'} . "." . $body,

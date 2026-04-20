@@ -33,3 +33,5 @@ Thumbs.db
 /dist/
 /*.wbm.gz
 /.claude
+.mcp.json
+opencode.json

@@ -728,6 +728,53 @@ post-install state.
   php-fpm unit". Switched to `systemctl cat ${unit}.service` which
   has the same semantics without the pipe-pair.
 
+## Fresh-account install verification (2026-04-19)
+
+Ran against the live operator host to confirm that creating a
+brand-new Virtualmin account with `--virtualmin-microweber` still
+auto-installs Microweber end-to-end after the recent lib refactors.
+
+- `sudo virtualmin create-domain --domain testnew.vibecode.takebesthosting.com
+  --virtualmin-microweber --default-features` succeeded.
+- Domain `Plugins: virtualmin-awstats virtualmin-microweber` + the
+  "Allowed features" list includes `virtualmin-microweber` (per-plan
+  template defaults took effect — the plan's allowlist expanded
+  correctly on first create).
+- `/home/testnew/microweber/` populated with the full MW tree (full
+  symlink layout to the shared `/usr/share/microweber/latest`).
+- `/home/testnew/public_html` → `/home/testnew/microweber/public`
+  symlink; owner `testnew:testnew` on both.
+- `curl -sk https://testnew.vibecode.takebesthosting.com/` → HTTP
+  200 with `<title>Installation</title>` (Microweber's first-run
+  setup wizard).
+- Surfaced + fixed a webhook regression during the test: the plugin
+  sent `Content-Type: application/json` but Webmin's `http_post`
+  auto-inserts its own `Content-type: application/x-www-form-urlencoded`
+  and dedups by **case-sensitive** header key match (web-lib-funcs.pl:3395).
+  Capital-T vs lowercase-t didn't match → both headers went on the
+  wire → Laravel parsed our JSON body as form-urlencoded → every
+  `$request->input()` returned empty → rejected
+  `missing_required_fields`. Switched the lib to emit
+  `Content-type` and `User-agent` with Webmin's exact casing; after
+  redeploy the audit log shows `event=installed status=processed err=ok`.
+- Surfaced + fixed a config drift: the Webmin module's
+  `dashboard_url=` was pointing at the server's public IP, so
+  webhooks originated from that IP instead of 127.0.0.1 and hit
+  the `VIRTUALMIN_WEBHOOK_ALLOWED_IPS=127.0.0.1,::1` guard.
+  Switched Webmin's dashboard_url to `https://localhost:8443`.
+- Known follow-up (not blocking this test): the dashboard's
+  `MicroweberInstallationService::onDomainCreated` tries to run a
+  *second* install pipeline from the Laravel side before it
+  creates the `microweber_installations` row, inherited from the
+  PhyrePanel era when the dashboard was the install authority.
+  That step silently fails (the install is already done by the
+  plugin), so no Installation row gets recorded even though the
+  webhook is accepted. To be fixed in a follow-up task: when the
+  plugin sends `installed`, the dashboard should *record* the
+  install, not re-install.
+- Cleanup: `sudo virtualmin delete-domain --domain testnew…` ran
+  cleanly; no stray `/home/testnew` left.
+
 ## Reproducing locally
 
 ```bash
