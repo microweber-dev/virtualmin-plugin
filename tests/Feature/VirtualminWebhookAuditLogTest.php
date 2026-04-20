@@ -124,7 +124,7 @@ class VirtualminWebhookAuditLogTest extends TestCase
     public function test_happy_path_transitions_received_to_processed_in_one_row(): void
     {
         $this->mockService()->shouldReceive('onDomainCreated')->once()
-            ->with('a.test', 'auser', '/home/auser');
+            ->with('a.test', 'auser', '/home/auser', Mockery::any());
 
         $signed = $this->signedRequest([
             'event'  => 'installed',

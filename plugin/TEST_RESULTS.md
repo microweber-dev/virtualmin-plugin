@@ -775,6 +775,47 @@ auto-installs Microweber end-to-end after the recent lib refactors.
 - Cleanup: `sudo virtualmin delete-domain --domain testnew…` ran
   cleanly; no stray `/home/testnew` left.
 
+## Full-pipeline retest after record-not-reinstall refactor (2026-04-20)
+
+Closes the follow-up from 2026-04-19. Reworked the dashboard so
+`onDomainCreated` records the install instead of trying to re-run one,
+then retested end-to-end on the operator host.
+
+- Refactored `MicroweberInstallationService::onDomainCreated` to a
+  pure `updateOrCreate` + whitelabel/env-vars apply. Deleted
+  `provisionMysqlDatabase()` and `runMicroweberInstaller()` (~80 lines
+  of dashboard-side installer code — dead once the plugin became the
+  install authority). The controller now forwards the webhook's
+  plan-derived extras (`install_path`, `install_type`, `db_driver`,
+  `language`, `template`, `php_binary`) as a 4th arg so the row
+  mirrors the plugin's actual choices.
+- PHPUnit: 128/128 passing, 308 assertions. Added three new tests —
+  upsert-from-extras, fallback-to-defaults, idempotent-on-re-fire —
+  plus the webhook feature test `test_installed_event_forwards_plan_extras_to_service`.
+- Simulators: all six root-required scripts
+  (`simulate-domain-create-mw-install`, `…-delete-mw-cleanup`,
+  `…-install-types`, `…-template-defaults`, `…-feature-links`,
+  `…-db-modes`) passed unchanged; `simulate-install-no-mysql.sh` also
+  green.
+- Live retest on host: `sudo virtualmin create-domain --domain
+  testfull.vibecode.takebesthosting.com --virtualmin-microweber
+  --default-features` succeeded.
+  - `/home/testfull/microweber/` populated with the full MW tree.
+  - `/home/testfull/public_html` → `/home/testfull/microweber/public`.
+  - `curl -sk https://testfull…/` → HTTP 200 (setup wizard).
+  - `virtualmin_webhook_logs`: two `installed` rows both
+    `status=processed` (Virtualmin's feature_setup re-fires during
+    domain create; the new `updateOrCreate` handles that idempotently
+    — row count stayed at 1).
+  - `microweber_installations`: exactly one row
+    (`system_username=testfull`, `installation_path=/home/testfull/microweber`,
+    `installation_type=symlink`, `app_version=latest`,
+    `status=active`) — the regression from the 2026-04-19 test is
+    resolved.
+- Cleanup: `sudo virtualmin delete-domain --domain testfull…` ran
+  cleanly; `MicroweberInstallation::where(…)->count()` is 0
+  afterwards (deleted webhook handler wired correctly).
+
 ## Reproducing locally
 
 ```bash

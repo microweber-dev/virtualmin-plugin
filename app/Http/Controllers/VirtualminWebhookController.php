@@ -79,9 +79,19 @@ class VirtualminWebhookController extends Controller
         $log = $this->logAudit($request, $event, $domain, $user, $home, $payload,
             VirtualminWebhookLog::STATUS_RECEIVED);
 
+        // Everything the plugin sent other than the baseline fields
+        // is forwarded as extras so onDomainCreated can honour the
+        // per-plan install_type / db_driver / language / template
+        // / install_path / php_binary values the plugin resolved
+        // (via plan_setting) rather than re-deriving them.
+        $extras = array_diff_key(
+            $payload,
+            array_flip(['event', 'domain', 'user', 'home', 'timestamp']),
+        );
+
         try {
             match ($event) {
-                'installed' => $installations->onDomainCreated($domain, $user, $home),
+                'installed' => $installations->onDomainCreated($domain, $user, $home, $extras),
                 'deleted'   => $installations->onDomainDeleted($domain),
                 'modified',
                 'enabled',

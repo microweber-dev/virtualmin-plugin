@@ -192,7 +192,7 @@ class VirtualminWebhookTest extends TestCase
         $this->mockService()
             ->shouldReceive('onDomainCreated')
             ->once()
-            ->with('a.test', 'alice', '/home/alice');
+            ->with('a.test', 'alice', '/home/alice', Mockery::any());
 
         $signed = $this->signedRequest([
             'event'  => 'installed',
@@ -204,6 +204,37 @@ class VirtualminWebhookTest extends TestCase
         $this->postWebhook($signed['headers'], $signed['body'])
             ->assertStatus(200)
             ->assertJson(['status' => 'ok', 'event' => 'installed', 'domain' => 'a.test']);
+    }
+
+    public function test_installed_event_forwards_plan_extras_to_service(): void
+    {
+        $this->mockService()
+            ->shouldReceive('onDomainCreated')
+            ->once()
+            ->with(
+                'extras.test',
+                'ex',
+                '/home/ex',
+                Mockery::on(fn ($extras) => is_array($extras)
+                    && ($extras['install_type'] ?? null) === 'standalone'
+                    && ($extras['db_driver'] ?? null) === 'mysql'
+                    && ($extras['language'] ?? null) === 'bg'
+                    && ! array_key_exists('event', $extras)
+                    && ! array_key_exists('domain', $extras)
+                    && ! array_key_exists('timestamp', $extras)),
+            );
+
+        $signed = $this->signedRequest([
+            'event'        => 'installed',
+            'domain'       => 'extras.test',
+            'user'         => 'ex',
+            'home'         => '/home/ex',
+            'install_type' => 'standalone',
+            'db_driver'    => 'mysql',
+            'language'     => 'bg',
+        ]);
+
+        $this->postWebhook($signed['headers'], $signed['body'])->assertStatus(200);
     }
 
     public function test_deleted_event_routes_to_on_domain_deleted(): void

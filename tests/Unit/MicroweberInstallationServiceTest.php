@@ -18,26 +18,23 @@ use Tests\TestCase;
  * Unit tests for MicroweberInstallationService domain lifecycle
  * handlers.
  *
- * Not all of the class is reachable from a pure unit test without
- * Microweber's shared-server-scripts installer package present in
- * vendor/: the full onDomainCreated path instantiates
- * MicroweberInstaller directly via `new`, which isn't bound to the
- * container and can't be mocked without refactoring the service.
- * We exercise every branch that doesn't depend on that class here —
- * the create path's installer step is covered by the integration
- * smoke test on the target host.
+ * After the record-not-reinstall refactor, onDomainCreated is now a
+ * pure upsert plus a couple of "apply" calls (whitelabel + env vars)
+ * against mockable factory seams — so we can cover it fully here.
  *
  * Specifically pinned:
  *
+ *  - onDomainCreated upserts a MicroweberInstallation row from the
+ *    baseline triple + extras (install_path, install_type, etc.),
+ *    calls the whitelabel applier with the install/shared paths,
+ *    and passes the persisted installation to the env-vars applier.
+ *  - onDomainCreated is idempotent: re-firing the webhook updates
+ *    the existing row instead of duplicating it.
  *  - onDomainDeleted removes the matching MicroweberInstallation
  *    row and is a no-op when no row exists.
  *  - onDomainModified shells out `sudo -u <user> -H php <artisan>
  *    cache:clear` via Process::fake and skips when either the row
  *    or the artisan binary is missing.
- *  - provisionMysqlDatabase (protected) delegates to
- *    VirtualminCliService::createDatabase and falls back to
- *    null on exception — exposed via reflection since the method
- *    itself is a pure function of the CLI service.
  */
 class MicroweberInstallationServiceTest extends TestCase
 {
@@ -131,36 +128,91 @@ class MicroweberInstallationServiceTest extends TestCase
         Process::assertNothingRan();
     }
 
-    public function test_provision_mysql_database_returns_credentials_on_success(): void
+    public function test_on_domain_created_upserts_a_row_from_the_webhook_extras(): void
     {
-        $virtualmin = Mockery::mock(VirtualminCliService::class);
-        $virtualmin->shouldReceive('createDatabase')
-            ->once()
-            ->with('foo.test', Mockery::pattern('/^mw\d+$/'), 'mysql')
-            ->andReturn(['status' => 'success']);
+        $svc = $this->serviceWithStubApplies();
 
-        $svc     = $this->service($virtualmin);
-        $creds   = $this->invoke($svc, 'provisionMysqlDatabase', ['foo.test', 'foouser']);
+        $svc->onDomainCreated(
+            domain: 'bar.test',
+            user:   'baruser',
+            home:   '/home/baruser',
+            extras: [
+                'install_path' => '/home/baruser/microweber',
+                'install_type' => 'standalone',
+                'db_driver'    => 'mysql',
+                'language'     => 'bg',
+                'template'     => 'business',
+                'php_binary'   => '/usr/bin/php8.4',
+            ],
+        );
 
-        $this->assertIsArray($creds);
-        $this->assertSame('mysql', $creds['driver']);
-        $this->assertSame('localhost', $creds['host']);
-        $this->assertSame('foouser', $creds['user']);
-        $this->assertStringStartsWith('foouser_mw', $creds['name']);
-        $this->assertSame('', $creds['password']);
+        $row = MicroweberInstallation::where('domain_name', 'bar.test')->first();
+        $this->assertNotNull($row, 'a row should have been created');
+        $this->assertSame('baruser',                    $row->system_username);
+        $this->assertSame('/home/baruser',              $row->home_directory);
+        $this->assertSame('/home/baruser/microweber',   $row->installation_path);
+        $this->assertSame('standalone',                 $row->installation_type);
+        $this->assertSame('latest',                     $row->app_version);
+        $this->assertSame(MicroweberInstallation::STATUS_ACTIVE, $row->status);
     }
 
-    public function test_provision_mysql_database_returns_null_on_failure(): void
+    public function test_on_domain_created_falls_back_to_defaults_when_extras_are_empty(): void
     {
-        $virtualmin = Mockery::mock(VirtualminCliService::class);
-        $virtualmin->shouldReceive('createDatabase')
-            ->once()
-            ->andThrow(new \RuntimeException('db down'));
+        $svc = $this->serviceWithStubApplies();
 
-        $svc   = $this->service($virtualmin);
-        $creds = $this->invoke($svc, 'provisionMysqlDatabase', ['foo.test', 'foouser']);
+        // With no extras the service reads config('virtualmin.default_*')
+        // and derives install_path from $home.
+        $svc->onDomainCreated(
+            domain: 'defaults.test',
+            user:   'def',
+            home:   '/home/def',
+        );
 
-        $this->assertNull($creds);
+        $row = MicroweberInstallation::where('domain_name', 'defaults.test')->first();
+        $this->assertNotNull($row);
+        $this->assertSame('/home/def/microweber', $row->installation_path);
+        $this->assertSame(config('virtualmin.default_install_type', 'symlink'), $row->installation_type);
+    }
+
+    public function test_on_domain_created_is_idempotent_on_re_fire(): void
+    {
+        $svc = $this->serviceWithStubApplies();
+
+        // First fire — install_type=symlink.
+        $svc->onDomainCreated(
+            domain: 'idem.test',
+            user:   'idem',
+            home:   '/home/idem',
+            extras: ['install_type' => 'symlink'],
+        );
+
+        // Second fire — same domain, standalone this time (e.g. operator
+        // flipped the plan default and re-enabled the feature).
+        $svc->onDomainCreated(
+            domain: 'idem.test',
+            user:   'idem',
+            home:   '/home/idem',
+            extras: ['install_type' => 'standalone'],
+        );
+
+        $rows = MicroweberInstallation::where('domain_name', 'idem.test')->get();
+        $this->assertCount(1, $rows, 'must not duplicate — updateOrCreate on domain_name');
+        $this->assertSame('standalone', $rows->first()->installation_type,
+            'the second fire must have overwritten install_type');
+    }
+
+    /**
+     * Build a service with whitelabel + env-vars appliers stubbed out
+     * so tests don't touch the filesystem or shell out. The default
+     * appliers would try to write files, which isn't safe in unit
+     * scope.
+     */
+    protected function serviceWithStubApplies(): MicroweberInstallationService
+    {
+        return new class (Mockery::mock(VirtualminCliService::class)) extends MicroweberInstallationService {
+            protected function applyWhitelabel(string $installPath, string $sharedPath): void {}
+            protected function applyEnvVars(MicroweberInstallation $installation): void {}
+        };
     }
 
     // --------------------------------------------------------------

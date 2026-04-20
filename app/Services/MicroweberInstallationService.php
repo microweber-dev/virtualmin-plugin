@@ -7,9 +7,7 @@ namespace App\Services;
 use App\Models\MicroweberInstallation;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Process;
-use Illuminate\Support\Str;
 use MicroweberPackages\SharedServerScripts\MicroweberEnvFileWebsiteApply;
-use MicroweberPackages\SharedServerScripts\MicroweberInstaller;
 use MicroweberPackages\SharedServerScripts\MicroweberWhitelabelWebsiteApply;
 use Throwable;
 
@@ -17,20 +15,27 @@ use Throwable;
  * Orchestrates per-domain Microweber installation lifecycle. Called from
  * the webhook controller after the Virtualmin Perl plugin reports a
  * domain event, so every public method receives the already-validated
- * triple (domain, unix user, home directory).
+ * triple (domain, unix user, home directory) plus any extras the
+ * plugin put in the JSON payload (install_path, install_type,
+ * db_driver, language, template, php_binary).
  *
  * Design notes:
  *
+ * - The Virtualmin plugin IS the install authority. By the time this
+ *   service sees an `installed` webhook, `install-microweber.sh` has
+ *   already laid out the Microweber tree on disk, wired the
+ *   public_html symlink, and set ownership. This service's job is to
+ *   *record* the install in the dashboard DB and apply any
+ *   dashboard-side customizations (whitelabel + env vars) — NOT to
+ *   re-install. Re-installing would race the plugin's work and
+ *   double-provision MySQL.
  * - Runs as root. We never shell out as another user manually; any
  *   per-domain commands go through `sudo -u <domain-user>` so file
  *   ownership stays with the domain.
  * - Non-fatal errors are logged and swallowed. The dashboard mirrors
- *   state — if a single MW install fails, Virtualmin's own domain
- *   record is still the source of truth and we don't want one broken
- *   install to prevent webhook acknowledgement.
- * - Database-driver selection prefers MySQL when Virtualmin is
- *   configured for it; falls back to SQLite without failing the
- *   install if MySQL provisioning doesn't work on this host.
+ *   state — if a single MW customization fails, Virtualmin's own
+ *   domain record is still the source of truth and we don't want one
+ *   broken apply step to prevent webhook acknowledgement.
  */
 class MicroweberInstallationService
 {
@@ -40,72 +45,53 @@ class MicroweberInstallationService
     }
 
     /**
-     * Called on `installed` webhook events. Provisions the per-domain
-     * Microweber tree, wires DB credentials if needed, applies
-     * whitelabel / env defaults, and persists a MicroweberInstallation
-     * record.
+     * Called on `installed` webhook events. The Virtualmin plugin
+     * has already installed Microweber on disk; we upsert the
+     * corresponding dashboard row and apply whitelabel + env
+     * customizations.
+     *
+     * @param array<string, mixed> $extras Caller-supplied fields
+     *   (install_path, install_type, db_driver, language, template,
+     *   php_binary). Everything else in the webhook JSON is ignored.
      */
-    public function onDomainCreated(string $domain, string $user, string $home): void
+    public function onDomainCreated(string $domain, string $user, string $home, array $extras = []): void
     {
-        $installPath = $home . '/microweber';
-        $sharedPath  = (string) config('virtualmin.shared_mw_path', '/usr/share/microweber/latest');
-        $installType = (string) config('virtualmin.default_install_type', 'symlink');
-        $dbDriver    = (string) config('virtualmin.default_db_driver', 'sqlite');
-        $language    = (string) config('virtualmin.default_language', 'en');
+        $installPath = (string) ($extras['install_path'] ?? ($home . '/microweber'));
+        $installType = (string) ($extras['install_type']
+            ?? config('virtualmin.default_install_type', 'symlink'));
+        $dbDriver    = (string) ($extras['db_driver']
+            ?? config('virtualmin.default_db_driver', 'sqlite'));
+        $language    = (string) ($extras['language']
+            ?? config('virtualmin.default_language', 'en'));
+        $appVersion  = (string) ($extras['app_version'] ?? 'latest');
 
-        $dbCredentials = [];
-        if ($dbDriver === 'mysql') {
-            $dbCredentials = $this->provisionMysqlDatabase($domain, $user);
-            if ($dbCredentials === null) {
-                Log::warning("Falling back to SQLite for {$domain} — MySQL provisioning failed");
-                $dbDriver = 'sqlite';
-                $dbCredentials = [];
-            }
-        }
+        // Upsert — the operator can re-fire an install webhook
+        // (disable + re-enable the feature) without duplicating rows.
+        // `language` isn't a persisted column; it's carried through
+        // the log line below for ops visibility.
+        $installation = MicroweberInstallation::updateOrCreate(
+            ['domain_name' => $domain],
+            [
+                'system_username'   => $user,
+                'home_directory'    => $home,
+                'installation_path' => $installPath,
+                'app_version'       => $appVersion,
+                'installation_type' => $installType,
+                'status'            => MicroweberInstallation::STATUS_ACTIVE,
+            ],
+        );
 
-        $phpVersion = $this->virtualmin->getPhpVersion($domain) ?? '8.3';
-
-        try {
-            $status = $this->runMicroweberInstaller(
-                domain:         $domain,
-                user:           $user,
-                installPath:    $installPath,
-                sharedPath:     $sharedPath,
-                installType:    $installType,
-                dbDriver:       $dbDriver,
-                dbCredentials:  $dbCredentials,
-                language:       $language,
-                phpVersion:     $phpVersion,
-            );
-        } catch (Throwable $e) {
-            Log::error("Microweber installer threw for {$domain}: " . $e->getMessage(), [
-                'exception' => $e,
-            ]);
-            return;
-        }
-
-        if (!($status['success'] ?? false)) {
-            Log::error("Microweber installation failed for {$domain}", ['status' => $status]);
-            return;
-        }
-
-        $installation = MicroweberInstallation::create([
-            'domain_name'       => $domain,
-            'system_username'   => $user,
-            'home_directory'    => $home,
-            'installation_path' => $installPath,
-            'app_version'       => 'latest',
-            'installation_type' => $installType,
-            'status'            => 'active',
-        ]);
-
+        $sharedPath = (string) config('virtualmin.shared_mw_path', '/usr/share/microweber/latest');
         $this->applyWhitelabel($installPath, $sharedPath);
         $this->applyEnvVars($installation);
 
-        Log::info("Microweber installed for {$domain}", [
-            'install_path' => $installPath,
-            'db_driver'    => $dbDriver,
-            'php_version'  => $phpVersion,
+        Log::info("Microweber installation recorded for {$domain}", [
+            'install_path'  => $installPath,
+            'install_type'  => $installType,
+            'db_driver'     => $dbDriver,
+            'language'      => $language,
+            'installation'  => $installation->id,
+            'was_recently'  => $installation->wasRecentlyCreated ? 'created' : 'updated',
         ]);
     }
 
@@ -163,84 +149,6 @@ class MicroweberInstallationService
     // ================================================================
     // Helpers
     // ================================================================
-
-    /**
-     * Create a MySQL DB for the domain via Virtualmin and return the
-     * credentials Microweber needs, or null on failure.
-     *
-     * @return array{driver: string, host: string, name: string, user: string, password: string}|null
-     */
-    protected function provisionMysqlDatabase(string $domain, string $user): ?array
-    {
-        try {
-            $dbName = 'mw' . time();
-            $this->virtualmin->createDatabase($domain, $dbName, 'mysql');
-
-            // Virtualmin prefixes DB name with the unix user.
-            return [
-                'driver'   => 'mysql',
-                'host'     => 'localhost',
-                'name'     => "{$user}_{$dbName}",
-                'user'     => $user,
-                'password' => '',
-            ];
-        } catch (Throwable $e) {
-            Log::warning("MySQL creation failed for {$domain}: " . $e->getMessage());
-            return null;
-        }
-    }
-
-    /**
-     * Run the MicroweberInstaller from the shared-server-scripts
-     * package with the resolved settings. Split out so the public
-     * onDomainCreated stays focused on orchestration.
-     *
-     * @param array<string, string> $dbCredentials
-     * @return array<string, mixed>
-     */
-    protected function runMicroweberInstaller(
-        string $domain,
-        string $user,
-        string $installPath,
-        string $sharedPath,
-        string $installType,
-        string $dbDriver,
-        array $dbCredentials,
-        string $language,
-        string $phpVersion,
-    ): array {
-        $installer = new MicroweberInstaller();
-        $installer->setChownUser($user);
-        $installer->enableChownAfterInstall();
-        $installer->setPath($installPath);
-        $installer->setSourcePath($sharedPath);
-        $installer->setLanguage($language);
-        $installer->setAppUrl($domain);
-
-        if ($installType === 'symlink') {
-            $installer->setSymlinkInstallation();
-        } else {
-            $installer->setStandaloneInstallation();
-        }
-
-        if ($dbDriver === 'mysql' && $dbCredentials !== []) {
-            $installer->setDatabaseDriver('mysql');
-            $installer->setDatabaseHost($dbCredentials['host']);
-            $installer->setDatabaseName($dbCredentials['name']);
-            $installer->setDatabaseUsername($dbCredentials['user']);
-            $installer->setDatabasePassword($dbCredentials['password']);
-        } else {
-            $installer->setDatabaseDriver('sqlite');
-        }
-
-        $adminUser = Str::random(8);
-        $installer->setAdminEmail($adminUser . '@' . $domain);
-        $installer->setAdminUsername($adminUser);
-        $installer->setAdminPassword(Str::random(16));
-        $installer->setPhpSbin('php' . $phpVersion);
-
-        return $installer->run() ?? [];
-    }
 
     protected function applyWhitelabel(string $installPath, string $sharedPath): void
     {
