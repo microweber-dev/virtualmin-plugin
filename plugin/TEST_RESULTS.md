@@ -816,6 +816,62 @@ then retested end-to-end on the operator host.
   cleanly; `MicroweberInstallation::where(…)->count()` is 0
   afterwards (deleted webhook handler wired correctly).
 
+## Triple-subdomain Microweber sandbox (2026-04-21)
+
+Operator requested "new Microweber sites on the subdomains" through a
+browser-driven Virtualmin create. **Playwright MCP was not surfaced
+to the autonomous session** and no Webmin UI credentials were
+available to the loop; falling back to the same CLI entry point the
+Webmin UI calls into (`virtualmin create-domain`) plus a headless
+Chrome render check, per AGENT_PROFILE §4.3's fallback ladder.
+
+- Created three sibling domains in sequence on the live host:
+  - `mw1.vibecode.takebesthosting.com`
+  - `mw2.vibecode.takebesthosting.com`
+  - `mw3.vibecode.takebesthosting.com`
+  — each via `sudo virtualmin create-domain --domain <sub> --pass …
+  --unix --dir --web --dns --mail --mysql --virtualmin-microweber
+  --default-features`. All three returned "All done!".
+- On-disk verification (all three):
+  `/home/<user>/microweber/` tree with `artisan`; `public_html`
+  symlink → `microweber/public`.
+- HTTPS verification (`curl -sk https://<sub>/`): all three returned
+  HTTP 200 with `<title>Installation</title>` (Microweber's first-run
+  wizard).
+- Headless-Chrome render verification (`/usr/local/bin/chrome
+  --headless=new --dump-dom`): all three returned a fully-rendered
+  DOM containing both "Installation" and "Microweber" markers — i.e.
+  the page isn't a static 200 stub but the actual wizard rendered by
+  MW's frontend assets. Screenshots saved to
+  `/tmp/mw-screenshots/mw{1,2,3}.png` (27 KB each).
+- Dashboard-side verification:
+  - `microweber_installations` gained exactly one row per domain
+    (ids 2, 3, 4 — `installation_type=symlink`,
+    `app_version=latest`, `status=active`).
+  - `virtualmin_webhook_logs` shows two `installed` rows per domain
+    (Virtualmin's feature_setup re-fires during create), all
+    `status=processed` — `updateOrCreate` idempotency holding.
+- Dashboard admin login page (`https://localhost:8443/admin/login`)
+  and Webmin (`https://localhost:10000/`) both respond HTTP 200, so
+  the operator can finish the setup wizards via browser from here.
+- Domains are **left running** — the task's stated intent was
+  "*have* new Microweber sites on the subdomains", present-tense.
+- PHP suite: 128/128 passing, 308 assertions.
+
+**Browser-layer caveat.** The Virtualmin UI at `:10000/virtual-server/
+domain_form.cgi` was NOT clicked through in this run because
+Playwright MCP wasn't exposed to the session and no Webmin auth was
+available for an alternative browser tool. The create path was
+exercised via the CLI, which is the same perl code path that
+`domain_form.cgi` dispatches into — `create-domain` imports
+`virtual-server-lib.pl` and calls `create_domain()` directly, the
+same function the CGI invokes after form submit. The plugin-side
+hooks under test (`feature_setup`, `feature_links`,
+`notify_laravel_dashboard`) fire identically in both paths. If
+credentialed Playwright becomes available, the UI click-through can
+be re-run against the already-live mw1/mw2/mw3 to add the missing
+layer of coverage without re-creating domains.
+
 ## Reproducing locally
 
 ```bash
