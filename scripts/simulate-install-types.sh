@@ -62,7 +62,17 @@ reset_world() {
 
 build_stub_shared() {
     rm -rf "$TEST_SHARED"
-    mkdir -p "$TEST_SHARED"
+    mkdir -p "$TEST_SHARED/bootstrap" \
+             "$TEST_SHARED/public"    \
+             "$TEST_SHARED/userfiles/templates" \
+             "$TEST_SHARED/userfiles/modules"   \
+             "$TEST_SHARED/userfiles/media"
+    # install-microweber.sh copies bootstrap/app.php + public/index.php
+    # into the per-domain tree as real files (see the big comment in
+    # install-microweber.sh about __DIR__ / base_path). These stubs
+    # satisfy that cp step.
+    echo '<?php /* stub bootstrap app.php */' > "$TEST_SHARED/bootstrap/app.php"
+    echo '<?php /* stub public index.php */'  > "$TEST_SHARED/public/index.php"
     cat >"$TEST_SHARED/artisan" <<PHP
 #!/usr/bin/env php
 <?php

@@ -78,14 +78,18 @@ step "Build fake shared tree with stub artisan"
 # pipeline symlinks every top-level entry except storage/, bootstrap/,
 # and .env (those must be per-domain and writable). public/ and
 # config/ must exist here as real dirs so the symlinks land somewhere.
-mkdir -p "$TEST_SHARED/public" \
-         "$TEST_SHARED/config" \
-         "$TEST_SHARED/app"    \
-         "$TEST_SHARED/bootstrap"
+mkdir -p "$TEST_SHARED/public"              \
+         "$TEST_SHARED/config"              \
+         "$TEST_SHARED/app"                 \
+         "$TEST_SHARED/bootstrap"           \
+         "$TEST_SHARED/userfiles/templates" \
+         "$TEST_SHARED/userfiles/modules"   \
+         "$TEST_SHARED/userfiles/media"
 echo '<?php // microweber stub root' > "$TEST_SHARED/index.php"
 echo '<?php // microweber stub'      > "$TEST_SHARED/public/index.php"
 echo '<?php return [];'              > "$TEST_SHARED/config/microweber.php"
 echo 'stub-bootstrap'                > "$TEST_SHARED/bootstrap/app.php"
+echo 'shared-media-placeholder'      > "$TEST_SHARED/userfiles/media/.keep"
 cat >"$TEST_SHARED/artisan" <<'PHP'
 #!/usr/bin/env php
 <?php
@@ -150,6 +154,54 @@ step "On-disk install layout"
 [[ -f "$TEST_INSTALL/public/index.php" ]] && ok "public/index.php"   || fail "public/index.php missing"
 [[ -f "$TEST_INSTALL/config/microweber.php" ]] && ok "config/microweber.php" || fail "config missing"
 [[ -d "$TEST_INSTALL/storage" ]]          && ok "storage/"           || fail "storage/ missing"
+
+# userfiles/ — must be a real dir (not a bare symlink to the shared
+# tree), with templates/modules symlinked in but media as a real
+# per-domain writable dir. Microweber's setup-wizard server check
+# rejects a symlinked media dir.
+if [[ -d "$TEST_INSTALL/userfiles" && ! -L "$TEST_INSTALL/userfiles" ]]; then
+    ok "userfiles/ is a real dir (not a bare symlink)"
+else
+    fail "userfiles/ must be a real dir, not a symlink"
+fi
+if [[ -L "$TEST_INSTALL/userfiles/templates" ]]; then
+    ok "userfiles/templates is a symlink to the shared tree"
+else
+    fail "userfiles/templates must be a symlink"
+fi
+if [[ -L "$TEST_INSTALL/userfiles/modules" ]]; then
+    ok "userfiles/modules is a symlink to the shared tree"
+else
+    fail "userfiles/modules must be a symlink"
+fi
+if [[ -d "$TEST_INSTALL/userfiles/media" && ! -L "$TEST_INSTALL/userfiles/media" ]]; then
+    ok "userfiles/media is a real per-domain writable dir (NOT a symlink)"
+else
+    fail "userfiles/media must be a real dir, not a symlink"
+fi
+
+# public/index.php and bootstrap/app.php must be REAL per-domain
+# files (not symlinks) so Laravel's __DIR__ resolves back to the
+# install root — otherwise base_path() points at the shared tree
+# and userfiles_path()/storage_path()/media_base_path() all ignore
+# the per-domain dirs we just created.
+if [[ -f "$TEST_INSTALL/bootstrap/app.php" && ! -L "$TEST_INSTALL/bootstrap/app.php" ]]; then
+    ok "bootstrap/app.php is a real per-domain file (drives base_path)"
+else
+    fail "bootstrap/app.php must be a real file, not a symlink"
+fi
+if [[ -f "$TEST_INSTALL/public/index.php" && ! -L "$TEST_INSTALL/public/index.php" ]]; then
+    ok "public/index.php is a real per-domain file"
+else
+    fail "public/index.php must be a real file, not a symlink"
+fi
+# public/ itself must be a real dir so nginx serves per-domain
+# index.php (symlink chain would bypass it).
+if [[ -d "$TEST_INSTALL/public" && ! -L "$TEST_INSTALL/public" ]]; then
+    ok "public/ is a real dir (not a bare symlink)"
+else
+    fail "public/ must be a real dir, not a symlink"
+fi
 
 if [[ -L "$TEST_PUBLIC_HTML" ]]; then
     # Use plain readlink (single hop) instead of readlink -f: with

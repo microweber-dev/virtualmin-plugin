@@ -70,29 +70,79 @@ if [[ "$INSTALL_TYPE" == "standalone" ]]; then
     log "Copying $SHARED_PATH → $INSTALL_PATH"
     cp -a "$SHARED_PATH/." "$INSTALL_PATH/"
 else
-    # Symlink every top-level entry EXCEPT storage/ and
-    # bootstrap/cache/ (those must be per-domain and writable).
+    # Symlink every top-level entry EXCEPT the dirs that need
+    # per-domain handling below (see long comment in section
+    # "Why public/index.php and bootstrap/app.php are NOT symlinks").
     for entry in "$SHARED_PATH"/* "$SHARED_PATH"/.[!.]*; do
         [[ -e "$entry" ]] || continue
         base=$(basename "$entry")
         case "$base" in
-            storage|bootstrap|.env|.env.*)
+            storage|bootstrap|userfiles|public|.env|.env.*)
                 continue ;;
         esac
         if [[ ! -e "$INSTALL_PATH/$base" ]]; then
             ln -s "$entry" "$INSTALL_PATH/$base"
         fi
     done
-    # bootstrap/ — keep the framework bootloader symlinked but make
-    # bootstrap/cache/ a per-domain writable dir.
+
+    # Why public/index.php and bootstrap/app.php are NOT symlinks:
+    # Laravel derives base_path() from `realpath(__DIR__.'/../')`
+    # inside bootstrap/app.php. PHP's __DIR__ resolves the script's
+    # real filesystem location, so if bootstrap/app.php is a symlink
+    # into the shared tree, __DIR__ = /usr/share/microweber/latest/
+    # bootstrap, and base_path() points at the SHARED tree — which
+    # means userfiles_path(), media_base_path(), storage_path() all
+    # ignore the per-domain dirs we just created and target the
+    # shared tree instead. Fix: keep public/index.php and
+    # bootstrap/app.php as real per-domain files so __DIR__ chains
+    # back to the per-domain install root; the heavy stuff
+    # (vendor/, public/build/, everything in bootstrap/ other than
+    # app.php) stays symlinked for space efficiency.
     mkdir -p "$INSTALL_PATH/bootstrap"
     for entry in "$SHARED_PATH"/bootstrap/*; do
         [[ -e "$entry" ]] || continue
         base=$(basename "$entry")
-        [[ "$base" == "cache" ]] && continue
-        ln -s "$entry" "$INSTALL_PATH/bootstrap/$base"
+        case "$base" in
+            app.php|cache) continue ;;
+        esac
+        if [[ ! -e "$INSTALL_PATH/bootstrap/$base" ]]; then
+            ln -s "$entry" "$INSTALL_PATH/bootstrap/$base"
+        fi
     done
     mkdir -p "$INSTALL_PATH/bootstrap/cache"
+    cp -f "$SHARED_PATH/bootstrap/app.php" "$INSTALL_PATH/bootstrap/app.php"
+
+    # public/ — real per-domain dir so __DIR__ in public/index.php
+    # resolves to /home/<user>/microweber/public. Heavy assets
+    # (favicon, build/, .htaccess, README, web.config) stay
+    # symlinked into the shared tree; only index.php is a real copy.
+    mkdir -p "$INSTALL_PATH/public"
+    for entry in "$SHARED_PATH"/public/* "$SHARED_PATH"/public/.[!.]*; do
+        [[ -e "$entry" ]] || continue
+        base=$(basename "$entry")
+        [[ "$base" == "index.php" ]] && continue
+        if [[ ! -e "$INSTALL_PATH/public/$base" ]]; then
+            ln -s "$entry" "$INSTALL_PATH/public/$base"
+        fi
+    done
+    cp -f "$SHARED_PATH/public/index.php" "$INSTALL_PATH/public/index.php"
+
+    # userfiles/ — shared code (templates, modules, elements, fonts)
+    # is symlinked in, but userfiles/media MUST be a real per-domain
+    # writable directory. Microweber's setup-wizard server check fails
+    # if media is a symlink because user-uploaded content has to live
+    # inside the domain's own tree (separate backups, disk quotas,
+    # per-tenant media isolation).
+    mkdir -p "$INSTALL_PATH/userfiles"
+    for entry in "$SHARED_PATH"/userfiles/* "$SHARED_PATH"/userfiles/.[!.]*; do
+        [[ -e "$entry" ]] || continue
+        base=$(basename "$entry")
+        [[ "$base" == "media" ]] && continue
+        if [[ ! -e "$INSTALL_PATH/userfiles/$base" ]]; then
+            ln -s "$entry" "$INSTALL_PATH/userfiles/$base"
+        fi
+    done
+    mkdir -p "$INSTALL_PATH/userfiles/media"
 fi
 
 # storage/ is always per-domain (logs, sessions, compiled views,

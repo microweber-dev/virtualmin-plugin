@@ -895,6 +895,80 @@ was created as the next slot in the reserved `mw{N}` series.
 Domain is left running alongside mw1/mw2/mw3 — the operator's
 "subdomain sandbox" now has four live Microweber sites.
 
+## Symlink-install: per-domain userfiles/media + real bootstrap/public (2026-04-23)
+
+Operator reported the MW setup-wizard's server check flagged:
+`The directory /usr/share/microweber/latest/userfiles/media/ must be
+writable   this folder must not be a symlink`, with the expected
+contract: `userfiles/templates` and `userfiles/modules` stay
+symlinked into the shared tree, but `userfiles/media` must be a real
+writable per-domain dir (user uploads need per-tenant isolation,
+quotas, and backups).
+
+Root cause turned out to be deeper than the literal error: in symlink
+install mode, `bootstrap/app.php` was itself a symlink into the
+shared tree. Laravel derives `base_path()` from
+`realpath(__DIR__.'/../')` inside `bootstrap/app.php`, and PHP's
+`__DIR__` resolves through symlinks, so `base_path()` pointed at
+`/usr/share/microweber/latest` instead of `/home/<user>/microweber`.
+That cascaded into `userfiles_path()`, `media_base_path()`,
+`storage_path()` — everything MW derives from `base_path` targeted
+the shared tree, so even a correct per-domain `userfiles/media/`
+would have been ignored.
+
+Fix, in `plugin/scripts/install-microweber.sh` (symlink mode only;
+standalone mode copies everything so it was already fine):
+
+- `userfiles/` is now a real per-domain dir. Shared code
+  (`templates`, `modules`, `elements`, `fonts`, `.htaccess`,
+  `index.html`) is symlinked in; `userfiles/media/` is a real dir
+  owned by the domain user.
+- `bootstrap/app.php` is now a real per-domain copy (was a symlink).
+  This is the critical change: `__DIR__` inside it now resolves to
+  `/home/<user>/microweber/bootstrap`, so `base_path()` = the
+  per-domain install root. The rest of `bootstrap/` stays symlinked
+  (`autoload.php`, `.htaccess`); `cache/` remains a per-domain dir
+  as before.
+- `public/` is now a real per-domain dir. Heavy assets (`build/`,
+  `favicon.ico`, `.htaccess`, `README.md`, `web.config`) stay
+  symlinked into shared; only `public/index.php` is a real
+  per-domain copy (Laravel's `realpath(__DIR__.'/..')` chain
+  terminates there).
+
+Verification:
+
+- `scripts/simulate-domain-create-mw-install.sh` — updated to stub
+  `userfiles/templates`, `userfiles/modules`, `userfiles/media` and
+  added 7 new assertions: `userfiles/` real dir, `userfiles/templates`
+  symlink, `userfiles/modules` symlink, `userfiles/media` real dir,
+  `bootstrap/app.php` real file, `public/index.php` real file,
+  `public/` real dir. All green.
+- `scripts/simulate-install-types.sh` + `scripts/simulate-db-modes.sh`
+  — extended the stub shared trees with `bootstrap/app.php` +
+  `public/index.php` + `userfiles/{templates,modules,media}` so the
+  install script's new `cp` / layout steps find what they expect.
+  Both pass.
+- All other simulators untouched, all green: `domain-delete-mw-cleanup`,
+  `feature-links`, `template-defaults`, `install-no-mysql`.
+- PHP suite: 128/128 passing, 308 assertions.
+
+Live hot-patch of the four sandbox installs (`mw1`–`mw4`):
+  1. Replaced the bare `userfiles` symlink with the new shape
+     (real `userfiles/` + per-entry symlinks + real `userfiles/media/`).
+  2. Replaced the symlinked `bootstrap/app.php` with a real
+     per-domain copy.
+  3. Replaced the bare `public` symlink with a real dir (per-entry
+     symlinks + real `public/index.php`).
+  4. Restarted `php8.4-fpm` + `nginx` to flush OPcache (first retest
+     still showed the error until OPcache cleared — a gotcha worth
+     documenting: on an in-place swap, the realpath cache must be
+     rebuilt before MW sees the new `base_path()`).
+
+Post-fix verification, all four sites (`mw1/mw2/mw3/mw4.vibecode.
+takebesthosting.com`): HTTP 200, wizard renders, DOM contains zero
+`"must be writable"` / `"errors on your server"` markers.
+`userfiles/media/` writable as the domain user.
+
 ## Reproducing locally
 
 ```bash
