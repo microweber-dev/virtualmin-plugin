@@ -1011,6 +1011,70 @@ Verification:
   returns with zero `"must be writable"` / `"errors on your server"`
   markers.
 
+## LiveEdit blocked by public/ symlinks, `+SymLinksIfOwnerMatch` fix (2026-04-23)
+
+Operator: "i can't access live-edit at /admin/live-edit?editmode=y —
+make new domain and test". Root cause: Virtualmin's Apache vhost
+ships with `Options -Indexes +IncludesNOEXEC +SymLinksIfOwnerMatch`.
+`SymLinksIfOwnerMatch` only follows a symlink if the link's owner
+matches the target's owner. The previous layout put domain-user-owned
+symlinks inside `public/` pointing at root-owned entries in
+`/usr/share/microweber/latest/public/` (favicon.ico, build/,
+.htaccess, README.md, web.config). Apache 403'd every one of them.
+
+That silently killed the admin panel + LiveEdit:
+- `GET /favicon.ico` → 403
+- `GET /build/manifest.json` → 403
+- `GET /build/assets/admin-app-*.js` → 403  ← this is the one that
+  makes LiveEdit "not accessible" — the admin bundle never loads.
+
+Userfiles symlinks (templates, modules, elements) serve fine despite
+the same ownership mismatch because MW's
+`ServeStaticFileController@serveFromUserfiles` catches
+`/userfiles/{path}` in Laravel and streams the file via PHP, which
+bypasses Apache's symlink check. There's no equivalent route for
+`/build/*` or `/favicon.ico` — those are static serves.
+
+Fix, in `plugin/scripts/install-microweber.sh` (symlink mode): replace
+the "real public/ dir + per-entry symlinks + real index.php" layout
+with a full `cp -a shared/public → install/public`. The tree is
+~13MB, mostly the Vite `build/` bundle, so the extra disk cost is
+trivial compared to the value of having the admin UI actually work.
+
+Simulator updates:
+
+- Extended the stub shared tree in
+  `scripts/simulate-domain-create-mw-install.sh` with
+  `public/favicon.ico`, `public/build/manifest.json`,
+  `public/build/assets/admin-app-stub.js` so the new `cp -a` step
+  has real content to copy.
+- Added three new assertions: `public/favicon.ico` real file,
+  `public/build/manifest.json` real file, `public/build/` real dir.
+
+Verification:
+- PHPUnit 128/128, 308 assertions.
+- All 7 simulators green.
+- Live hot-patch of mw1/mw2/mw3/mw4: removed the 5 symlinks inside
+  each `public/` (favicon.ico, build, .htaccess, README.md,
+  web.config), `cp -a`'d their real targets from shared, chowned,
+  reloaded php8.4-fpm. Post-fix all four domains serve the static
+  admin assets 200.
+- Created **mw5.vibecode.takebesthosting.com** (6th sandbox) to
+  exercise the install script from scratch. Acceptance:
+  - 0 symlinks inside `public/` (contract holds from first install)
+  - `public/build/` real dir, `public/favicon.ico` real file,
+    `config/` real dir, `bootstrap/app.php` real file,
+    `userfiles/media/` real dir — every previous fix still in
+    effect
+  - `GET /` = 200, `GET /favicon.ico` = 200,
+    `GET /build/manifest.json` = 200,
+    `GET /build/assets/admin-app-b5a12359.js` = 200
+  - `GET /admin/live-edit?editmode=y` = 302 (redirect to login —
+    clean auth path, no asset-load failure)
+  - `microweber_installations` row id=6, `status=active`,
+    `installation_type=symlink`; 2 processed webhooks (idempotent
+    feature_setup re-fire from Virtualmin)
+
 ## Reproducing locally
 
 ```bash
