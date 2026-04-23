@@ -78,7 +78,7 @@ step "Build fake shared tree with stub artisan"
 # pipeline symlinks every top-level entry except storage/, bootstrap/,
 # and .env (those must be per-domain and writable). public/ and
 # config/ must exist here as real dirs so the symlinks land somewhere.
-mkdir -p "$TEST_SHARED/public"              \
+mkdir -p "$TEST_SHARED/public/build/assets" \
          "$TEST_SHARED/config"              \
          "$TEST_SHARED/app"                 \
          "$TEST_SHARED/bootstrap"           \
@@ -88,6 +88,9 @@ mkdir -p "$TEST_SHARED/public"              \
 echo '<?php return ["name" => "stub"];'      > "$TEST_SHARED/config/app.php"
 echo '<?php // microweber stub root' > "$TEST_SHARED/index.php"
 echo '<?php // microweber stub'      > "$TEST_SHARED/public/index.php"
+echo 'stub-favicon-bytes'            > "$TEST_SHARED/public/favicon.ico"
+echo '{"stub": "manifest"}'          > "$TEST_SHARED/public/build/manifest.json"
+echo '/* stub asset */'              > "$TEST_SHARED/public/build/assets/admin-app-stub.js"
 echo '<?php return [];'              > "$TEST_SHARED/config/microweber.php"
 echo 'stub-bootstrap'                > "$TEST_SHARED/bootstrap/app.php"
 echo 'shared-media-placeholder'      > "$TEST_SHARED/userfiles/media/.keep"
@@ -202,6 +205,26 @@ if [[ -d "$TEST_INSTALL/public" && ! -L "$TEST_INSTALL/public" ]]; then
     ok "public/ is a real dir (not a bare symlink)"
 else
     fail "public/ must be a real dir, not a symlink"
+fi
+# Static assets inside public/ must also be real files — Apache
+# vhosts ship with Options +SymLinksIfOwnerMatch, so a domain-user
+# symlink into a root-owned shared tree 403s on direct static serve
+# (breaks /favicon.ico, /build/manifest.json, and every /build/
+# asset — which blocks the admin panel + LiveEdit).
+if [[ -f "$TEST_INSTALL/public/favicon.ico" && ! -L "$TEST_INSTALL/public/favicon.ico" ]]; then
+    ok "public/favicon.ico is a real file (Apache serves directly)"
+else
+    fail "public/favicon.ico must be a real file, not a symlink"
+fi
+if [[ -f "$TEST_INSTALL/public/build/manifest.json" && ! -L "$TEST_INSTALL/public/build/manifest.json" ]]; then
+    ok "public/build/manifest.json is a real file"
+else
+    fail "public/build/manifest.json must be a real file, not a symlink"
+fi
+if [[ -d "$TEST_INSTALL/public/build" && ! -L "$TEST_INSTALL/public/build" ]]; then
+    ok "public/build is a real per-domain dir (admin/live-edit assets)"
+else
+    fail "public/build must be a real dir, not a symlink"
 fi
 # config/ must be a real per-domain dir — MW's install controller
 # rewrites config/app.php, per-site modules edit config/* at runtime.

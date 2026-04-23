@@ -123,20 +123,19 @@ else
         cp -a "$SHARED_PATH/config" "$INSTALL_PATH/config"
     fi
 
-    # public/ — real per-domain dir so __DIR__ in public/index.php
-    # resolves to /home/<user>/microweber/public. Heavy assets
-    # (favicon, build/, .htaccess, README, web.config) stay
-    # symlinked into the shared tree; only index.php is a real copy.
-    mkdir -p "$INSTALL_PATH/public"
-    for entry in "$SHARED_PATH"/public/* "$SHARED_PATH"/public/.[!.]*; do
-        [[ -e "$entry" ]] || continue
-        base=$(basename "$entry")
-        [[ "$base" == "index.php" ]] && continue
-        if [[ ! -e "$INSTALL_PATH/public/$base" ]]; then
-            ln -s "$entry" "$INSTALL_PATH/public/$base"
-        fi
-    done
-    cp -f "$SHARED_PATH/public/index.php" "$INSTALL_PATH/public/index.php"
+    # public/ — FULL per-domain copy (~13MB, mostly Vite build/).
+    # We can't symlink entries into the shared tree here because
+    # Virtualmin's Apache vhost uses `Options +SymLinksIfOwnerMatch`,
+    # which blocks a domain-user-owned symlink that points at a
+    # root-owned shared file. That manifests as 403 on favicon,
+    # /build/manifest.json, and every /build/assets/*.js — which
+    # breaks the Filament admin panel and the LiveEdit overlay
+    # (admin-app-*.js, live-edit-app-*.js, etc.). Copying the whole
+    # tree makes every file domain-owned, so Apache serves them
+    # directly without needing SymLinks permission.
+    if [[ ! -d "$INSTALL_PATH/public" ]]; then
+        cp -a "$SHARED_PATH/public" "$INSTALL_PATH/public"
+    fi
 
     # userfiles/ — shared code (templates, modules, elements, fonts)
     # is symlinked in, but userfiles/media MUST be a real per-domain
