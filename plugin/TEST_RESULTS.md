@@ -872,6 +872,29 @@ credentialed Playwright becomes available, the UI click-through can
 be re-run against the already-live mw1/mw2/mw3 to add the missing
 layer of coverage without re-creating domains.
 
+## Fresh subdomain `mw4` (2026-04-23)
+
+Follow-up to the 2026-04-21 triple-subdomain sandbox: operator asked
+for "a new site on subdomain", so `mw4.vibecode.takebesthosting.com`
+was created as the next slot in the reserved `mw{N}` series.
+
+- `sudo virtualmin create-domain --domain mw4.vibecode.takebesthosting.com
+  --unix --dir --web --dns --mail --mysql --virtualmin-microweber
+  --default-features` → "All done!".
+- On-disk: `/home/mw4/microweber/` tree present, `artisan` in place,
+  `public_html` → `microweber/public` symlink.
+- `curl -sk https://mw4…/` → HTTP 200 `<title>Installation</title>`.
+- Headless Chrome DOM dump contains both "Installation" and
+  "Microweber" markers — full wizard rendered, not a stub.
+- Dashboard: `microweber_installations` row id=5 (`installation_type=
+  symlink`, `app_version=latest`, `status=active`);
+  `virtualmin_webhook_logs` shows 2 × `installed/processed` (the
+  expected idempotent re-fire of `feature_setup` during create).
+- PHP suite: 128/128, 308 assertions.
+
+Domain is left running alongside mw1/mw2/mw3 — the operator's
+"subdomain sandbox" now has four live Microweber sites.
+
 ## Reproducing locally
 
 ```bash
