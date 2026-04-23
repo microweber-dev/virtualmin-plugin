@@ -72,11 +72,13 @@ build_stub_shared() {
     rm -rf "$TEST_SHARED"
     mkdir -p "$TEST_SHARED/bootstrap" \
              "$TEST_SHARED/public"    \
+             "$TEST_SHARED/config"    \
              "$TEST_SHARED/userfiles/templates" \
              "$TEST_SHARED/userfiles/modules"   \
              "$TEST_SHARED/userfiles/media"
     echo '<?php /* stub bootstrap app.php */' > "$TEST_SHARED/bootstrap/app.php"
     echo '<?php /* stub public index.php */'  > "$TEST_SHARED/public/index.php"
+    echo '<?php return [];'                   > "$TEST_SHARED/config/app.php"
     cat >"$TEST_SHARED/artisan" <<PHP
 #!/usr/bin/env php
 <?php

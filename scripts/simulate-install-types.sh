@@ -64,15 +64,18 @@ build_stub_shared() {
     rm -rf "$TEST_SHARED"
     mkdir -p "$TEST_SHARED/bootstrap" \
              "$TEST_SHARED/public"    \
+             "$TEST_SHARED/config"    \
              "$TEST_SHARED/userfiles/templates" \
              "$TEST_SHARED/userfiles/modules"   \
              "$TEST_SHARED/userfiles/media"
     # install-microweber.sh copies bootstrap/app.php + public/index.php
-    # into the per-domain tree as real files (see the big comment in
-    # install-microweber.sh about __DIR__ / base_path). These stubs
-    # satisfy that cp step.
+    # into the per-domain tree as real files, and cp -a's config/ for
+    # per-site writability (see the big comment in install-microweber.sh
+    # about __DIR__ / base_path / config rewrites). These stubs satisfy
+    # those cp steps.
     echo '<?php /* stub bootstrap app.php */' > "$TEST_SHARED/bootstrap/app.php"
     echo '<?php /* stub public index.php */'  > "$TEST_SHARED/public/index.php"
+    echo '<?php return [];'                   > "$TEST_SHARED/config/app.php"
     cat >"$TEST_SHARED/artisan" <<PHP
 #!/usr/bin/env php
 <?php

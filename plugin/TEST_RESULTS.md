@@ -969,6 +969,48 @@ takebesthosting.com`): HTTP 200, wizard renders, DOM contains zero
 `"must be writable"` / `"errors on your server"` markers.
 `userfiles/media/` writable as the domain user.
 
+## Install wizard POST 500 fix: per-domain config/ (2026-04-23)
+
+After the 2026-04-23 symlink-layout fix, the operator hit a fresh
+blocker: `POST /` to the install wizard on mw4 returned 500 with
+`file_put_contents(/home/mw4/microweber/config/app.php): Failed to
+open stream: Permission denied`. Microweber's `InstallController`
+rewrites `config/app.php` during `make_install` (APP_KEY, site URL,
+locale), but `config/` was still a bare symlink into the shared
+tree, so the write targeted `/usr/share/microweber/latest/config/
+app.php` — root-owned, not writable by the domain user.
+
+Fix (one-line change in `plugin/scripts/install-microweber.sh`):
+
+- `config/` joins the per-domain exclusion list alongside
+  `storage`, `bootstrap`, `userfiles`, `public`, `.env*`.
+- A new block `cp -a "$SHARED_PATH/config" "$INSTALL_PATH/config"`
+  lays down a full per-domain copy (~188 KB, 23 files). MW's
+  install + per-site config rewrites now target the domain's own
+  config tree.
+
+Simulators updated: `simulate-domain-create-mw-install.sh` now asserts
+`config/` is a real dir and `config/app.php` is a real file;
+`simulate-install-types.sh` + `simulate-db-modes.sh` stub
+`config/app.php` in their shared-tree fixtures so the install
+script's `cp -a config` step finds what it expects.
+
+Verification:
+- PHPUnit 128/128, 308 assertions.
+- All 7 simulators green.
+- Live hot-patch of mw1/mw2/mw3/mw4: replaced the `config` symlink
+  with a full per-domain copy, reloaded php8.4-fpm.
+- End-to-end install cycle on mw4:
+  `GET /` → `<title>Installation</title>` (wizard) ✓
+  `POST /` with `make_install=1` + sqlite driver + full admin
+   fields → HTTP 200, body `done` ✓
+  `GET /` after install → `<title>Home</title>` (live site) ✓
+- Reset mw4 to a fresh wizard state (`config.is_installed=0`,
+  sqlite file truncated, cache cleared) so the operator can run
+  the install with their own credentials; `<title>Installation</title>`
+  returns with zero `"must be writable"` / `"errors on your server"`
+  markers.
+
 ## Reproducing locally
 
 ```bash

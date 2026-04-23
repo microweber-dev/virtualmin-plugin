@@ -77,7 +77,7 @@ else
         [[ -e "$entry" ]] || continue
         base=$(basename "$entry")
         case "$base" in
-            storage|bootstrap|userfiles|public|.env|.env.*)
+            storage|bootstrap|userfiles|public|config|.env|.env.*)
                 continue ;;
         esac
         if [[ ! -e "$INSTALL_PATH/$base" ]]; then
@@ -111,6 +111,17 @@ else
     done
     mkdir -p "$INSTALL_PATH/bootstrap/cache"
     cp -f "$SHARED_PATH/bootstrap/app.php" "$INSTALL_PATH/bootstrap/app.php"
+
+    # config/ — real per-domain dir (full copy, ~190KB total).
+    # Microweber's install controller writes config/app.php during
+    # setup (APP_KEY, site URL, locale), and various modules may
+    # rewrite per-site config at runtime. A symlink into the shared
+    # tree makes those writes target root-owned files and fail with
+    # "Permission denied". Config is small + always divergent per
+    # site, so full-copy is the natural shape.
+    if [[ ! -d "$INSTALL_PATH/config" ]]; then
+        cp -a "$SHARED_PATH/config" "$INSTALL_PATH/config"
+    fi
 
     # public/ — real per-domain dir so __DIR__ in public/index.php
     # resolves to /home/<user>/microweber/public. Heavy assets

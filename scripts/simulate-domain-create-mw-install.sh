@@ -85,6 +85,7 @@ mkdir -p "$TEST_SHARED/public"              \
          "$TEST_SHARED/userfiles/templates" \
          "$TEST_SHARED/userfiles/modules"   \
          "$TEST_SHARED/userfiles/media"
+echo '<?php return ["name" => "stub"];'      > "$TEST_SHARED/config/app.php"
 echo '<?php // microweber stub root' > "$TEST_SHARED/index.php"
 echo '<?php // microweber stub'      > "$TEST_SHARED/public/index.php"
 echo '<?php return [];'              > "$TEST_SHARED/config/microweber.php"
@@ -201,6 +202,18 @@ if [[ -d "$TEST_INSTALL/public" && ! -L "$TEST_INSTALL/public" ]]; then
     ok "public/ is a real dir (not a bare symlink)"
 else
     fail "public/ must be a real dir, not a symlink"
+fi
+# config/ must be a real per-domain dir — MW's install controller
+# rewrites config/app.php, per-site modules edit config/* at runtime.
+if [[ -d "$TEST_INSTALL/config" && ! -L "$TEST_INSTALL/config" ]]; then
+    ok "config/ is a real per-domain dir"
+else
+    fail "config/ must be a real dir, not a symlink"
+fi
+if [[ -f "$TEST_INSTALL/config/app.php" && ! -L "$TEST_INSTALL/config/app.php" ]]; then
+    ok "config/app.php is a real per-domain file (install rewrites it)"
+else
+    fail "config/app.php must be a real file, not a symlink"
 fi
 
 if [[ -L "$TEST_PUBLIC_HTML" ]]; then
