@@ -1178,6 +1178,59 @@ mw6 left running alongside mw1–mw5 — the operator's sandbox now has
 six live Microweber sites, all in fcgid mode, all with the full
 admin/LiveEdit path unblocked.
 
+## Release prep — v1.1.0 (2026-04-24)
+
+Plugin bumped 1.0.0 → 1.1.0 covering six days of post-tag hardening.
+**Not yet tagged or pushed** — that's the operator's call. This entry
+records the readiness audit + locally-built artifact.
+
+### Readiness audit
+
+- `plugin/module.info` version line: `1.1.0`.
+- `CHANGELOG.md`: prior `[Unreleased]` section promoted to
+  `[1.1.0] — 2026-04-24` and extended with the Apr 23–24 install-
+  layout fixes (`userfiles/media`, `bootstrap/app.php`, `config/`,
+  `public/`) plus the `feature_setup` auto-fcgid feature and the
+  dashboard `onDomainCreated` refactor.
+- `docs/RELEASE.md` + `docs/INSTALLATION.md` artifact references
+  updated `1.0.0` → `1.1.0`.
+- `scripts/validate-plugin.sh` against source tree: clean.
+- `scripts/package-plugin.sh`: built
+  `dist/virtualmin-microweber-1.1.0.wbm.gz` (20 KB, 16 entries),
+  matching `.files.txt` manifest, matching `.sha256` checksum.
+- `scripts/validate-plugin.sh --archive=dist/virtualmin-microweber-1.1.0.wbm.gz`:
+  clean.
+- Archive carries the latest install-microweber.sh (full per-domain
+  `cp -a` of `public/` + `config/`, real `bootstrap/app.php`, real
+  `userfiles/media`) and the latest `virtual_feature.pl`
+  (`ensure_fcgid_mode($d)` wired into `feature_setup`).
+- PHP suite: 128/128 passing, 308 assertions.
+- All 7 simulators green:
+  `simulate-domain-create-mw-install`, `…-delete-mw-cleanup`,
+  `…-install-types`, `…-template-defaults`, `…-feature-links`,
+  `…-db-modes`, `…-install-no-mysql`.
+- TODO.md: zero unfinished tasks (modulo this one, which closes
+  with this writeup).
+- Plus the live evidence already captured in this doc: six
+  sandbox domains (mw1–mw6.vibecode.takebesthosting.com) running
+  fcgid mode with the full layout contract intact and zero
+  server-check / asset-load failures.
+
+### What's left for the operator
+
+Per `docs/RELEASE.md` and `AGENT_PROFILE.md` §11:
+
+```bash
+git tag -a v1.1.0 -m "Release v1.1.0"
+git push origin main
+git push origin v1.1.0
+# attach dist/virtualmin-microweber-1.1.0.{wbm.gz,wbm.gz.sha256,files.txt}
+# to the GitHub release / publishing channel
+```
+
+Operator-only because tagging + push are visible / shared-state
+actions per the autonomous-loop guidance.
+
 ## Reproducing locally
 
 ```bash

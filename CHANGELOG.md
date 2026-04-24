@@ -4,10 +4,16 @@ All notable changes to virtualmin-microweber are recorded here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 the project follows semver.
 
-## [Unreleased] — post-v1.0.0 hardening on `main`
+## [1.1.0] — 2026-04-24
 
-Work that landed on `main` after the `v1.0.0` tag (commit `c8a63d9`,
-2026-04-18 00:29 UTC). Will fold into the next tagged release.
+Six days of post-v1.0.0 hardening: webhook audit trail, Filament
+admin panel registration, installer ergonomics, and a full sweep of
+install-script bugs surfaced by end-to-end testing on six live
+sandbox domains (mw1–mw6.vibecode.takebesthosting.com). The
+`feature_setup` pipeline now auto-switches new MW domains to fcgid
+PHP execution mode; the symlink install layout is correct in the
+ways that matter to Microweber's runtime + Apache's
+`+SymLinksIfOwnerMatch`.
 
 ### Added
 
@@ -89,17 +95,93 @@ Work that landed on `main` after the `v1.0.0` tag (commit `c8a63d9`,
   config:cache`, which silently rotated the installer-generated
   key and broke the running supervisor workers).
 
+### Fixed (install layout — symlink mode, since 2026-04-23)
+
+End-to-end testing on the operator's live host (creating mw1–mw6 as
+top-level Virtualmin servers with `--virtualmin-microweber`)
+surfaced four install-layout bugs in symlink mode. All four landed
+in `plugin/scripts/install-microweber.sh` with matching
+simulator-assertion + stub-tree updates and were live-hot-patched
+across the six sandboxes:
+
+- **`userfiles/media/` is a real per-domain dir, not a symlink.**
+  MW's setup-wizard server check rejects a symlinked media dir
+  (per-tenant uploads need their own writable space). Layout in
+  symlink mode: `userfiles/` is a real dir; `templates`, `modules`,
+  `elements`, `fonts`, `.htaccess`, `index.html` symlink to shared;
+  `media/` is real and writable.
+- **`bootstrap/app.php` is a real per-domain file, not a symlink.**
+  Laravel derives `base_path()` from `realpath(__DIR__.'/../')`
+  inside it, and PHP's `__DIR__` resolves through symlinks — when
+  this file pointed at the shared tree, `base_path()` =
+  `/usr/share/microweber/latest`, so `userfiles_path()`,
+  `media_base_path()`, `storage_path()` all targeted shared dirs
+  and ignored the per-domain ones we'd just created. Real per-domain
+  copy makes `__DIR__` chain back to `/home/<user>/microweber`.
+- **`config/` is a real per-domain dir, not a symlink.** MW's
+  `InstallController::make_install` rewrites `config/app.php`
+  during setup (APP_KEY, APP_URL, locale). With config/ symlinked
+  to shared (root-owned), the write 500'd with
+  `file_put_contents: Permission denied`. Full per-domain copy
+  (~188KB, 23 files); install + per-site config rewrites land on
+  files the domain user owns.
+- **`public/` is a full per-domain copy, not real-dir-with-symlinks.**
+  Virtualmin's Apache vhost ships with `Options +SymLinksIfOwnerMatch`,
+  which only follows a symlink when the link owner matches the
+  target owner. With `public/build/`, `favicon.ico`, etc.
+  symlinked from the domain user into the root-owned shared tree,
+  Apache 403'd every static admin/LiveEdit asset
+  (`GET /build/assets/admin-app-*.js` → 403 → admin bundle never
+  loads). Full `cp -a shared/public → install/public` (~13MB,
+  mostly Vite's `build/`) — every file is now domain-owned and
+  Apache serves it without needing SymLinks permission. Userfiles
+  symlinks survive because MW's
+  `ServeStaticFileController@serveFromUserfiles` catches
+  `/userfiles/{path}` in Laravel and streams via PHP, bypassing
+  Apache's symlink check.
+
+### Added (since 2026-04-20)
+
+- **`MicroweberInstallationService::onDomainCreated` records,
+  doesn't re-install.** The PhyrePanel-era code tried to re-run
+  the MW installer from the Laravel side after the plugin had
+  already laid out the on-disk tree — silently failed and never
+  recorded the row. Refactored to a pure `updateOrCreate` plus
+  whitelabel/env-vars apply. Controller now forwards the plugin's
+  plan-derived extras (`install_path`, `install_type`, `db_driver`,
+  `language`, `template`, `php_binary`) as a 4th argument so the
+  row mirrors the plugin's actual choices. Idempotent across the
+  two `feature_setup` re-fires Virtualmin issues during create.
+- **`feature_setup` auto-switches MW domains to PHP fcgid mode.**
+  New `ensure_fcgid_mode($d)` helper in `plugin/virtual_feature.pl`,
+  called after `install-microweber.sh` succeeds. Idempotent
+  (probes `virtualmin list-domains --multiline` first; only
+  invokes `virtualmin modify-web --mode fcgid` when not already
+  fcgid). Soft-fails so the install authority stays with the
+  install script. Why fcgid for MW: PHP-FPM runs as the pool uid
+  (`www-data`), but MW writes user content under domain-owned
+  directories — fcgid runs the request as the domain owner via
+  suEXEC, so runtime uid matches file ownership and avoids the
+  pool-uid permission surprises in upload + cache flows.
+- **Six live sandbox domains** (mw1–mw6.vibecode.takebesthosting.com)
+  exercise the install pipeline end-to-end. Each verified: layout
+  contract holds, all static assets serve 200,
+  `/admin/live-edit?editmode=y` returns 302, `php_sapi_name() =
+  cgi-fcgi`, dashboard row recorded, processed webhooks logged.
+
 ### Verified
 
-Suite is now **101 tests / 251 assertions** all green
-(`php artisan test`). New `simulate-install-no-mysql.sh` smoke
-passes in `ubuntu:24.04`. `NO_COLOR=1 simulate-feature-links.sh`
-produces zero ANSI escape bytes; default piped-to-file
-auto-detects the non-TTY and behaves identically. Manual webhook
-audit-log spot-check: a rejected request creates a `rejected` row
-with the `reason=` code in `error`; an accepted request creates
-a `received` row that flips to `processed` after the handler
-returns.
+PHP suite **128 tests / 308 assertions** all green
+(`./vendor/bin/phpunit`). All 7 simulators green
+(`simulate-domain-create-mw-install`, `…-delete-mw-cleanup`,
+`…-install-types`, `…-template-defaults`, `…-feature-links`,
+`…-db-modes`, `…-install-no-mysql`). Plugin static validation
+(`scripts/validate-plugin.sh`) clean against both the source tree
+and the rebuilt `dist/virtualmin-microweber-1.1.0.wbm.gz` archive.
+End-to-end live verification on mw6: a brand-new domain created
+via `virtualmin create-domain --virtualmin-microweber` lands in
+fcgid mode with the full layout contract intact and zero
+server-check or asset-load failures.
 
 ---
 

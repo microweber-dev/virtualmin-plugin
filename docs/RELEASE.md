@@ -22,7 +22,7 @@ GitHub release / wherever you publish them.
 rm -rf dist
 scripts/package-plugin.sh
 scripts/validate-plugin.sh \
-    --archive=dist/virtualmin-microweber-1.0.0.wbm.gz
+    --archive=dist/virtualmin-microweber-1.1.0.wbm.gz
 
 # 3. Optional: smoke-test the archive's install path in a container
 #    (matches what an operator will see on their Virtualmin host)
@@ -30,7 +30,7 @@ docker run --rm -v "$PWD:/work" -w /work --user root ubuntu:24.04 bash -lc '
   apt-get update -qq && apt-get install -qq -y perl libdigest-sha-perl tar gzip
   install -d /usr/share/webmin/virtual-server
   echo stub > /usr/share/webmin/virtual-server/.placeholder
-  tar -C /usr/share/webmin -xzf dist/virtualmin-microweber-1.0.0.wbm.gz
+  tar -C /usr/share/webmin -xzf dist/virtualmin-microweber-1.1.0.wbm.gz
   install -d /etc/webmin/virtual-server
   echo "plugins=virtualmin-microweber" > /etc/webmin/virtual-server/config
   scripts/verify-plugin-registration.sh \
@@ -40,13 +40,13 @@ docker run --rm -v "$PWD:/work" -w /work --user root ubuntu:24.04 bash -lc '
 '
 
 # 4. Tag + publish
-git tag -a v1.0.0 -m "Release v1.0.0"
-git push origin v1.0.0
+git tag -a v1.1.0 -m "Release v1.1.0"
+git push origin v1.1.0
 
 # 5. Attach the three artefacts to the GitHub release:
-#    dist/virtualmin-microweber-1.0.0.wbm.gz
-#    dist/virtualmin-microweber-1.0.0.wbm.gz.sha256
-#    dist/virtualmin-microweber-1.0.0.files.txt
+#    dist/virtualmin-microweber-1.1.0.wbm.gz
+#    dist/virtualmin-microweber-1.1.0.wbm.gz.sha256
+#    dist/virtualmin-microweber-1.1.0.files.txt
 ```
 
 ## What `package-plugin.sh` does

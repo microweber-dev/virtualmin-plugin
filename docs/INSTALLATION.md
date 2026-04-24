@@ -37,7 +37,7 @@ Two artefacts are deployed:
 
 1. **The Webmin module** — `/usr/share/webmin/virtualmin-microweber/`
    on Debian/Ubuntu, `/usr/libexec/webmin/virtualmin-microweber/`
-   on RHEL/AlmaLinux. Distributed as `dist/virtualmin-microweber-1.0.0.wbm.gz`.
+   on RHEL/AlmaLinux. Distributed as `dist/virtualmin-microweber-1.1.0.wbm.gz`.
 2. **The dashboard** — Laravel app at
    `/usr/share/microweber/virtualmin-plugin/` running behind its
    own nginx on `:8443`. Installed by
@@ -188,9 +188,9 @@ scripts/package-plugin.sh
 This produces three artefacts under `dist/`:
 
 ```
-dist/virtualmin-microweber-1.0.0.wbm.gz         ← the plugin
-dist/virtualmin-microweber-1.0.0.files.txt      ← contents listing
-dist/virtualmin-microweber-1.0.0.wbm.gz.sha256  ← integrity checksum
+dist/virtualmin-microweber-1.1.0.wbm.gz         ← the plugin
+dist/virtualmin-microweber-1.1.0.files.txt      ← contents listing
+dist/virtualmin-microweber-1.1.0.wbm.gz.sha256  ← integrity checksum
 ```
 
 It also runs the static validator (`scripts/validate-plugin.sh`)
@@ -211,7 +211,7 @@ Three options. Use **A** if you have GUI access, **B** if you're SSHing,
 1. Log into Webmin at `https://<host>:10000/`.
 2. **Webmin → Webmin Configuration → Webmin Modules**.
 3. **From uploaded file** → choose
-   `dist/virtualmin-microweber-1.0.0.wbm.gz` from your local box.
+   `dist/virtualmin-microweber-1.1.0.wbm.gz` from your local box.
 4. Click **Install Module**.
 
 ### B. CLI
@@ -220,7 +220,7 @@ Webmin ships an `install-module.pl` helper:
 
 ```bash
 sudo /usr/share/webmin/install-module.pl                    \
-       /opt/virtualmin-microweber/dist/virtualmin-microweber-1.0.0.wbm.gz
+       /opt/virtualmin-microweber/dist/virtualmin-microweber-1.1.0.wbm.gz
 # RHEL/AlmaLinux: /usr/libexec/webmin/install-module.pl ...
 sudo systemctl restart webmin
 ```
