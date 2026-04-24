@@ -153,8 +153,16 @@ class VirtualminCliService
             'multiline' => true,
         ]);
 
-        // --json with no match tends to yield an empty array.
-        return $result === [] ? null : $result;
+        // virtualmin list-domains --json returns valid JSON even when the
+        // domain doesn't exist, with "status":"failure" and an "error"
+        // field — exit code is still 0. Treat that as null so callers
+        // (e.g. DomainsController::destroy) can 404 cleanly instead of
+        // mistaking the failure envelope for a real domain record.
+        if ($result === [] || ($result['status'] ?? null) === 'failure') {
+            return null;
+        }
+
+        return $result;
     }
 
     public function getDomainUser(string $domain): ?string

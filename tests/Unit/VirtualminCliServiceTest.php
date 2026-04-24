@@ -58,6 +58,37 @@ class VirtualminCliServiceTest extends TestCase
         });
     }
 
+    public function test_get_domain_returns_null_when_cli_reports_failure_status(): void
+    {
+        // virtualmin list-domains --json returns valid JSON even for a
+        // missing domain — `status:failure` + an `error` line, exit 0.
+        // getDomain must treat that as null, not a real domain record.
+        Process::fake([
+            '*list-domains*' => Process::result(
+                output: '{"status":"failure","error":"Virtual server gone.example.com does not exist","command":"list-domains.pl"}',
+                exitCode: 0,
+            ),
+        ]);
+
+        $svc = new VirtualminCliService();
+        $this->assertNull($svc->getDomain('gone.example.com'));
+    }
+
+    public function test_get_domain_returns_array_for_existing_domain(): void
+    {
+        Process::fake([
+            '*list-domains*' => Process::result(
+                output: '{"status":"success","data":[{"name":"a.test"}]}',
+                exitCode: 0,
+            ),
+        ]);
+
+        $svc = new VirtualminCliService();
+        $result = $svc->getDomain('a.test');
+        $this->assertNotNull($result);
+        $this->assertSame('success', $result['status']);
+    }
+
     public function test_get_domain_user_trims_output_and_returns_null_on_empty(): void
     {
         Process::fake([

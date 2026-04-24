@@ -1316,6 +1316,47 @@ v1.1.0 commit):
   test_create_domain_passes_flags_and_credentials to assert the
   new contract (no `--json`, no `--mode fcgid`).
 
+## Live API verification with key (2026-04-24)
+
+Walked the full `/api/*` surface against the operator's running
+dashboard with a real `X-Api-Key` + `X-Api-Secret` pair. Surfaced
+one bug in the read path under DELETE and fixed it.
+
+**Bug:** `DELETE /api/domains/{missing}` returned 502 instead of
+404. The controller's pre-flight `getDomain($domain)` was returning
+truthy for nonexistent domains because
+`virtualmin list-domains --json --domain X` returns valid JSON
+even when X doesn't exist — `{"status":"failure","error":"Virtual
+server X does not exist"}` with exit code 0. The old
+`getDomain()` only treated the empty array as "missing"; the
+failure envelope slipped through, and the subsequent
+`deleteDomain()` then 502'd on the real CLI error.
+
+**Fix:** `app/Services/VirtualminCliService.php::getDomain()` now
+also returns null when the parsed JSON has `status === 'failure'`.
+Two new unit tests pin both shapes
+(`test_get_domain_returns_null_when_cli_reports_failure_status`,
+`test_get_domain_returns_array_for_existing_domain`).
+
+**Final endpoint matrix** (against the live operator host):
+
+| endpoint                                  | status |
+|-------------------------------------------|--------|
+| GET /health (no auth)                     | 200    |
+| GET /installations (auth)                 | 200    |
+| GET /installations/9999 (missing)         | 404    |
+| GET /domains                              | 200    |
+| GET /domains/mw1.vibecode.…               | 200    |
+| GET /domains/missing.example.com          | 404    |
+| DELETE /domains/missing.example.com       | 404 ✓ (fixed) |
+| POST /domains empty body                  | 422    |
+| GET /webhook-logs                         | 200    |
+| GET /installations no auth                | 401    |
+| POST /domains no auth                     | 401    |
+
+PHP suite: 141 tests / 338 assertions — +2 from the new
+getDomain coverage.
+
 ## Reproducing locally
 
 ```bash
