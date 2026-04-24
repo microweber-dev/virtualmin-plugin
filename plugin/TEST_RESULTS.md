@@ -1447,6 +1447,69 @@ Every prior install-layout invariant still holds.
 - `test_domains_store_rejects_bad_install_type` — validator blocks
   `install_type=bogus`.
 
+## Test HTTP client — `scripts/api-client-test.sh` (2026-04-24)
+
+Closes the "make test HTTP client with the API key" ask. Added a
+zero-dependency curl-based client in `scripts/` that exercises the
+full PhyrePanel-style provisioning flow end-to-end:
+
+```
+bash scripts/api-client-test.sh \
+  --domain mw10.vibecode.takebesthosting.com \
+  --template business --language bg \
+  --poll-timeout 240 [--cleanup]
+```
+
+Credentials can come from env (`MW_API_KEY`, `MW_API_SECRET`,
+`MW_API_BASE`) or `--key`/`--secret`/`--base` flags. Script body
+is self-documenting (`scripts/api-client-test.sh --help`). Uses
+the shared `_lib_color.sh` helper so colours auto-disable under
+`NO_COLOR=1` or when piped.
+
+Six numbered steps, each one labelled with the exact endpoint:
+
+1. Preflight — `GET /api/health` (no auth). Confirms the
+   dashboard is up + reports version/service name.
+2. Auth check — `GET /api/domains`. Confirms the API key pair
+   is accepted (401 here means bad creds; fail fast before
+   attempting a create).
+3. Site create — `POST /api/domains` with template, language,
+   install_type, db_driver, description forwarded as per-call
+   overrides (written to `/tmp/mw-virtualmin-overrides/<domain>.txt`
+   by the controller; picked up by the plugin's `plan_setting`).
+   Asserts 202 Accepted.
+4. Poll — `GET /api/installations?domain=<new>` every 10 s up
+   to `--poll-timeout`. Passes when the row appears (the
+   webhook from the plugin after `feature_setup` fires).
+5. Detail — `GET /api/domains/<new>` for the full Virtualmin
+   multiline record.
+6. Cleanup (opt-in via `--cleanup`) — `DELETE /api/domains/<new>`.
+   Asserts 200.
+
+**Live acceptance** against the operator host, mw10:
+
+```
+== 1. Preflight — GET https://localhost:8443/api/health (public)
+  ✓ dashboard reachable (service=virtualmin-microweber-dashboard version=dev)
+== 2. Auth check — GET …/api/domains
+  ✓ credentials accepted
+== 3. Site create — POST …/api/domains
+  ✓ queued (202) — check_progress URL in response
+== 4. Poll — GET …/api/installations?domain=mw10.…
+  ✓ installation row appeared after 44s
+== 5. Detail — GET …/api/domains/mw10.…
+  ✓ domain detail fetched
+== 6. Cleanup — DELETE …/api/domains/mw10.…
+  ✓ domain deleted
+All API checks passed.
+```
+
+Installation row during the run: id=11,
+`installation_type=symlink`, `template=business`, `status=active`,
+PHP mode `fcgid` — the full per-call-override chain
+(`template`→scratch file→plugin→install→webhook→dashboard row)
+verified in one command.
+
 ## Reproducing locally
 
 ```bash
