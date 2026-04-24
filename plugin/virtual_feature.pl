@@ -173,6 +173,22 @@ sub feature_setup {
         return 0;
     }
 
+    # Switch the domain's PHP execution mode to fcgid (CGI wrapper
+    # via suEXEC). MW writes user content as the domain owner;
+    # fcgid keeps the request-time uid aligned with file ownership,
+    # which avoids the FPM-pool-runs-as-www-data class of permission
+    # surprises around userfiles/media uploads + cache. Idempotent:
+    # no-op when the domain is already in fcgid mode. Soft-fail —
+    # the install already succeeded; FPM still works, just with
+    # known sharp edges.
+    eval {
+        ensure_fcgid_mode($d);
+    };
+    if ($@) {
+        &$virtual_server::second_print(
+            ".. PHP mode switch to fcgid failed (non-fatal): $@");
+    }
+
     # Mirror state into the Laravel dashboard; soft-fail.
     eval {
         notify_laravel_dashboard("installed", $d, {
@@ -187,6 +203,30 @@ sub feature_setup {
 
     &$virtual_server::second_print($text{'feature_setup_done'} || ".. done");
     return 1;
+}
+
+# Switch the domain to fcgid PHP execution mode if it isn't already.
+# Called after install-microweber.sh succeeds. Wraps the Virtualmin
+# CLI rather than the perl API so failures are localised to a shell
+# call we can log + ignore (the install authority is the plugin, not
+# the PHP-mode toggle).
+sub ensure_fcgid_mode {
+    my ($d) = @_;
+    my $dom  = $d->{'dom'};
+    return unless $dom;
+    my $vmin = '/usr/sbin/virtualmin';
+    return unless -x $vmin;
+
+    my $current = `$vmin list-domains --domain @{[quotemeta($dom)]} --multiline 2>/dev/null` || '';
+    if ($current =~ /PHP execution mode:\s*fcgid\b/) {
+        return;
+    }
+    my $cmd = sprintf('%s modify-web --domain %s --mode fcgid 2>&1',
+                      $vmin, quotemeta($dom));
+    my $out = `$cmd`;
+    if ($? != 0) {
+        die "modify-web failed: $out";
+    }
 }
 
 # ============================================================

@@ -1075,6 +1075,61 @@ Verification:
     `installation_type=symlink`; 2 processed webhooks (idempotent
     feature_setup re-fire from Virtualmin)
 
+## PHP execution mode → fcgid for MW domains (2026-04-24)
+
+Operator dropped a how-to guide for switching Virtualmin domains
+from PHP-FPM to CGI wrapper (fcgid via suEXEC). The implicit ask
+was to apply this to MW domains. Done both retroactively (live
+sandboxes) and proactively (`feature_setup` now ensures fcgid).
+
+**Why fcgid for MW.** PHP-FPM runs the request in the pool's uid
+(typically `www-data`); fcgid runs the request as the domain owner
+via suEXEC. MW writes user content (uploads to `userfiles/media/`,
+cache to `bootstrap/cache/`, sessions to `storage/framework/`) — and
+we hand-build all those dirs as the domain user during install. With
+FPM, the runtime uid (`www-data`) doesn't match the file ownership
+(`mw5`), so MW occasionally hits permission surprises. With fcgid,
+the request uid IS the domain user, so file writes match ownership
+naturally. (This is the same suEXEC story that makes
+`Options +SymLinksIfOwnerMatch` work — keeping uids consistent.)
+
+**Plugin change.** Added `ensure_fcgid_mode($d)` in
+`plugin/virtual_feature.pl`. Called at the end of `feature_setup`
+after `install-microweber.sh` succeeds. Idempotent: probes
+`virtualmin list-domains --multiline` first; only invokes `virtualmin
+modify-web --mode fcgid` when the domain isn't already in fcgid.
+Soft-fails: wrapped in `eval{}`, prints a non-fatal warning if the
+CLI call errors. The install authority is the install script + the
+plugin's filesystem layout; the PHP-mode toggle is a follow-up
+ergonomic nicety, not a hard requirement.
+
+**Live retrofit.** Switched all 5 MW sandboxes to fcgid:
+```
+sudo virtualmin modify-web --domain mwN.vibecode… --mode fcgid
+```
+Verified each:
+
+| domain | mode  | GET / | favicon | build/manifest | /admin/live-edit | php_sapi_name |
+|--------|-------|-------|---------|----------------|------------------|---------------|
+| mw1    | fcgid | 200   | 200     | 200            | 302              | cgi-fcgi      |
+| mw2    | fcgid | 200   | 200     | 200            | 302              | cgi-fcgi      |
+| mw3    | fcgid | 200   | 200     | 200            | 302              | cgi-fcgi      |
+| mw4    | fcgid | 200   | 200     | 200            | 302              | cgi-fcgi      |
+| mw5    | fcgid | 200   | 200     | 200            | 302              | cgi-fcgi      |
+
+`php_sapi_name() = cgi-fcgi` confirms fcgid is in effect (matches
+the operator's verification step in the how-to). Virtualmin
+auto-created `/home/mwN/fcgi-bin/php8.{1,4}.fcgi` wrapper scripts.
+
+**Verification:**
+- Perl syntax check on `plugin/virtual_feature.pl` — clean.
+- All 7 simulators green. `simulate-install-types.sh` exercises
+  `feature_setup` → `ensure_fcgid_mode` fires against the fake test
+  domain that doesn't exist in Virtualmin's real domain list, hits
+  the soft-fail path, prints a warning, and `feature_setup` still
+  returns 1 — exactly the resilience the wrapper is designed for.
+- PHPUnit 128/128, 308 assertions.
+
 ## Reproducing locally
 
 ```bash
