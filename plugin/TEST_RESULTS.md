@@ -1130,6 +1130,54 @@ auto-created `/home/mwN/fcgi-bin/php8.{1,4}.fcgi` wrapper scripts.
   returns 1 — exactly the resilience the wrapper is designed for.
 - PHPUnit 128/128, 308 assertions.
 
+## Fresh-install fcgid-by-default acceptance: mw6 (2026-04-24)
+
+Closes the loop on yesterday's `feat(plugin): switch MW domains to
+fcgid PHP mode` (commit `3365131`). The wiring was: add
+`ensure_fcgid_mode($d)` to `feature_setup` so every new MW domain
+auto-flips to fcgid via `virtualmin modify-web --mode fcgid`. Yesterday
+proved the hot-patch path (mw1–mw5 retroactively switched). Today's
+acceptance proves the **install pipeline** path: a brand-new domain
+created from scratch lands in fcgid without any manual intervention.
+
+Created `mw6.vibecode.takebesthosting.com` via:
+
+```
+sudo virtualmin create-domain --domain mw6.vibecode.takebesthosting.com \
+  --unix --dir --web --dns --mail --mysql \
+  --virtualmin-microweber --default-features
+```
+
+Verification (no manual `modify-web` ran — every result below is what
+`feature_setup` produced on the first install):
+
+- **PHP mode = fcgid** ✓ (the headline acceptance).
+  `php_sapi_name() = cgi-fcgi` confirmed via probe script.
+  Virtualmin auto-created `/home/mw6/fcgi-bin/php8.{1,4}.fcgi`.
+- Install-script layout invariants (every prior fix still holds):
+  - 0 symlinks inside `public/`
+  - `public/build/` real dir, `public/favicon.ico` real file
+  - `config/` real dir
+  - `bootstrap/app.php` real file (drives `base_path()`)
+  - `userfiles/media/` real dir; `userfiles/templates` +
+    `userfiles/modules` symlinks to shared
+- HTTP under fcgid:
+  - `GET /` = 200, page title = `<title>Installation</title>`
+  - `/favicon.ico` = 200 (no SymLinksIfOwnerMatch 403)
+  - `/build/manifest.json` = 200
+  - `/build/assets/admin-app-b5a12359.js` = 200 (LiveEdit asset path
+    unblocked)
+  - `/admin/live-edit?editmode=y` = 302 (clean auth redirect)
+- Dashboard side: `microweber_installations` row id=7,
+  `status=active`, `installation_type=symlink`; 2 processed
+  webhooks (idempotent feature_setup re-fire from Virtualmin).
+- PHP suite: 128/128, 308 assertions.
+- All 7 simulators green.
+
+mw6 left running alongside mw1–mw5 — the operator's sandbox now has
+six live Microweber sites, all in fcgid mode, all with the full
+admin/LiveEdit path unblocked.
+
 ## Reproducing locally
 
 ```bash
