@@ -1231,6 +1231,91 @@ git push origin v1.1.0
 Operator-only because tagging + push are visible / shared-state
 actions per the autonomous-loop guidance.
 
+## API site provisioning (POST/DELETE /api/domains, 2026-04-24)
+
+Closes the PhyrePanel-parity ask: external clients can now create and
+delete Microweber sites over HTTP, not just observe them.
+
+**New surface** (added to the API-key-protected group in
+`routes/api.php`):
+
+```
+POST   /api/domains              — queue site create (defaults to MW + fcgid)
+DELETE /api/domains/{domain}     — delete site
+```
+
+Plus the existing read-only `GET /api/domains` and
+`GET /api/domains/{domain}`. Auth is the same `X-Api-Key` +
+`X-Api-Secret` header pair the rest of `/api/*` uses.
+
+**Why POST is async (202, queued).** `virtualmin create-domain`
+triggers a system-wide `systemctl restart php8.4-fpm` mid-flight to
+register the new domain's pool. Our dashboard's pool lives inside
+that same `/etc/php/8.4/fpm/pool.d/` tree, so the restart kills any
+in-flight HTTP request → the operator sees nginx 502 even though
+the domain finishes creating in the background. Fix: dispatch
+`App\Jobs\CreateVirtualminDomainJob` to the supervisor-managed
+`mw-queue-worker` (php-cli, untouched by the FPM restart). Controller
+returns `202` with a `check_progress` URL pointing at
+`/api/installations?domain=<new>`; the row appears once the
+plugin's `feature_setup` finishes the install + the dashboard
+webhook fires (typically 30–60 s after dispatch).
+
+DELETE is sync (no FPM restart involved on delete-domain), returns
+404 if the domain doesn't exist, 200 on success.
+
+**Service-layer fix.** `VirtualminCliService::run()` appends `--json`
+to every CLI call, but `virtualmin create-domain` and `delete-domain`
+don't accept the flag and exit non-zero with "Unknown parameter
+--json". Added `executeRawAsArray($program, $params)` — same
+envelope shape (`status`/`output`/`error`/`exit_code`) but no `--json`
+appended. Status is inferred from exit code. Removed the
+`'mode' => 'fcgid'` default that `createDomain()` had been adding
+forever — `create-domain` has no `--mode` flag (PHP execution mode
+is set via `modify-web --mode` after create, which the plugin's
+`ensure_fcgid_mode($d)` already handles).
+
+**Live end-to-end verification:**
+
+```
+POST /api/domains  body={domain: mw8.vibecode.takebesthosting.com,
+                         password: …, description: "Created via API"}
+  → HTTP 202 in 0.8s
+  → {status: ok, message: "Domain create queued",
+     data: {domain, status: accepted, check_progress: …}}
+
+queue worker (php-cli):
+  12:31:47 App\Jobs\CreateVirtualminDomainJob ... RUNNING
+  12:32:58 App\Jobs\CreateVirtualminDomainJob ... 1m 10s DONE
+
+post-completion state:
+  PHP execution mode: fcgid  (plugin's ensure_fcgid_mode auto-flipped)
+  /home/mw8/microweber/      (install-microweber.sh laid it out)
+  curl -sk https://mw8.…/    HTTP 200
+  microweber_installations:  row id=8, status=active, type=symlink
+  virtualmin_webhook_logs:   2 × installed/processed
+  failed_jobs:               0
+
+DELETE /api/domains/mw8.vibecode.takebesthosting.com
+  → HTTP 200, {status: ok, message: "Domain deleted"}
+  mw8 gone from `virtualmin list-domains`; no orphan rows.
+```
+
+**Test coverage** (139 tests / 335 assertions total, +11 since the
+v1.1.0 commit):
+- `tests/Feature/Api/ApiEndpointsTest.php` — 5 new tests:
+  store-requires-auth, store-validates-required, store-rejects-bad-domain,
+  store-dispatches-create-job-with-microweber-defaults,
+  store-honours-with-microweber-false, destroy-requires-auth,
+  destroy-404-when-missing, destroy-calls-cli-and-returns-ok.
+- `tests/Unit/CreateVirtualminDomainJobTest.php` — 3 new tests:
+  handle-calls-create-domain-with-extra-flags,
+  handle-throws-when-cli-returns-error-status,
+  handle-propagates-cli-exception.
+- `tests/Unit/VirtualminCliServiceTest.php` — updated
+  test_create_domain_passes_flags_and_credentials to assert the
+  new contract (no `--json`, no `--mode fcgid`).
+
 ## Reproducing locally
 
 ```bash

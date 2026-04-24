@@ -1,0 +1,76 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Jobs;
+
+use App\Services\VirtualminCliService;
+use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Foundation\Bus\Dispatchable;
+use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Facades\Log;
+use Throwable;
+
+/**
+ * Runs `virtualmin create-domain` from the queue worker (php-cli)
+ * instead of from the request-serving php-fpm process.
+ *
+ * Why a job and not a sync controller call: `virtualmin create-domain`
+ * triggers a system-wide `systemctl restart php8.4-fpm` mid-flight to
+ * register the new domain's pool. Our dashboard's pool lives inside
+ * that same /etc/php/8.4/fpm/pool.d/ tree, so the restart kills any
+ * in-flight HTTP request → 502 Bad Gateway from nginx. Queue workers
+ * run under supervisor as plain `php artisan queue:work` (php-cli),
+ * which is untouched by the FPM restart.
+ *
+ * The job is fire-and-watch: the API client is told the create was
+ * accepted, then polls `/api/installations?domain=…` to see when the
+ * dashboard webhook fires (which happens after the plugin's
+ * `feature_setup` finishes laying out MW + auto-flipping fcgid).
+ */
+class CreateVirtualminDomainJob implements ShouldQueue
+{
+    use Dispatchable;
+    use InteractsWithQueue;
+    use Queueable;
+    use SerializesModels;
+
+    public int $tries = 1;
+    public int $timeout = 600;
+
+    /**
+     * @param array<string, string|bool|int|float> $extra
+     */
+    public function __construct(
+        public string $domain,
+        public string $password,
+        public array  $extra = [],
+    ) {}
+
+    public function handle(VirtualminCliService $virtualmin): void
+    {
+        Log::info("CreateVirtualminDomainJob: starting create-domain for {$this->domain}", [
+            'extra_keys' => array_keys($this->extra),
+        ]);
+
+        try {
+            $result = $virtualmin->createDomain($this->domain, $this->password, $this->extra);
+        } catch (Throwable $e) {
+            Log::error("CreateVirtualminDomainJob: virtualmin CLI threw for {$this->domain}: " . $e->getMessage());
+            throw $e;
+        }
+
+        $status = (string) ($result['status'] ?? 'error');
+        if ($status !== 'success') {
+            $msg = (string) ($result['error'] ?? $result['output'] ?? 'unknown');
+            Log::error("CreateVirtualminDomainJob: create-domain failed for {$this->domain}: {$msg}", [
+                'exit_code' => $result['exit_code'] ?? null,
+            ]);
+            throw new \RuntimeException("create-domain failed: {$msg}");
+        }
+
+        Log::info("CreateVirtualminDomainJob: create-domain succeeded for {$this->domain}");
+    }
+}

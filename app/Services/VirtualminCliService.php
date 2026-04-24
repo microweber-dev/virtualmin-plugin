@@ -183,16 +183,20 @@ class VirtualminCliService
      */
     public function createDomain(string $domain, string $password, array $extra = []): array
     {
+        // Note: virtualmin create-domain does NOT accept --json, so we
+        // skip the run() wrapper (which appends it) and execute the
+        // CLI directly. Same for delete-domain. Status is inferred
+        // from exit code; the textual output gets returned as-is for
+        // the caller's audit log.
         $params = array_merge([
             'domain' => $domain,
             'pass'   => $password,
             'web'    => true,
             'dns'    => true,
             'unix'   => true,
-            'mode'   => 'fcgid',
         ], $extra);
 
-        return $this->run('create-domain', $params);
+        return $this->executeRawAsArray('create-domain', $params);
     }
 
     /**
@@ -200,7 +204,27 @@ class VirtualminCliService
      */
     public function deleteDomain(string $domain): array
     {
-        return $this->run('delete-domain', ['domain' => $domain]);
+        return $this->executeRawAsArray('delete-domain', ['domain' => $domain]);
+    }
+
+    /**
+     * Shell out to a virtualmin subcommand that doesn't support --json
+     * (create-domain, delete-domain, modify-web, etc.) and return a
+     * uniform envelope instead of raw stdout. Status is success/error
+     * based on exit code.
+     *
+     * @param array<string, string|bool|int|float> $params
+     * @return array<string, mixed>
+     */
+    protected function executeRawAsArray(string $program, array $params): array
+    {
+        $result = $this->execute($this->buildArgs($program, $params));
+        return [
+            'status'    => $result->successful() ? 'success' : 'error',
+            'output'    => $result->output(),
+            'error'     => $result->errorOutput(),
+            'exit_code' => $result->exitCode(),
+        ];
     }
 
     // ================================================================

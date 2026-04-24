@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Api;
 
+use App\Jobs\CreateVirtualminDomainJob;
 use App\Models\ApiKey;
 use App\Models\MicroweberInstallation;
 use App\Models\VirtualminWebhookLog;
 use App\Services\VirtualminCliService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Queue;
 use Mockery;
 use Tests\TestCase;
 
@@ -131,6 +133,102 @@ class ApiEndpointsTest extends TestCase
             ->getJson(route('api.domains.show', ['domain' => 'x.example.com']))
             ->assertStatus(502)
             ->assertJsonPath('status', 'error');
+    }
+
+    public function test_domains_store_requires_auth(): void
+    {
+        $this->postJson(route('api.domains.store'), [
+            'domain' => 'unauth.example.com', 'password' => 'Strong123!',
+        ])->assertStatus(401);
+    }
+
+    public function test_domains_store_validates_required_fields(): void
+    {
+        $this->withHeaders($this->authHeaders)
+            ->postJson(route('api.domains.store'), [])
+            ->assertStatus(422)
+            ->assertJsonPath('status', 'error')
+            ->assertJsonStructure(['errors' => ['domain', 'password']]);
+    }
+
+    public function test_domains_store_rejects_invalid_domain_format(): void
+    {
+        $this->withHeaders($this->authHeaders)
+            ->postJson(route('api.domains.store'), [
+                'domain' => 'not a domain', 'password' => 'Strong123!',
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('status', 'error');
+    }
+
+    public function test_domains_store_dispatches_create_job_with_microweber_defaults(): void
+    {
+        Queue::fake();
+
+        $this->withHeaders($this->authHeaders)
+            ->postJson(route('api.domains.store'), [
+                'domain' => 'new.example.com', 'password' => 'Strong123!',
+            ])
+            ->assertStatus(202)
+            ->assertJsonPath('status', 'ok')
+            ->assertJsonPath('data.domain', 'new.example.com')
+            ->assertJsonPath('data.status', 'accepted');
+
+        Queue::assertPushed(CreateVirtualminDomainJob::class, function ($job) {
+            return $job->domain === 'new.example.com'
+                && $job->password === 'Strong123!'
+                && ($job->extra['virtualmin-microweber'] ?? null) === true
+                && ($job->extra['default-features']     ?? null) === true
+                && ($job->extra['mail']                 ?? null) === true
+                && ($job->extra['mysql']                ?? null) === true;
+        });
+    }
+
+    public function test_domains_store_honours_with_microweber_false_flag(): void
+    {
+        Queue::fake();
+
+        $this->withHeaders($this->authHeaders)
+            ->postJson(route('api.domains.store'), [
+                'domain' => 'plain.example.com', 'password' => 'Strong123!',
+                'with_microweber' => false,
+            ])
+            ->assertStatus(202);
+
+        Queue::assertPushed(CreateVirtualminDomainJob::class, function ($job) {
+            return ! array_key_exists('virtualmin-microweber', $job->extra);
+        });
+    }
+
+    public function test_domains_destroy_requires_auth(): void
+    {
+        $this->deleteJson(route('api.domains.destroy', ['domain' => 'x.example.com']))
+            ->assertStatus(401);
+    }
+
+    public function test_domains_destroy_404s_when_domain_missing(): void
+    {
+        $cli = Mockery::mock(VirtualminCliService::class);
+        $cli->shouldReceive('getDomain')->once()->with('gone.example.com')->andReturn(null);
+        $this->app->instance(VirtualminCliService::class, $cli);
+
+        $this->withHeaders($this->authHeaders)
+            ->deleteJson(route('api.domains.destroy', ['domain' => 'gone.example.com']))
+            ->assertStatus(404);
+    }
+
+    public function test_domains_destroy_calls_cli_and_returns_ok(): void
+    {
+        $cli = Mockery::mock(VirtualminCliService::class);
+        $cli->shouldReceive('getDomain')->once()->with('bye.example.com')->andReturn(['domain' => 'bye.example.com']);
+        $cli->shouldReceive('deleteDomain')->once()->with('bye.example.com')->andReturn(['status' => 'success']);
+        $this->app->instance(VirtualminCliService::class, $cli);
+
+        $this->withHeaders($this->authHeaders)
+            ->deleteJson(route('api.domains.destroy', ['domain' => 'bye.example.com']))
+            ->assertOk()
+            ->assertJsonPath('status', 'ok')
+            ->assertJsonPath('data.domain', 'bye.example.com');
     }
 
     public function test_webhook_logs_index_returns_newest_first_and_filters(): void

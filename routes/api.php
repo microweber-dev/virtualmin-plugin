@@ -57,9 +57,15 @@ Route::middleware(ApiKeyMiddleware::class)->group(function () {
     Route::get('/installations',       [InstallationsController::class, 'index'])->name('api.installations.index');
     Route::get('/installations/{id}',  [InstallationsController::class, 'show'])->whereNumber('id')->name('api.installations.show');
 
-    // Virtualmin domains — read-only view via the CLI service.
-    Route::get('/domains',             [DomainsController::class, 'index'])->name('api.domains.index');
-    Route::get('/domains/{domain}',    [DomainsController::class, 'show'])->where('domain', '[A-Za-z0-9.\-]+')->name('api.domains.show');
+    // Virtualmin domains — read + write via the CLI service. Mirrors
+    // PhyrePanel's hosting-subscription CRUD surface so external
+    // tooling can provision MW sites over HTTP. POST defaults to
+    // `with_microweber=true` so the plugin's `feature_setup` runs
+    // install-microweber.sh + auto-fcgid + dashboard webhook in turn.
+    Route::get   ('/domains',          [DomainsController::class, 'index'  ])->name('api.domains.index');
+    Route::post  ('/domains',          [DomainsController::class, 'store'  ])->name('api.domains.store');
+    Route::get   ('/domains/{domain}', [DomainsController::class, 'show'   ])->where('domain', '[A-Za-z0-9.\-]+')->name('api.domains.show');
+    Route::delete('/domains/{domain}', [DomainsController::class, 'destroy'])->where('domain', '[A-Za-z0-9.\-]+')->name('api.domains.destroy');
 
     // Webhook audit log tail — for ops tooling.
     Route::get('/webhook-logs',        [WebhookLogsController::class, 'index'])->name('api.webhook-logs.index');

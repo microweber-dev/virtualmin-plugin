@@ -138,11 +138,16 @@ class VirtualminCliServiceTest extends TestCase
     public function test_create_domain_passes_flags_and_credentials(): void
     {
         Process::fake([
-            '*create-domain*' => Process::result(output: '{}', exitCode: 0),
+            '*create-domain*' => Process::result(output: 'All done!', exitCode: 0),
         ]);
 
         $svc = new VirtualminCliService();
-        $svc->createDomain('new.test', 's3cr3t');
+        $result = $svc->createDomain('new.test', 's3cr3t');
+
+        // create-domain does not accept --json, so the service uses
+        // executeRawAsArray and infers status from exit code.
+        $this->assertSame('success', $result['status']);
+        $this->assertStringContainsString('All done!', $result['output']);
 
         Process::assertRan(function ($process) {
             $cmd = is_array($process->command)
@@ -157,9 +162,7 @@ class VirtualminCliServiceTest extends TestCase
                 && str_contains($cmd, '--web')
                 && str_contains($cmd, '--dns')
                 && str_contains($cmd, '--unix')
-                && str_contains($cmd, '--mode')
-                && str_contains($cmd, 'fcgid')
-                && str_contains($cmd, '--json');
+                && ! str_contains($cmd, '--json');
         });
     }
 
