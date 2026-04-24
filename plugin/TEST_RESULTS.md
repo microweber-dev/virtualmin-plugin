@@ -1510,6 +1510,39 @@ PHP mode `fcgid` — the full per-call-override chain
 (`template`→scratch file→plugin→install→webhook→dashboard row)
 verified in one command.
 
+## Back-to-back sites via the client — mw11 + mw12 (2026-04-24)
+
+Exercised `scripts/api-client-test.sh` twice in sequence to prove the
+client can drive multi-site provisioning. Each run used a distinct
+template so the per-call override is visible in the result:
+
+```
+bash scripts/api-client-test.sh --domain mw11.…takebesthosting.com \
+    --template default  --language en --poll-timeout 240
+
+bash scripts/api-client-test.sh --domain mw12.…takebesthosting.com \
+    --template business --language bg --poll-timeout 240
+```
+
+Post-run state:
+
+| id | domain_name                              | installation_type | template | status |
+|----|------------------------------------------|-------------------|----------|--------|
+| 12 | mw11.vibecode.takebesthosting.com        | symlink           | default  | active |
+| 13 | mw12.vibecode.takebesthosting.com        | symlink           | business | active |
+
+Both sites PHP mode `fcgid`, both `GET /` = 200.
+
+**Failure mode surfaced + fixed on the way.** The second run's step-2
+auth check (`GET /api/domains`) got a transient 502: Virtualmin's
+`create-domain` restarts `php8.4-fpm` system-wide to register the
+new pool, and back-to-back runs can catch the dashboard's pool
+mid-reload. Added a 3-attempt / 5-s-backoff retry loop to step 2
+in `scripts/api-client-test.sh` — 502/503 are treated as transient,
+401 stays fatal on the first try (bad creds won't change). The
+polling step 4 already retried on transient status; this brings
+the auth check in line with the same resilience model.
+
 ## Reproducing locally
 
 ```bash

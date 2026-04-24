@@ -142,14 +142,31 @@ ok "dashboard reachable (service=$svc version=$ver)"
 # --------------------------------------------------------------
 # 2. Credential check: GET /domains
 # --------------------------------------------------------------
+# Virtualmin restarts php8.4-fpm system-wide when create-domain
+# registers a new pool; back-to-back client runs can catch the
+# dashboard's pool mid-reload, so retry transient 502s up to 3x
+# with a 5s backoff. 401 (auth) stays fatal on the first try —
+# retrying won't change bad creds.
 step "2. Auth check — GET $BASE/domains"
-resp=$(http_request GET "$BASE/domains")
-split_resp "$resp"
-case "$status" in
-    200) ok "credentials accepted" ;;
-    401) fail "401 Unauthorized — check --key / --secret" ;;
-    *)   fail "unexpected status $status, body: $body" ;;
-esac
+auth_status=""
+for attempt in 1 2 3; do
+    resp=$(http_request GET "$BASE/domains")
+    split_resp "$resp"
+    auth_status="$status"
+    case "$status" in
+        200) ok "credentials accepted"; break ;;
+        401) fail "401 Unauthorized — check --key / --secret" ;;
+        502|503)
+            if (( attempt < 3 )); then
+                warn "transient $status from upstream (attempt $attempt/3) — retrying in 5s"
+                sleep 5
+                continue
+            fi
+            fail "persistent $status after 3 attempts — is php-fpm healthy?"
+            ;;
+        *)   fail "unexpected status $status, body: $body" ;;
+    esac
+done
 
 # --------------------------------------------------------------
 # 3. Create the site
