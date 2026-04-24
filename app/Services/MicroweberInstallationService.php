@@ -64,6 +64,21 @@ class MicroweberInstallationService
         $language    = (string) ($extras['language']
             ?? config('virtualmin.default_language', 'en'));
         $appVersion  = (string) ($extras['app_version'] ?? 'latest');
+        $template    = isset($extras['template']) && $extras['template'] !== ''
+            ? (string) $extras['template']
+            : null;
+
+        $attributes = [
+            'system_username'   => $user,
+            'home_directory'    => $home,
+            'installation_path' => $installPath,
+            'app_version'       => $appVersion,
+            'installation_type' => $installType,
+            'status'            => MicroweberInstallation::STATUS_ACTIVE,
+        ];
+        if ($template !== null) {
+            $attributes['template'] = $template;
+        }
 
         // Upsert — the operator can re-fire an install webhook
         // (disable + re-enable the feature) without duplicating rows.
@@ -71,14 +86,7 @@ class MicroweberInstallationService
         // the log line below for ops visibility.
         $installation = MicroweberInstallation::updateOrCreate(
             ['domain_name' => $domain],
-            [
-                'system_username'   => $user,
-                'home_directory'    => $home,
-                'installation_path' => $installPath,
-                'app_version'       => $appVersion,
-                'installation_type' => $installType,
-                'status'            => MicroweberInstallation::STATUS_ACTIVE,
-            ],
+            $attributes,
         );
 
         $sharedPath = (string) config('virtualmin.shared_mw_path', '/usr/share/microweber/latest');
@@ -90,6 +98,7 @@ class MicroweberInstallationService
             'install_type'  => $installType,
             'db_driver'     => $dbDriver,
             'language'      => $language,
+            'template'      => $template,
             'installation'  => $installation->id,
             'was_recently'  => $installation->wasRecentlyCreated ? 'created' : 'updated',
         ]);

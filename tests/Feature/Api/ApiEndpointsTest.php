@@ -184,6 +184,54 @@ class ApiEndpointsTest extends TestCase
         });
     }
 
+    public function test_domains_store_writes_per_call_override_file(): void
+    {
+        Queue::fake();
+        $path = '/tmp/mw-virtualmin-overrides/tpl.example.com.txt';
+        @unlink($path);
+
+        $this->withHeaders($this->authHeaders)
+            ->postJson(route('api.domains.store'), [
+                'domain'       => 'tpl.example.com',
+                'password'     => 'Strong123!',
+                'template'     => 'business',
+                'language'     => 'bg',
+                'install_type' => 'standalone',
+                'db_driver'    => 'mysql',
+            ])
+            ->assertStatus(202);
+
+        $this->assertFileExists($path);
+        $lines = file_get_contents($path);
+        $this->assertStringContainsString('template=business', $lines);
+        $this->assertStringContainsString('language=bg', $lines);
+        $this->assertStringContainsString('install_type=standalone', $lines);
+        $this->assertStringContainsString('db_driver=mysql', $lines);
+
+        @unlink($path);
+    }
+
+    public function test_domains_store_rejects_invalid_template_slug(): void
+    {
+        $this->withHeaders($this->authHeaders)
+            ->postJson(route('api.domains.store'), [
+                'domain' => 'bad.example.com', 'password' => 'Strong123!',
+                'template' => 'has spaces!',
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('errors.template.0', 'The template field format is invalid.');
+    }
+
+    public function test_domains_store_rejects_bad_install_type(): void
+    {
+        $this->withHeaders($this->authHeaders)
+            ->postJson(route('api.domains.store'), [
+                'domain' => 'bad.example.com', 'password' => 'Strong123!',
+                'install_type' => 'bogus',
+            ])
+            ->assertStatus(422);
+    }
+
     public function test_domains_store_honours_with_microweber_false_flag(): void
     {
         Queue::fake();

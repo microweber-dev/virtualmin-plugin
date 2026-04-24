@@ -108,6 +108,19 @@ sub plan_setting {
     return $fallback unless defined($key) && length($key);
     return $fallback unless $key =~ /^(install_type|db_driver|language|template)$/;
 
+    # 0. Per-call override via a scratch file. The dashboard API
+    # writes `/tmp/mw-virtualmin-overrides/<domain>.txt` before
+    # dispatching `virtualmin create-domain`, with `key=value` pairs,
+    # so external callers can pick an MW template/language/db/install
+    # type per request without pre-creating a plan for every option.
+    # (Virtualmin's own `--field-<name>` mechanism requires fields to
+    # be pre-registered as custom fields; per-plugin overrides aren't
+    # supported there.) File is read once and cached per-request.
+    if (ref($d) eq 'HASH' && $d->{'dom'}) {
+        my $override = _api_override($d->{'dom'}, $key);
+        return $override if defined($override) && $override ne '';
+    }
+
     # 1. Template-level: load the template associated with this domain.
     if (ref($d) eq 'HASH' && $d->{'template'}) {
         my $tmpl;
@@ -124,6 +137,39 @@ sub plan_setting {
 
     # 3. Hardcoded caller default.
     return $fallback;
+}
+
+our $MW_API_OVERRIDE_DIR = '/tmp/mw-virtualmin-overrides';
+
+# Read a single override value for $domain / $key from the scratch
+# override file. Returns undef when the file or the key is absent.
+# Per-process cache keyed by domain so plan_setting() calls for
+# (domain, template), (domain, language), etc. only stat/read once.
+{
+    my %_cache;
+    sub _api_override {
+        my ($domain, $key) = @_;
+        return undef unless $domain;
+
+        if (!exists $_cache{$domain}) {
+            my %h;
+            my $path = "$MW_API_OVERRIDE_DIR/$domain.txt";
+            if (-r $path) {
+                if (open(my $fh, '<', $path)) {
+                    while (my $line = <$fh>) {
+                        chomp $line;
+                        next if $line =~ /^\s*(#|$)/;
+                        if ($line =~ /^([a-z_]+)=(.*)$/) {
+                            $h{$1} = $2;
+                        }
+                    }
+                    close($fh);
+                }
+            }
+            $_cache{$domain} = \%h;
+        }
+        return $_cache{$domain}->{$key};
+    }
 }
 
 # --------------------------------------------------------------

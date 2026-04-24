@@ -1357,6 +1357,96 @@ Two new unit tests pin both shapes
 PHP suite: 141 tests / 338 assertions — +2 from the new
 getDomain coverage.
 
+## Per-call MW overrides via API (template/language/db/install_type, 2026-04-24)
+
+Closes the "test the API with select template" ask. POST /api/domains
+now accepts `template`, `language`, `install_type`, `db_driver` as
+per-request overrides, and each one actually takes effect on the
+installed site — not just docs/validation decoration.
+
+**Design: scratch-file handoff.** First tried Virtualmin's native
+`--field-<name> <value>` CLI flag but it requires the field to be
+pre-registered as a Virtualmin custom field ("Custom field
+mw_template does not exist"). Pivoted to a per-domain scratch file:
+
+1. Dashboard API writes `/tmp/mw-virtualmin-overrides/<domain>.txt`
+   (key=value lines, one per override) before dispatching the
+   `virtualmin create-domain` job.
+2. Plugin's `plan_setting($d, $key, $fallback)` adds a new
+   priority-0 lookup: if the scratch file has the key, return it.
+   Existing priority chain (template hash → module config →
+   caller fallback) unchanged.
+3. File is read once per-process (cached by domain) so repeat
+   `plan_setting` calls during one feature_setup don't stat/open
+   it four times.
+
+**Controller changes** (`app/Http/Controllers/Api/DomainsController.php`):
+- Validation: `template` (`[a-z0-9_-]+`, ≤64 chars), `language`
+  (`[a-z]{2}(_[A-Z]{2})?`, ≤8 chars), `install_type`
+  (`in:symlink,standalone`), `db_driver` (`in:sqlite,mysql`).
+- On store, writes any provided overrides to the scratch file via
+  `writeOverrideFile($domain, $overrides)`, then dispatches the job
+  as before. The job itself doesn't need to know — the plugin
+  reads the file from within feature_setup.
+
+**Plugin change** (`plugin/virtualmin-microweber-lib.pl`):
+- New `$MW_API_OVERRIDE_DIR = '/tmp/mw-virtualmin-overrides'`.
+- New `_api_override($domain, $key)` helper with a per-process
+  cache.
+- `plan_setting` now checks this helper before the existing
+  template-hash / module-config / fallback chain.
+
+**Dashboard bug fixed on the way** (`app/Services/MicroweberInstallationService.php::onDomainCreated`):
+- The webhook's `template` extra was being logged but not persisted
+  to the `template` column of `microweber_installations`. Added
+  to the `updateOrCreate` attributes (only when non-empty so
+  existing rows aren't clobbered back to NULL on idempotent
+  re-fires).
+
+**Live end-to-end acceptance on mw9.vibecode.takebesthosting.com:**
+
+```
+POST /api/domains
+body: {"domain":"mw9.…","password":"…","template":"business",
+       "language":"bg","install_type":"symlink","db_driver":"sqlite"}
+→ 202 Accepted
+
+/tmp/mw-virtualmin-overrides/mw9.….txt:
+  template=business
+  language=bg
+  install_type=symlink
+  db_driver=sqlite
+
+queue worker runs create-domain (1m+ — FPM restart mid-flight,
+unaffected because php-cli).
+
+Plugin feature_setup:
+  plan_setting($d, 'template')    → 'business'  (from scratch file)
+  plan_setting($d, 'language')    → 'bg'        (from scratch file)
+  plan_setting($d, 'db_driver')   → 'sqlite'    (from scratch file)
+  plan_setting($d, 'install_type') → 'symlink'  (from scratch file)
+
+webhook payload (verified in virtualmin_webhook_logs.payload):
+  {"template":"business","language":"bg","db_driver":"sqlite",
+   "install_type":"symlink", ...}
+
+dashboard row (verified in microweber_installations):
+  id=10, template='business', installation_type='symlink',
+  status='active'
+```
+
+`php_sapi_name()` stayed `cgi-fcgi`, `/admin/live-edit?editmode=y`
+stayed 302, `GET /` = 200, `<title>Installation</title>` renders.
+Every prior install-layout invariant still holds.
+
+**Test coverage** (144 tests / 347 assertions):
+- `test_domains_store_writes_per_call_override_file` — POST writes
+  the expected `key=value` file and 202s.
+- `test_domains_store_rejects_invalid_template_slug` — validator
+  blocks `template=has spaces!`.
+- `test_domains_store_rejects_bad_install_type` — validator blocks
+  `install_type=bogus`.
+
 ## Reproducing locally
 
 ```bash

@@ -81,6 +81,14 @@ class DomainsController extends ApiController
             'unix'             => ['nullable', 'boolean'],
             'dir'              => ['nullable', 'boolean'],
             'default_features' => ['nullable', 'boolean'],
+            // Per-call MW overrides. Forwarded via Virtualmin's
+            // --field-<name> mechanism so the plugin's plan_setting()
+            // picks them up as the topmost priority (above per-plan
+            // defaults + module config).
+            'template'         => ['nullable', 'string', 'max:64', 'regex:/^[a-z0-9_\-]+$/i'],
+            'language'         => ['nullable', 'string', 'max:8',  'regex:/^[a-z]{2}(_[A-Z]{2})?$/'],
+            'install_type'     => ['nullable', 'in:symlink,standalone'],
+            'db_driver'        => ['nullable', 'in:sqlite,mysql'],
         ]);
 
         if ($v->fails()) {
@@ -107,12 +115,29 @@ class DomainsController extends ApiController
             $extra['desc'] = $desc;
         }
 
+        // Per-call MW overrides → written to
+        // /tmp/mw-virtualmin-overrides/<domain>.txt. The plugin's
+        // plan_setting() reads this file as the topmost priority
+        // before falling through to per-plan/module defaults.
+        // (Virtualmin's native --field-<name> requires the field to
+        // be pre-registered as a custom field, so it can't be used
+        // for ad-hoc per-plugin overrides.)
+        $overrides = [];
+        foreach (['template', 'language', 'install_type', 'db_driver'] as $key) {
+            if ($val = $request->input($key)) {
+                $overrides[$key] = (string) $val;
+            }
+        }
+        $domain = $request->string('domain')->toString();
+        if ($overrides !== []) {
+            $this->writeOverrideFile($domain, $overrides);
+        }
+
         // Dispatch via the queue worker (php-cli) instead of running
         // sync. `virtualmin create-domain` triggers a system-wide
         // php-fpm restart mid-flight to register the new pool, which
         // would kill our HTTP request → 502. The supervisor-managed
         // queue worker is on php-cli and survives that restart.
-        $domain = $request->string('domain')->toString();
         CreateVirtualminDomainJob::dispatch($domain, $request->string('password')->toString(), $extra);
 
         return $this->ok(
@@ -124,6 +149,33 @@ class DomainsController extends ApiController
                 'note'           => 'Poll the check_progress URL; the dashboard records a microweber_installations row once the plugin webhook fires (typically 30-60s after dispatch).',
             ],
             202,
+        );
+    }
+
+    /**
+     * Write the per-call MW override file the plugin's plan_setting()
+     * reads. Key=value lines, one per override. The plugin limits
+     * keys to install_type|db_driver|language|template so bogus keys
+     * can't be injected.
+     *
+     * @param array<string, string> $overrides
+     */
+    protected function writeOverrideFile(string $domain, array $overrides): void
+    {
+        $dir = '/tmp/mw-virtualmin-overrides';
+        if (!is_dir($dir)) {
+            @mkdir($dir, 0755, true);
+        }
+        // Escape $domain defensively — validator already restricts it
+        // to [a-z0-9.\-]+ but belt-and-braces.
+        $safe = preg_replace('/[^a-z0-9.\-]/i', '', $domain);
+        $lines = [];
+        foreach ($overrides as $k => $v) {
+            $lines[] = $k . '=' . $v;
+        }
+        @file_put_contents(
+            $dir . '/' . $safe . '.txt',
+            implode("\n", $lines) . "\n",
         );
     }
 
