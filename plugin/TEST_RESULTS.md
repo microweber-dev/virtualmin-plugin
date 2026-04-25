@@ -2009,6 +2009,80 @@ tests added — the existing `test_read_commands_pass_json_flag` /
 the 268a7e --json-policy audit already pin the JSON-mode contract
 that `ensure_fcgid_mode` depends on).
 
+## Out-of-scope task triage — e64d3c (2026-04-25)
+
+[task-2026-04-25-e64d3c] asked for a search input ("icon → click →
+live-search box") to be added to the sidebar that expands JSON
+sections, applied to the styles list — see the attachment at
+`.autodev/messages/attachments/task-2026-04-25-e64d3c/paste-1777137714795.png`.
+
+### Triage finding
+
+The sidebar in the screenshot is the **Microweber CMS frontend
+live-edit panel** ("Template settings" → "PREDEFINED STYLES" /
+"FULL STYLES" → cards labelled "MODERN MINIMAL", "BOLD CORPORATE",
+"CREATIVE AGENCY", "ELEGANT SERIF", etc.). This UI is rendered by
+Microweber's bundled `live-edit-app-*.js`, which lives in the
+shared install at `/usr/share/microweber/latest/public/build`.
+
+This Virtualmin plugin **does not own** that UI. We symlink the
+shared `public/build` tree into each per-domain install
+(`plugin/scripts/install-microweber.sh:131-133` explicitly
+documents *why* we symlink-not-copy: the build manifest and
+JS bundles are versioned together and duplicating them would break
+both the Filament admin panel and the LiveEdit overlay).
+
+Searched the entire repo for related strings — **zero matches**:
+
+- `MODERN MINIMAL`, `BOLD CORPORATE`, `CREATIVE AGENCY`, `ELEGANT SERIF`
+- `Template settings`, `PREDEFINED STYLES`, `FULL STYLES`, `Back to styles`
+- `sjon`, `json sections`, `styles picker`, `templates picker`
+
+### Why we can't ship this from here
+
+Three reasons, in order of severity:
+
+1. **Wrong codebase.** The DOM, event handlers, and React/Vue
+   component tree for this sidebar live in
+   `microweber/microweber`, not in `microweber/virtualmin-plugin`.
+   The right contributor surface is upstream.
+2. **Symlink, not copy.** Per `install-microweber.sh`, the
+   `public/build` assets are symlinked. There is no per-install
+   override hook a plugin could safely write into.
+3. **Update fragility.** Even if we hijacked the install script
+   to overlay a custom JS shim, the next MW package upgrade
+   (`microweber-cli update` or apt) would either clobber it or
+   render it incompatible with a re-bundled `live-edit-app-*.js`.
+
+### Suggested upstream issue
+
+```
+Title:  Live-edit sidebar — search input for the styles list
+
+Body:
+The right-side "Template settings" panel has two sub-pages
+(PREDEFINED STYLES and FULL STYLES) that show a long vertical
+list of style cards (MODERN MINIMAL, BOLD CORPORATE, CREATIVE
+AGENCY, ELEGANT SERIF, …). On a site with a lot of available
+styles this gets unwieldy.
+
+Request: add a search-affordance — show a magnifying-glass icon
+in the panel header; clicking it expands an input field that
+live-filters the styles list as the user types (case-insensitive
+substring match against the card label).
+
+Same affordance would also help on every other JSON-section
+sidebar that uses the same long-list pattern.
+```
+
+File at: https://github.com/microweber/microweber/issues
+
+### Verdict
+
+No code changes in this repository. Task closed as out-of-scope
+with a clear pointer to the upstream repo so it can be re-filed
+where it can actually land.
+
 ## Reproducing locally
 
 ```bash
