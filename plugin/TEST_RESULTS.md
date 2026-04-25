@@ -1619,6 +1619,30 @@ Full lifecycle passed: create → modify → disable → enable → terminate
 Post-run state: `microweber_installations` count 0, `failed_jobs`
 count 0, `mw13` gone from `virtualmin list-domains --name-only`.
 
+## Live lifecycle cross-check matrix — mw14 (2026-04-25)
+
+Closes [task-2026-04-25-life01]. Walked the full API lifecycle on
+`mw14.vibecode.takebesthosting.com` and verified each step on the
+**Virtualmin side**, not just the API response — so future
+regressions in the controller→CLI→Virtualmin path show up here even
+when the controller still returns 200.
+
+| Step    | API status | Virtualmin cross-check                          | Expected | Got |
+|---------|------------|--------------------------------------------------|----------|-----|
+| CREATE  | 202 (queued) | `list-domains --domain mw14.… --multiline` `Description:` line | `Initial create (life01)` | `Initial create (life01)` ✓ |
+| PATCH   | 200 (after retry on 502 from FPM mid-restart) | `list-domains` `Description:` line | `Cross-check description (life01)` | `Cross-check description (life01)` ✓ |
+| DISABLE | 200 | `list-domains --disabled --name-only` count for mw14 | 1 | 1 ✓ |
+| ENABLE  | 200 | `list-domains --disabled --name-only` count → `--enabled --name-only` count | 0 / 1 | 0 / 1 ✓ |
+| DELETE  | 200 | `list-domains --name-only` count for mw14 | 0 | 0 ✓ |
+
+**Probe correction noted on the way.** First attempt grepped
+`--multiline` for `Disabled?:`, but Virtualmin only emits that field
+when the domain *is* disabled — there's no symmetric "Enabled" line
+on an active domain. The supported way to check is the
+`--disabled` / `--enabled` filter on `list-domains --name-only`,
+which returns the matching domain set. Test plan + future
+verifications use that filter.
+
 ## Reproducing locally
 
 ```bash
