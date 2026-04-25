@@ -1679,6 +1679,33 @@ that should always flip to `processed` or `failed`).
 
 PHP suite: 151 tests / 363 assertions (+1 from the cleanup test).
 
+## PATCH edge cases live — mw16 (2026-04-25)
+
+Closes [task-2026-04-25-life03]. Exercised every PATCH path
+separately on a fresh `mw16.vibecode.takebesthosting.com`, each
+with a Virtualmin-side cross-check, and verified the two
+documented error responses fire live (not just under PHPUnit
+mocks).
+
+| # | Body                                       | API     | Virtualmin cross-check                               | Result |
+|---|--------------------------------------------|---------|------------------------------------------------------|--------|
+| 1 | `{"description":"Description-only PATCH"}` | 200     | `--multiline` `Description:` line matches            | ✓ PASS |
+| 2 | `{"plan":"microweber"}`                    | 200     | `--multiline` `Plan:` line = `microweber`            | ✓ PASS |
+| 3 | `{"password":"NewPw…"}`                    | 200     | `--multiline` `Hashed password:` line changed        | ✓ PASS |
+| 4 | `{}`                                       | **400** | `"No changes provided (allowed: description, plan, password)"` | ✓ PASS |
+| 5 | `{"description":"<300 chars>"}`            | **422** | validator: `description … must not be greater than 255 characters` | ✓ PASS |
+
+**Pre-test plan inventory** confirmed two plans available
+(`Default Plan` + `microweber`), so the plan-only PATCH had a real
+target to switch to.
+
+The password cross-check is intentionally indirect (compare hash
+before/after) rather than `sudo -u <user>` SSH probe — Virtualmin
+stores yescrypt hashes in the multiline output, and a hash change
+proves the underlying `/etc/shadow` write happened. SSH probing
+would require a live SSH daemon willing to accept password auth,
+which Virtualmin's default config disables.
+
 ## Reproducing locally
 
 ```bash
