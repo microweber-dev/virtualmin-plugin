@@ -1643,6 +1643,42 @@ on an active domain. The supported way to check is the
 which returns the matching domain set. Test plan + future
 verifications use that filter.
 
+## Cleanup audit + scratch-override leak fix — mw15 (2026-04-25)
+
+Closes [task-2026-04-25-life02]. Ran a fresh lifecycle on
+`mw15.vibecode.takebesthosting.com` and asserted ZERO orphans
+across five surfaces after the DELETE step. **Found the predicted
+leak**: `DomainsController::destroy` left
+`/tmp/mw-virtualmin-overrides/<domain>.txt` on disk. A subsequent
+re-create of the same name would have picked up stale settings.
+
+**Fix:** added `removeOverrideFile($domain)` to
+`app/Http/Controllers/Api/DomainsController.php`, called at the end
+of `destroy()` after the CLI delete succeeds. Best-effort `@unlink`
+— a stale file shouldn't mask a real delete success, so we don't
+let an unlink failure flip the response. New PHPUnit test
+`test_domains_destroy_cleans_up_override_scratch_file` pins the
+behaviour.
+
+**Re-run audit on mw15 after the fix** — all six checks PASS:
+
+| # | Surface                          | Expected     | Got |
+|---|----------------------------------|--------------|-----|
+| a | `microweber_installations` row    | 0            | 0 ✓ |
+| b | `virtualmin_webhook_logs.status='received'` | 0 (only audit-trail rows allowed) | 0 ✓ |
+| c | `/home/mw15` directory            | absent       | absent ✓ |
+| d | `/tmp/mw-virtualmin-overrides/mw15…txt` | absent | absent ✓ |
+| e | `jobs` row count                  | 0            | 0 ✓ |
+| f | `failed_jobs` row count           | 0            | 0 ✓ |
+
+The webhook_logs table intentionally retains the
+`installed/processed` (×2) + `deleted/processed` (×2) rows after
+DELETE — that's the audit trail, not an orphan. The leak check
+specifically looks for rows still in `received` (transition state
+that should always flip to `processed` or `failed`).
+
+PHP suite: 151 tests / 363 assertions (+1 from the cleanup test).
+
 ## Reproducing locally
 
 ```bash

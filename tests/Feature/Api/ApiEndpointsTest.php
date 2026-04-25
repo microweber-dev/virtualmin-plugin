@@ -368,6 +368,26 @@ class ApiEndpointsTest extends TestCase
             ->assertJsonPath('data.domain', 'bye.example.com');
     }
 
+    public function test_domains_destroy_cleans_up_override_scratch_file(): void
+    {
+        $domain = 'cleanup.example.com';
+        $path   = '/tmp/mw-virtualmin-overrides/' . $domain . '.txt';
+        @mkdir('/tmp/mw-virtualmin-overrides', 0755, true);
+        file_put_contents($path, "template=business\nlanguage=bg\n");
+        $this->assertFileExists($path);
+
+        $cli = Mockery::mock(VirtualminCliService::class);
+        $cli->shouldReceive('getDomain')->once()->andReturn(['domain' => $domain]);
+        $cli->shouldReceive('deleteDomain')->once()->andReturn(['status' => 'success']);
+        $this->app->instance(VirtualminCliService::class, $cli);
+
+        $this->withHeaders($this->authHeaders)
+            ->deleteJson(route('api.domains.destroy', ['domain' => $domain]))
+            ->assertOk();
+
+        $this->assertFileDoesNotExist($path, 'destroy() should remove the per-call override scratch file');
+    }
+
     public function test_webhook_logs_index_returns_newest_first_and_filters(): void
     {
         VirtualminWebhookLog::create([

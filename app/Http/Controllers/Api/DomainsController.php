@@ -272,6 +272,19 @@ class DomainsController extends ApiController
         return $this->ok("Domain {$action}d", ['domain' => $domain, 'action' => $action]);
     }
 
+    /**
+     * Remove the per-domain scratch override file (best-effort —
+     * never let a stale file mask a real delete success).
+     */
+    protected function removeOverrideFile(string $domain): void
+    {
+        $safe = preg_replace('/[^a-z0-9.\-]/i', '', $domain);
+        $path = '/tmp/mw-virtualmin-overrides/' . $safe . '.txt';
+        if (is_file($path)) {
+            @unlink($path);
+        }
+    }
+
     public function destroy(string $domain): JsonResponse
     {
         try {
@@ -298,6 +311,12 @@ class DomainsController extends ApiController
                 ['result' => $result],
             );
         }
+
+        // Clean up the per-call override scratch file so the next
+        // create with the same name doesn't pick up stale settings.
+        // The plugin caches reads per-process, but a fresh queue
+        // worker invocation re-reads the file from disk.
+        $this->removeOverrideFile($domain);
 
         return $this->ok('Domain deleted', ['domain' => $domain]);
     }
