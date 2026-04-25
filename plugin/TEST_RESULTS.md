@@ -1840,6 +1840,75 @@ json.load` dependency for no benefit. Kept as-is.
   performed, so future maintainers see why the asymmetry
   exists.
 
+## Filament Delete + Edit-.env actions — mw18 live verification (2026-04-25)
+
+Closes [task-2026-04-25-fil01], [task-2026-04-25-fil02],
+[task-2026-04-25-fil03]. Adds the two row-level Filament actions
+the operator asked for, each routed through the same code paths
+as the corresponding API operations.
+
+### What shipped
+
+**Delete action.** Per-row "Delete domain" button in the
+Installations resource, with a confirmation modal. Dispatches
+new `App\Jobs\DeleteVirtualminDomainJob` (mirrors
+`CreateVirtualminDomainJob`'s queue-the-FPM-restart pattern), then
+shows a Filament Notification with the ETA. Job cleans up the
+per-domain scratch override file post-success — same shape as the
+sync `DomainsController::destroy` cleanup added in life02.
+
+**Edit .env action.** Per-row button opens a 4xl modal showing the
+on-disk `/home/<user>/microweber/.env` in a monospace Textarea
+(20 rows), Save runs the new `App\Services\InstallationEnvFile::write`.
+The write goes through a temp-file → `sudo chown <user>:<user>` →
+`sudo chmod 644` → `sudo mv -f` chain in a single sudo invocation
+so a partial failure leaves the `.tmp` file behind for inspection
+rather than corrupting the running site (rename(2) is atomic on
+the same filesystem).
+
+Read returns `''` when the .env doesn't exist yet (MW not yet
+through its setup wizard) — handled at the service layer so the
+modal opens cleanly with an empty Textarea instead of throwing.
+
+### Live verification on mw18
+
+```
+Stage 1: API CREATE mw18.vibecode.takebesthosting.com → row id=22
+Stage 2: InstallationEnvFile::write (the same call Filament makes)
+  before write: 239 bytes
+  appended:     FIL03_TEST_VAR=hello-from-filament
+  after write — FIL03_TEST_VAR present: YES ✓
+  on-disk:      /home/mw18/microweber/.env contains FIL03_TEST_VAR
+  ownership:    owner=mw18 group=mw18 mode=644 ✓
+Stage 3: DeleteVirtualminDomainJob::dispatch (same dispatch Filament makes)
+  queue worker ran delete-domain in the background
+  mw18 gone from `virtualmin list-domains --name-only` ✓
+Stage 4: orphan audit (same 6-surface matrix as life02)
+  installations row:    0 ✓
+  webhook_logs received: 0 ✓
+  /home/mw18:           absent ✓
+  scratch override:     absent ✓
+  jobs:                 0 ✓
+  failed_jobs:          0 ✓
+```
+
+### Caveat — UI click-through not directly automated
+
+The Filament `Action` closures are tested via the underlying
+service+job calls, which is the same code the operator hits when
+they click. Driving the Livewire form-submit cycle from a
+headless browser would require Playwright MCP credentials for the
+admin login, which aren't in the autonomous-loop scope. The
+service-layer verification proves the contract every Action
+closure depends on; clicking the button itself just dispatches the
+same call.
+
+### Test coverage
+
+- 9 new unit tests (3 in `DeleteVirtualminDomainJobTest`,
+  6 in `InstallationEnvFileTest`).
+- PHP suite: 169 tests / 386 assertions.
+
 ## Reproducing locally
 
 ```bash

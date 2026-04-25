@@ -11,14 +11,21 @@ use Filament\Resources\Resource;
 use UnitEnum;
 
 /**
- * Read-only Filament resource over `microweber_installations`.
+ * Filament resource over `microweber_installations`.
  *
  * Operators reach this through Microweber Management → Installations
  * to see what the dashboard knows about each per-domain MW install.
- * Create/Edit forms are intentionally omitted: install rows are
- * authored by the webhook handlers, not by humans, and editing them
- * by hand drifts state away from disk. The Utilities page is the
- * place to act on these rows.
+ * Create/Edit forms for the Eloquent row itself are intentionally
+ * omitted: install rows are authored by the webhook handlers, not
+ * by humans, and editing them by hand drifts state away from disk.
+ *
+ * Per-row Actions on the list page DO mutate state, but always
+ * through the same job/CLI pipeline as the API:
+ *
+ *   - Delete         → DeleteVirtualminDomainJob (FPM-restart-safe)
+ *   - Edit .env      → atomic file write to /home/<user>/microweber/.env
+ *
+ * The Utilities page is the place for cluster-wide maintenance.
  */
 class MicroweberInstallationResource extends Resource
 {
