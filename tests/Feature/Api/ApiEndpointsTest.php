@@ -265,6 +265,95 @@ class ApiEndpointsTest extends TestCase
             ->assertStatus(404);
     }
 
+    public function test_domains_update_modifies_via_cli(): void
+    {
+        $cli = Mockery::mock(VirtualminCliService::class);
+        $cli->shouldReceive('getDomain')->once()->with('mod.example.com')->andReturn(['domain' => 'mod.example.com']);
+        $cli->shouldReceive('modifyDomain')
+            ->once()
+            ->withArgs(function (string $d, array $changes) {
+                return $d === 'mod.example.com'
+                    && ($changes['desc']  ?? null) === 'New desc'
+                    && ($changes['plan']  ?? null) === 'microweber';
+            })
+            ->andReturn(['status' => 'success', 'output' => 'modified']);
+        $this->app->instance(VirtualminCliService::class, $cli);
+
+        $this->withHeaders($this->authHeaders)
+            ->patchJson(route('api.domains.update', ['domain' => 'mod.example.com']), [
+                'description' => 'New desc',
+                'plan'        => 'microweber',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.changed.0', 'desc')
+            ->assertJsonPath('data.changed.1', 'plan');
+    }
+
+    public function test_domains_update_400s_when_no_changes(): void
+    {
+        $cli = Mockery::mock(VirtualminCliService::class);
+        $cli->shouldReceive('getDomain')->once()->andReturn(['domain' => 'mod.example.com']);
+        $this->app->instance(VirtualminCliService::class, $cli);
+
+        $this->withHeaders($this->authHeaders)
+            ->patchJson(route('api.domains.update', ['domain' => 'mod.example.com']), [])
+            ->assertStatus(400);
+    }
+
+    public function test_domains_update_404_when_missing(): void
+    {
+        $cli = Mockery::mock(VirtualminCliService::class);
+        $cli->shouldReceive('getDomain')->once()->andReturn(null);
+        $this->app->instance(VirtualminCliService::class, $cli);
+
+        $this->withHeaders($this->authHeaders)
+            ->patchJson(route('api.domains.update', ['domain' => 'gone.example.com']), ['description' => 'x'])
+            ->assertStatus(404);
+    }
+
+    public function test_domains_disable_and_enable_round_trip(): void
+    {
+        $cli = Mockery::mock(VirtualminCliService::class);
+        $cli->shouldReceive('getDomain')->twice()->andReturn(['domain' => 'cycle.example.com']);
+        $cli->shouldReceive('disableDomain')
+            ->once()
+            ->with('cycle.example.com', 'maintenance window')
+            ->andReturn(['status' => 'success']);
+        $cli->shouldReceive('enableDomain')
+            ->once()
+            ->with('cycle.example.com')
+            ->andReturn(['status' => 'success']);
+        $this->app->instance(VirtualminCliService::class, $cli);
+
+        $this->withHeaders($this->authHeaders)
+            ->postJson(route('api.domains.disable', ['domain' => 'cycle.example.com']), ['why' => 'maintenance window'])
+            ->assertOk()
+            ->assertJsonPath('data.action', 'disable');
+
+        $this->withHeaders($this->authHeaders)
+            ->postJson(route('api.domains.enable', ['domain' => 'cycle.example.com']))
+            ->assertOk()
+            ->assertJsonPath('data.action', 'enable');
+    }
+
+    public function test_domains_disable_404_when_missing(): void
+    {
+        $cli = Mockery::mock(VirtualminCliService::class);
+        $cli->shouldReceive('getDomain')->once()->andReturn(null);
+        $this->app->instance(VirtualminCliService::class, $cli);
+
+        $this->withHeaders($this->authHeaders)
+            ->postJson(route('api.domains.disable', ['domain' => 'gone.example.com']))
+            ->assertStatus(404);
+    }
+
+    public function test_domains_lifecycle_endpoints_require_auth(): void
+    {
+        $this->patchJson(route('api.domains.update',  ['domain' => 'x.com']), ['description' => 'x'])->assertStatus(401);
+        $this->postJson( route('api.domains.disable', ['domain' => 'x.com']))->assertStatus(401);
+        $this->postJson( route('api.domains.enable',  ['domain' => 'x.com']))->assertStatus(401);
+    }
+
     public function test_domains_destroy_calls_cli_and_returns_ok(): void
     {
         $cli = Mockery::mock(VirtualminCliService::class);

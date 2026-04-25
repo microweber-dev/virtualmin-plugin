@@ -62,10 +62,13 @@ Route::middleware(ApiKeyMiddleware::class)->group(function () {
     // tooling can provision MW sites over HTTP. POST defaults to
     // `with_microweber=true` so the plugin's `feature_setup` runs
     // install-microweber.sh + auto-fcgid + dashboard webhook in turn.
-    Route::get   ('/domains',          [DomainsController::class, 'index'  ])->name('api.domains.index');
-    Route::post  ('/domains',          [DomainsController::class, 'store'  ])->name('api.domains.store');
-    Route::get   ('/domains/{domain}', [DomainsController::class, 'show'   ])->where('domain', '[A-Za-z0-9.\-]+')->name('api.domains.show');
-    Route::delete('/domains/{domain}', [DomainsController::class, 'destroy'])->where('domain', '[A-Za-z0-9.\-]+')->name('api.domains.destroy');
+    Route::get   ('/domains',                  [DomainsController::class, 'index'  ])->name('api.domains.index');
+    Route::post  ('/domains',                  [DomainsController::class, 'store'  ])->name('api.domains.store');
+    Route::get   ('/domains/{domain}',         [DomainsController::class, 'show'   ])->where('domain', '[A-Za-z0-9.\-]+')->name('api.domains.show');
+    Route::patch ('/domains/{domain}',         [DomainsController::class, 'update' ])->where('domain', '[A-Za-z0-9.\-]+')->name('api.domains.update');
+    Route::post  ('/domains/{domain}/disable', [DomainsController::class, 'disable'])->where('domain', '[A-Za-z0-9.\-]+')->name('api.domains.disable');
+    Route::post  ('/domains/{domain}/enable',  [DomainsController::class, 'enable' ])->where('domain', '[A-Za-z0-9.\-]+')->name('api.domains.enable');
+    Route::delete('/domains/{domain}',         [DomainsController::class, 'destroy'])->where('domain', '[A-Za-z0-9.\-]+')->name('api.domains.destroy');
 
     // Webhook audit log tail — for ops tooling.
     Route::get('/webhook-logs',        [WebhookLogsController::class, 'index'])->name('api.webhook-logs.index');

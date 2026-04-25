@@ -1543,6 +1543,82 @@ in `scripts/api-client-test.sh` — 502/503 are treated as transient,
 polling step 4 already retried on transient status; this brings
 the auth check in line with the same resilience model.
 
+## Full API lifecycle — create → modify → disable → enable → terminate (2026-04-25)
+
+Closes the "make a plan to test the full cycle API" ask. Added the
+three missing lifecycle verbs (PATCH, POST disable, POST enable) so
+the API surface mirrors PhyrePanel's CRUD on hosting subscriptions.
+Plus a runnable lifecycle test client and a written test plan.
+
+### New API surface
+
+| Verb   | Path                              | Action                       |
+|--------|-----------------------------------|------------------------------|
+| PATCH  | `/api/domains/{d}`                | description / plan / password |
+| POST   | `/api/domains/{d}/disable`        | suspend (with optional `why`) |
+| POST   | `/api/domains/{d}/enable`         | resume                       |
+
+All three sit under the `ApiKeyMiddleware` group; auth + 404 + 502
+behaviour matches the existing endpoints.
+
+### New service methods (`VirtualminCliService`)
+
+- `disableDomain($domain, $why = null)` — `virtualmin disable-domain`
+- `enableDomain($domain)`                — `virtualmin enable-domain`
+- `modifyDomain($domain, $changes)`      — `virtualmin modify-domain`
+  with caller-supplied flag map (`['desc' => …, 'plan' => …, 'pass' => …]`).
+
+All three use `executeRawAsArray` (no `--json` — same shape as
+`createDomain` / `deleteDomain`).
+
+### Config bump
+
+`config/virtualmin.php` raised `cli_timeout` default from 120s → 300s.
+The 120s default would 502 mid-call on `modify-domain`, which on the
+operator host routinely takes 30–120s (Apache + DNS + supervisor
+reload cascade).
+
+### Test plan + scripts
+
+- **`docs/API_LIFECYCLE_TEST_PLAN.md`** — written plan covering the
+  three test layers (PHPUnit, smoke, lifecycle), the live acceptance
+  criteria, the failure-mode drills, and the explicitly-out-of-scope
+  items (PHP version switch, backup/restore — deferred until
+  operator demand surfaces).
+- **`scripts/api-lifecycle-test.sh`** — six-step companion to
+  `api-client-test.sh`: create → poll → modify → disable → enable
+  → terminate. Each step has the same transient-error-resilience
+  pattern (000/502/503/504 retried 3× with 10s backoff) so the
+  Virtualmin-FPM-restart blips don't false-fail the run.
+
+### PHPUnit (150 tests / 360 assertions, +6 from this task)
+
+`tests/Feature/Api/ApiEndpointsTest.php`:
+- `test_domains_update_modifies_via_cli`
+- `test_domains_update_400s_when_no_changes`
+- `test_domains_update_404_when_missing`
+- `test_domains_disable_and_enable_round_trip`
+- `test_domains_disable_404_when_missing`
+- `test_domains_lifecycle_endpoints_require_auth`
+
+### Live acceptance on mw13.vibecode.takebesthosting.com
+
+```
+== 1. CREATE — POST $BASE/domains                        ✓ 202
+== 2. POLL — GET $BASE/installations?domain=mw13.…       ✓ row appeared
+== 3. MODIFY — PATCH $BASE/domains/mw13.…                ✓ 200
+     (after 2 transient 502 retries — FPM mid-restart;
+      retry loop kicked in as designed and recovered)
+== 4. DISABLE — POST $BASE/domains/mw13.…/disable        ✓ 200
+== 5. ENABLE — POST $BASE/domains/mw13.…/enable          ✓ 200
+== 6. TERMINATE — DELETE $BASE/domains/mw13.…            ✓ 200
+
+Full lifecycle passed: create → modify → disable → enable → terminate
+```
+
+Post-run state: `microweber_installations` count 0, `failed_jobs`
+count 0, `mw13` gone from `virtualmin list-domains --name-only`.
+
 ## Reproducing locally
 
 ```bash

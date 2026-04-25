@@ -216,6 +216,46 @@ class VirtualminCliService
     }
 
     /**
+     * Temporarily suspend a virtual server. The plugin's
+     * feature_disable hook fires (no-op for MW today, but it gives
+     * us a clean place to react if we ever need to).
+     *
+     * @return array<string, mixed>
+     */
+    public function disableDomain(string $domain, ?string $why = null): array
+    {
+        $params = ['domain' => $domain];
+        if ($why !== null && $why !== '') {
+            $params['why'] = $why;
+        }
+        return $this->executeRawAsArray('disable-domain', $params);
+    }
+
+    /**
+     * Re-enable a previously-suspended virtual server.
+     *
+     * @return array<string, mixed>
+     */
+    public function enableDomain(string $domain): array
+    {
+        return $this->executeRawAsArray('enable-domain', ['domain' => $domain]);
+    }
+
+    /**
+     * Apply parameter changes to an existing domain. Caller passes
+     * a flat map of Virtualmin CLI flag names → values, e.g.
+     * ['desc' => 'New description', 'pass' => 'NewPw!'].
+     *
+     * @param array<string, string|bool|int|float> $changes
+     * @return array<string, mixed>
+     */
+    public function modifyDomain(string $domain, array $changes): array
+    {
+        $params = array_merge(['domain' => $domain], $changes);
+        return $this->executeRawAsArray('modify-domain', $params);
+    }
+
+    /**
      * Shell out to a virtualmin subcommand that doesn't support --json
      * (create-domain, delete-domain, modify-web, etc.) and return a
      * uniform envelope instead of raw stdout. Status is success/error

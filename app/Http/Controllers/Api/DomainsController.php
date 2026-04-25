@@ -179,6 +179,99 @@ class DomainsController extends ApiController
         );
     }
 
+    public function update(Request $request, string $domain): JsonResponse
+    {
+        $v = Validator::make($request->all(), [
+            'description' => ['nullable', 'string', 'max:255'],
+            'plan'        => ['nullable', 'string', 'max:128'],
+            'password'    => ['nullable', 'string', 'min:8', 'max:255'],
+        ]);
+        if ($v->fails()) {
+            return $this->error('Validation failed', 422, ['errors' => $v->errors()->toArray()]);
+        }
+
+        try {
+            $existing = $this->virtualmin->getDomain($domain);
+        } catch (\Throwable $e) {
+            return $this->error('Virtualmin CLI failed: ' . $e->getMessage(), 502);
+        }
+        if (!$existing) {
+            return $this->error('Domain not found', 404);
+        }
+
+        $changes = [];
+        if ($desc = $request->input('description')) { $changes['desc']  = $desc; }
+        if ($plan = $request->input('plan'))        { $changes['plan']  = $plan; }
+        if ($pass = $request->input('password'))    { $changes['pass']  = $pass; }
+
+        if ($changes === []) {
+            return $this->error('No changes provided (allowed: description, plan, password)', 400);
+        }
+
+        try {
+            $result = $this->virtualmin->modifyDomain($domain, $changes);
+        } catch (\Throwable $e) {
+            return $this->error('Virtualmin CLI failed: ' . $e->getMessage(), 502);
+        }
+
+        if (($result['status'] ?? 'error') !== 'success') {
+            return $this->error(
+                'Domain modify failed: ' . (string) ($result['error'] ?? $result['output'] ?? 'unknown'),
+                502,
+                ['result' => $result],
+            );
+        }
+
+        return $this->ok('Domain modified', [
+            'domain'  => $domain,
+            'changed' => array_keys($changes),
+        ]);
+    }
+
+    public function disable(Request $request, string $domain): JsonResponse
+    {
+        return $this->lifecycleAction($domain, 'disable', $request->input('why'));
+    }
+
+    public function enable(string $domain): JsonResponse
+    {
+        return $this->lifecycleAction($domain, 'enable');
+    }
+
+    /**
+     * Shared body for disable/enable — both share the same
+     * "domain-must-exist → CLI call → status-from-result" shape.
+     */
+    protected function lifecycleAction(string $domain, string $action, ?string $why = null): JsonResponse
+    {
+        try {
+            $existing = $this->virtualmin->getDomain($domain);
+        } catch (\Throwable $e) {
+            return $this->error('Virtualmin CLI failed: ' . $e->getMessage(), 502);
+        }
+        if (!$existing) {
+            return $this->error('Domain not found', 404);
+        }
+
+        try {
+            $result = $action === 'disable'
+                ? $this->virtualmin->disableDomain($domain, $why)
+                : $this->virtualmin->enableDomain($domain);
+        } catch (\Throwable $e) {
+            return $this->error('Virtualmin CLI failed: ' . $e->getMessage(), 502);
+        }
+
+        if (($result['status'] ?? 'error') !== 'success') {
+            return $this->error(
+                "Domain {$action} failed: " . (string) ($result['error'] ?? $result['output'] ?? 'unknown'),
+                502,
+                ['result' => $result],
+            );
+        }
+
+        return $this->ok("Domain {$action}d", ['domain' => $domain, 'action' => $action]);
+    }
+
     public function destroy(string $domain): JsonResponse
     {
         try {
