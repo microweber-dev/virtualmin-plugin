@@ -1706,6 +1706,79 @@ proves the underlying `/etc/shadow` write happened. SSH probing
 would require a live SSH daemon willing to accept password auth,
 which Virtualmin's default config disables.
 
+## API negative-test matrix — operator reference (2026-04-25)
+
+Closes [task-2026-04-25-life04]. One-page table of every endpoint
+× every documented error mode, walked live against the operator
+host. Use it to disambiguate unexpected responses: if a real client
+hits an error not listed here, that's a bug to investigate.
+
+### Auth failure modes (apply to every protected endpoint)
+
+| Case                       | Status | Body                            |
+|----------------------------|--------|---------------------------------|
+| no `X-Api-*` headers       | 401    | `{"error":"Unauthorized"}`      |
+| `X-Api-Key` wrong          | 401    | `{"error":"Unauthorized"}`      |
+| `X-Api-Secret` wrong       | 401    | `{"error":"Unauthorized"}`      |
+| `X-Api-Key` only (no secret) | 401  | `{"error":"Unauthorized"}`      |
+| `X-Api-Secret` only (no key) | 401  | `{"error":"Unauthorized"}`      |
+
+`X-Api-*` validation is opaque on purpose — the response doesn't
+disclose whether the key, the secret, or both were wrong.
+
+### Read endpoints
+
+| Case                                        | Status | Body shape                                 |
+|---------------------------------------------|--------|--------------------------------------------|
+| `GET /health` (no auth)                     | 200    | `{status, message, data: {service, version, time_utc}}` |
+| `GET /installations` (auth)                 | 200    | `{status, message, data: {installations[], pagination}}` |
+| `GET /installations/9999` (missing id)      | 404    | `{"status":"error","message":"Installation not found"}` |
+| `GET /domains` (auth)                       | 200    | `{status, message, data: {domains[], count}}` |
+| `GET /domains/{existing}`                   | 200    | `{status, message, data: {domain: {…}}}`   |
+| `GET /domains/{missing}`                    | 404    | `{"status":"error","message":"Domain not found"}` |
+| `GET /webhook-logs`                         | 200    | `{status, message, data: {logs[]}}`        |
+
+### POST `/api/domains` validation matrix
+
+| Case                                   | Status | Field flagged          |
+|----------------------------------------|--------|------------------------|
+| empty body                             | 422    | `domain` + `password` required |
+| `domain` not a valid FQDN              | 422    | `domain` format invalid |
+| `password` < 8 chars                   | 422    | `password` min length   |
+| `install_type` not in allowlist        | 422    | `install_type` invalid  |
+| `db_driver` not in allowlist           | 422    | `db_driver` invalid     |
+| `template` contains spaces / special   | 422    | `template` format       |
+| `language` > 8 chars                   | 422    | `language` length       |
+| (happy path)                           | 202    | `{status, data: {domain, status:"accepted", check_progress, note}}` |
+
+### PATCH `/api/domains/{d}`
+
+| Case                                           | Status | Body                                             |
+|------------------------------------------------|--------|--------------------------------------------------|
+| missing domain                                 | 404    | `{"message":"Domain not found"}`                 |
+| existing domain, empty body                    | 400    | `{"message":"No changes provided (allowed: description, plan, password)"}` |
+| existing domain, `description` > 255 chars     | 422    | validator error                                  |
+| (happy paths — see life03 cross-checks)        | 200    | `{status, data: {domain, changed:[…]}}`          |
+
+### POST `/api/domains/{d}/disable` + `/enable`, DELETE `/api/domains/{d}`
+
+| Case                                | Status | Body                            |
+|-------------------------------------|--------|---------------------------------|
+| `disable` on missing domain         | 404    | `{"message":"Domain not found"}` |
+| `enable` on missing domain          | 404    | `{"message":"Domain not found"}` |
+| `DELETE` on missing domain          | 404    | `{"message":"Domain not found"}` |
+| (happy paths — see life01 + life02) | 200    | `{status, data: {domain, action?}}` |
+
+### Transient upstream failures (Virtualmin/FPM-restart-induced)
+
+The CLI-failure 502 path is exercised by PHPUnit mocks
+(`test_domains_store_502s_when_cli_returns_error` etc.) but **not**
+walked live in this matrix because the cleanest way to reproduce
+it would be `systemctl stop webmin`, which would disrupt the other
+sandbox domains on the operator host. The retry behaviour in the
+test scripts (3× / 10s backoff on 000/502/503/504) is the
+operator-facing handling.
+
 ## Reproducing locally
 
 ```bash
