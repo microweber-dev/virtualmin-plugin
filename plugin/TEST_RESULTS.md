@@ -1909,6 +1909,106 @@ same call.
   6 in `InstallationEnvFileTest`).
 - PHP suite: 169 tests / 386 assertions.
 
+## Post-creation fcgid auto-switch — mw19 + mw20 verification (2026-04-25)
+
+Closes [task-2026-04-25-e09baf]: "make sure after domain creation
+we switch it to cgi mode and not use fpm and verify; delete the
+test domains and recreate".
+
+### Why this verification exists
+
+`feature_setup` in `plugin/virtual_feature.pl` calls
+`ensure_fcgid_mode($d)` after MW is laid out on disk. The function
+reads `php_execution_mode` via `virtualmin list-domains --json`
+and calls `virtualmin modify-web --mode fcgid` if the domain is
+not already on fcgid. The contract is: **after a domain is created
+through the API, it must end up in fcgid mode without any operator
+intervention**.
+
+### Stage 1 — historical state of all 9 existing test domains
+
+| Domain | php_execution_mode |
+|---|---|
+| mw1.vibecode.takebesthosting.com | `fcgid` ✓ |
+| mw2.vibecode.takebesthosting.com | `fcgid` ✓ |
+| mw3.vibecode.takebesthosting.com | `fcgid` ✓ |
+| mw4.vibecode.takebesthosting.com | `fcgid` ✓ |
+| mw5.vibecode.takebesthosting.com | `fcgid` ✓ |
+| mw6.vibecode.takebesthosting.com | `fcgid` ✓ |
+| mw9.vibecode.takebesthosting.com | `fcgid` ✓ |
+| mw11.vibecode.takebesthosting.com | `fcgid` ✓ |
+| mw12.vibecode.takebesthosting.com | `fcgid` ✓ |
+
+All historic test domains live in fcgid — the pipeline has been
+producing the right end state across every prior cycle.
+
+### Stage 2 — fresh-create cycle on mw19 + mw20
+
+```
+mw19: POST /api/domains → HTTP 202
+  installation row appeared at:    t=40s
+  initial PHP mode (post-create):  fcgid
+  ended up in fcgid at:            t=40s
+  RESULT: PASS — domain auto-switched to fcgid by feature_setup
+
+mw20: POST /api/domains → HTTP 202
+  installation row appeared at:    t=50s
+  initial PHP mode (post-create):  fcgid
+  ended up in fcgid at:            t=50s
+  RESULT: PASS — domain auto-switched to fcgid by feature_setup
+```
+
+Both domains came up reading `fcgid` on the very first poll after
+the install row appeared — the switch happens inside the same
+`feature_setup` cycle that lays out MW, not as a separate
+operator-visible step.
+
+### Stage 3 — no FPM pool config files
+
+```
+/etc/php/8.4/fpm/pool.d/mw19* → not present ✓
+/etc/php/8.4/fpm/pool.d/mw20* → not present ✓
+```
+
+If the domain were truly on FPM, Virtualmin would have written a
+pool conf there. Their absence is independent corroboration that
+fcgid is real and not just a metadata flag.
+
+### Stage 4 — corrective re-switch path
+
+To prove `ensure_fcgid_mode` *also* fixes a domain that drifted
+back to FPM out-of-band, we forced mw19 → fpm and re-ran the
+function:
+
+```
+$ sudo virtualmin modify-web --domain mw19.… --mode fpm
+  → mode after manual flip: fpm
+
+$ sudo perl -I/usr/share/webmin -e \
+    'require "/usr/share/webmin/virtualmin-microweber/virtual_feature.pl"; \
+     ensure_fcgid_mode({dom => "mw19.…"});'
+  → mode after ensure_fcgid_mode: fcgid
+
+STAGE B RESULT: PASS — corrective path works
+```
+
+### Stage 5 — cleanup
+
+mw19 + mw20 both deleted via `DeleteVirtualminDomainJob::dispatch`
+(same code path as the Filament Delete action). 6-surface orphan
+audit all PASS — installations rows = 0, /home dirs absent,
+scratch override files absent, jobs queue empty, failed_jobs
+empty. The system is back to the same 9-domain inventory it
+started with.
+
+### Test coverage
+
+PHP suite: **169 tests / 386 assertions, all green** (no new
+tests added — the existing `test_read_commands_pass_json_flag` /
+`test_write_commands_do_not_pass_json_flag` data providers from
+the 268a7e --json-policy audit already pin the JSON-mode contract
+that `ensure_fcgid_mode` depends on).
+
 ## Reproducing locally
 
 ```bash
