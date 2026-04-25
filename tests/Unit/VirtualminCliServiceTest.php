@@ -6,6 +6,7 @@ namespace Tests\Unit;
 
 use App\Services\VirtualminCliService;
 use Illuminate\Support\Facades\Process;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /**
@@ -230,5 +231,74 @@ class VirtualminCliServiceTest extends TestCase
         $svc = new VirtualminCliService();
 
         $this->assertSame(['7.4', '8.1', '8.2', '8.3'], $svc->listAvailablePhpVersions());
+    }
+
+    /**
+     * --json policy audit (see VirtualminCliService docblock):
+     * read commands MUST include --json so we get a stable shape;
+     * write commands MUST NOT include --json (Virtualmin rejects
+     * the flag with "Unknown parameter --json" and exits non-zero).
+     * If a future Virtualmin release adds --json to write commands,
+     * the failing assertion in the write-side block will be the
+     * canary that tells us the policy can change.
+     */
+    #[DataProvider('readCommandsProvider')]
+    public function test_read_commands_pass_json_flag(string $method, array $args, string $expectedSubcommand): void
+    {
+        Process::fake([
+            "*{$expectedSubcommand}*" => Process::result(output: '{}', exitCode: 0),
+        ]);
+
+        $svc = new VirtualminCliService();
+        $svc->{$method}(...$args);
+
+        Process::assertRan(function ($process) {
+            $cmd = is_array($process->command)
+                ? implode(' ', $process->command)
+                : $process->command;
+            return str_contains($cmd, '--json');
+        });
+    }
+
+    public static function readCommandsProvider(): array
+    {
+        // listDomains() is intentionally NOT here — it uses --name-only
+        // for shell-consumable output (mutually exclusive with --json).
+        // getDomain() is the JSON read path for one domain.
+        return [
+            'getDomain'      => ['getDomain',     ['a.test'], 'list-domains'],
+            'list-plans'     => ['listPlans',     [],         'list-plans'],
+            'list-databases' => ['listDatabases', ['a.test'], 'list-databases'],
+            'info'           => ['getServerInfo', [],         'info'],
+        ];
+    }
+
+    #[DataProvider('writeCommandsProvider')]
+    public function test_write_commands_do_not_pass_json_flag(string $method, array $args, string $expectedSubcommand): void
+    {
+        Process::fake([
+            "*{$expectedSubcommand}*" => Process::result(output: 'All done!', exitCode: 0),
+        ]);
+
+        $svc = new VirtualminCliService();
+        $svc->{$method}(...$args);
+
+        Process::assertRan(function ($process) {
+            $cmd = is_array($process->command)
+                ? implode(' ', $process->command)
+                : $process->command;
+            return ! str_contains($cmd, '--json');
+        });
+    }
+
+    public static function writeCommandsProvider(): array
+    {
+        return [
+            'create-domain'  => ['createDomain',  ['x.test', 'pw'],            'create-domain'],
+            'delete-domain'  => ['deleteDomain',  ['x.test'],                  'delete-domain'],
+            'disable-domain' => ['disableDomain', ['x.test', 'why'],           'disable-domain'],
+            'enable-domain'  => ['enableDomain',  ['x.test'],                  'enable-domain'],
+            'modify-domain'  => ['modifyDomain',  ['x.test', ['desc' => 'x']], 'modify-domain'],
+        ];
     }
 }

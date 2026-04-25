@@ -217,10 +217,33 @@ sub ensure_fcgid_mode {
     my $vmin = '/usr/sbin/virtualmin';
     return unless -x $vmin;
 
-    my $current = `$vmin list-domains --domain @{[quotemeta($dom)]} --multiline 2>/dev/null` || '';
-    if ($current =~ /PHP execution mode:\s*fcgid\b/) {
-        return;
+    # Read current PHP execution mode via list-domains --json. JSON
+    # output is more robust than the multiline regex we used to do —
+    # the field name php_execution_mode is stable across Virtualmin
+    # versions, whereas the multiline label has shifted before
+    # ("PHP script execution mode" vs "PHP execution mode").
+    my $current = `$vmin list-domains --domain @{[quotemeta($dom)]} --json 2>/dev/null`;
+    if (defined($current) && length($current)) {
+        eval { require JSON::PP; };
+        if (!$@) {
+            my $parsed;
+            eval { $parsed = JSON::PP::decode_json($current); };
+            if (!$@ && ref($parsed) eq 'HASH'
+                    && ref($parsed->{'data'}) eq 'ARRAY'
+                    && ref($parsed->{'data'}[0]) eq 'HASH'
+                    && ref($parsed->{'data'}[0]{'values'}) eq 'HASH') {
+                my $mode = $parsed->{'data'}[0]{'values'}{'php_execution_mode'};
+                # JSON list-domains wraps single-string values in a 1-elt array.
+                $mode = $mode->[0] if ref($mode) eq 'ARRAY';
+                if (defined($mode) && $mode eq 'fcgid') {
+                    return;
+                }
+            }
+        }
     }
+
+    # modify-web does NOT support --json (Virtualmin write commands
+    # are positional-arg only). Status from exit code.
     my $cmd = sprintf('%s modify-web --domain %s --mode fcgid 2>&1',
                       $vmin, quotemeta($dom));
     my $out = `$cmd`;

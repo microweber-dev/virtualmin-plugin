@@ -1779,6 +1779,67 @@ sandbox domains on the operator host. The retry behaviour in the
 test scripts (3× / 10s backoff on 000/502/503/504) is the
 operator-facing handling.
 
+## --json policy audit (2026-04-25)
+
+Closes [task-2026-04-25-268a7e]. Walked every Virtualmin CLI
+invocation in the codebase and verified each one uses (or
+correctly skips) `--json`.
+
+### Audit findings
+
+**Read commands — `--json` mandatory.** All eight read paths
+(`getDomain`, `getDomainUser`, `getDomainHome`, `getPhpVersion`,
+`getServerInfo`, `listPlans`, `listDatabases`, `enableFeature`/
+`disableFeature` envelope) go through `run()` which appends
+`--json` and parses the response. Already correct; pinned by new
+parameterised test `test_read_commands_pass_json_flag`.
+
+**Write commands — `--json` MUST be skipped.** Tested every write
+verb (`create-domain`, `delete-domain`, `disable-domain`,
+`enable-domain`, `modify-domain`, `modify-web`) live: each one
+rejects `--json` with `Unknown parameter --json` and exits
+non-zero. The `executeRawAsArray()` path correctly omits the flag
+for these; pinned by new parameterised test
+`test_write_commands_do_not_pass_json_flag`.
+
+**`listDomains` is intentionally `--name-only`.** Mutually
+exclusive with `--json` because it produces shell-consumable
+output for callers that want to grep/iterate. Not a bug; called
+out in the test data provider comment.
+
+**Plugin-side `ensure_fcgid_mode` (perl).** Was using
+`list-domains --multiline` + regex pattern matching for
+`PHP execution mode:`. Refactored to `list-domains --json` +
+`JSON::PP::decode_json` reading
+`data[0].values.php_execution_mode`. Why this matters: the
+multiline label has shifted across Virtualmin versions
+("PHP script execution mode" vs "PHP execution mode"); the JSON
+field name `php_execution_mode` is stable. Soft-fails to the
+existing `modify-web` write path if JSON parse fails, so the
+behaviour degrades gracefully on unexpected output.
+
+**Test fixtures (`scripts/test-plugin-on-target.sh`,
+simulators).** Use `--name-only` / `--home-only` / `--user-only`
+for shell-script idiom — `--json` would force a `jq`/`python -c
+json.load` dependency for no benefit. Kept as-is.
+
+### Verification
+
+- PHP suite: 160 tests / 372 assertions (+8 from the new
+  parameterised data providers).
+- All 7 simulators green.
+- Plugin validate clean.
+- Live smoke test on mw17: `virtualmin create-domain
+  --virtualmin-microweber` → `feature_setup` ran the new
+  JSON-based `ensure_fcgid_mode` → mw17 landed in
+  `PHP execution mode: fcgid` automatically (same outcome as
+  before the refactor; proves the JSON path is exercised in
+  production).
+- VirtualminCliService class docblock now documents the
+  `--json` policy + the date the write-side audit was
+  performed, so future maintainers see why the asymmetry
+  exists.
+
 ## Reproducing locally
 
 ```bash

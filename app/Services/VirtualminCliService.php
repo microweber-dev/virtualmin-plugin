@@ -22,6 +22,21 @@ use Illuminate\Support\Facades\Process;
  * enough context to diagnose the call after the fact. Callers that need
  * to react to failures should inspect the returned array's `status` key
  * or catch the behaviour they care about explicitly.
+ *
+ * --json policy
+ * -------------
+ * Read commands (list-domains, info, list-plans, list-databases, etc.)
+ * are dispatched via `run()` which appends `--json` and parses the
+ * response — JSON output is the only stable inter-version contract
+ * Virtualmin offers (multiline labels have shifted in the past).
+ *
+ * Write commands (create-domain, delete-domain, modify-domain,
+ * disable-domain, enable-domain, modify-web) reject `--json` with
+ * "Unknown parameter --json" and exit non-zero. They go through
+ * `executeRawAsArray()` which strips the flag and infers status
+ * from the exit code. Tested against this Virtualmin install on
+ * 2026-04-25; revisit if a future Virtualmin release adds --json
+ * support for write verbs.
  */
 class VirtualminCliService
 {
