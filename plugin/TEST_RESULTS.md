@@ -2083,6 +2083,90 @@ No code changes in this repository. Task closed as out-of-scope
 with a clear pointer to the upstream repo so it can be re-filed
 where it can actually land.
 
+## Dev-symlink swap on the operator host (2026-04-26)
+
+Closes [task-2026-04-26-40c8e6]: "symlink the plugin from
+/usr/share/microweber to our dev instance". Replaces the two
+deployed copies of the plugin with symlinks back to the git
+working tree so edits land in production immediately without
+the manual `sudo cp` dance.
+
+### What got swapped
+
+```
+/usr/share/microweber/virtualmin-plugin
+  → /home/code1/Documents/GitHub/virtualmin-plugin
+
+/usr/share/webmin/virtualmin-microweber
+  → /home/code1/Documents/GitHub/virtualmin-plugin/plugin
+```
+
+Backups of the pre-swap deployed trees live at
+`/usr/share/microweber/virtualmin-plugin.bak.20260426` and
+`/usr/share/webmin/virtualmin-microweber.bak.20260426` for one-step
+rollback if the dev tree ever needs to be torn out (rm the symlink,
+mv the backup back into place, reload php-fpm).
+
+### Production-only state preserved into the dev repo (gitignored)
+
+| What | Why preserved | Where it landed |
+|---|---|---|
+| `.env` (live MySQL creds, APP_KEY, webhook key) | Different APP_KEY would break in-flight encrypted queue payloads + sessions; live DB creds the dashboard depends on | `.env` (overwrote dev's stale SQLite-mode copy); safety copy at `/tmp/.env.preserved.20260426` |
+| `public/css/`, `public/js/`, `public/fonts/` | Filament-published assets — required by the admin UI; regenerable via `php artisan filament:assets` but cheaper to copy | `public/{css,js,fonts}/` — added to `.gitignore` |
+| `storage/logs/*` | Recent Laravel log lines (debug + production) | `storage/logs/` |
+
+### One catch I had to fix mid-swap: `open_basedir`
+
+The FPM pool config (`/etc/php/8.4/fpm/pool.d/microweber-dashboard.conf`)
+restricts PHP to `open_basedir = /usr/share/microweber:/tmp:…`.
+nginx forwards `SCRIPT_FILENAME=$realpath_root$fastcgi_script_name`,
+which **resolves the symlink** before PHP sees it — so PHP got
+`/home/code1/…/index.php`, which is outside open_basedir, and
+returned `No input file specified` (HTTP 404 from FPM).
+
+Fix: appended `/home/code1/Documents/GitHub/virtualmin-plugin` to
+the open_basedir list. Pre-patch backup at
+`/etc/php/8.4/fpm/pool.d/microweber-dashboard.conf.bak.20260426`.
+
+```
+php_admin_value[open_basedir] = /usr/share/microweber:/home/code1/Documents/GitHub/virtualmin-plugin:/tmp:/usr/bin:/usr/local/bin:/usr/sbin
+```
+
+### Verification (post-swap)
+
+| Check | Result |
+|---|---|
+| `https://localhost:8443/admin/microweber-installations` | HTTP 302 → /admin/login (auth gate clean) |
+| `https://localhost:8443/admin/login` | HTTP 200, 30 KB rendered login page |
+| `GET /api/installations` (with X-Api-Key + X-Api-Secret) | HTTP 200, real install rows returned |
+| `php artisan tinker` from `/usr/share/microweber/virtualmin-plugin` | `cwd = /home/code1/…/virtualmin-plugin`, `realpath` matches — symlink fully transparent |
+| Perl plugin loadable via `require "/usr/share/webmin/virtualmin-microweber/virtual_feature.pl"` | OK |
+| `virtualmin list-features` shows `virtualmin-microwebe Microweber CMS` | OK |
+| Supervisor: `mw-queue-worker_00`, `mw-queue-worker_01`, `mw-scheduler` | All RUNNING with new PIDs after restart |
+| PHP suite (169 tests) run from the symlinked path | 169/169 / 386 assertions, all green |
+
+### Workflow change for future sessions
+
+Before this swap, every code change had to be `sudo cp`'d into
+`/usr/share/microweber/virtualmin-plugin/...` (and reload php-fpm
++ restart workers if any class file changed). After the swap, an
+`Edit` to a file under `/home/code1/Documents/GitHub/virtualmin-plugin/`
+is **immediately** the running production code — clear bootstrap
+cache + reload php-fpm only when service-container or routes
+files change.
+
+Specifically no longer necessary:
+- `sudo cp app/.../*.php /usr/share/microweber/virtualmin-plugin/app/.../`
+- `sudo chown www-data:www-data` on copied files
+- The double-deploy dance for new files
+
+Still necessary after a class-file edit:
+- `sudo systemctl reload php8.4-fpm` (drops opcache so the new
+  class is loaded)
+- `sudo supervisorctl restart microweber:mw-queue-worker_00 microweber:mw-queue-worker_01`
+  (the running workers cache loaded classes for the lifetime of
+  the worker)
+
 ## Reproducing locally
 
 ```bash

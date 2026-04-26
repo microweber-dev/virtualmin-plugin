@@ -35,3 +35,6 @@ Thumbs.db
 /.claude
 .mcp.json
 opencode.json
+/public/css
+/public/js
+/public/fonts
