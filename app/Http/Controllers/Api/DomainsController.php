@@ -215,11 +215,14 @@ class DomainsController extends ApiController
         }
 
         if (($result['status'] ?? 'error') !== 'success') {
-            return $this->error(
-                'Domain modify failed: ' . (string) ($result['error'] ?? $result['output'] ?? 'unknown'),
-                502,
-                ['result' => $result],
-            );
+            // virtualmin's CLI prints validation errors (e.g. "Description
+            // cannot contain the : character") to stdout, leaving stderr
+            // empty. Empty-string ?? returns the empty string, not the
+            // fallback — so coalesce on truthiness instead of null-ish.
+            $msg = trim((string) ($result['error'] ?? ''));
+            if ($msg === '') { $msg = trim((string) ($result['output'] ?? '')); }
+            if ($msg === '') { $msg = 'unknown'; }
+            return $this->error('Domain modify failed: ' . $msg, 502, ['result' => $result]);
         }
 
         return $this->ok('Domain modified', [

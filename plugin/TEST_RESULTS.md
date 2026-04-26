@@ -2167,6 +2167,108 @@ Still necessary after a class-file edit:
   (the running workers cache loaded classes for the lifetime of
   the worker)
 
+## SSL-after-PATCH + universal fcgid sweep (2026-04-26)
+
+Closes [task-2026-04-26-f9c336]. Two-part live verification on
+the operator host plus one drive-by bug fix the test caught.
+
+### Part 1 — every MW domain on fcgid, zero on fpm
+
+```
+Domain                                          → mode       verdict
+mw1.vibecode.takebesthosting.com                → fcgid      ✓ OK
+mw11.vibecode.takebesthosting.com               → fcgid      ✓ OK
+mw12.vibecode.takebesthosting.com               → fcgid      ✓ OK
+mw2.vibecode.takebesthosting.com                → fcgid      ✓ OK
+mw3.vibecode.takebesthosting.com                → fcgid      ✓ OK
+mw4.vibecode.takebesthosting.com                → fcgid      ✓ OK
+mw5.vibecode.takebesthosting.com                → fcgid      ✓ OK
+mw6.vibecode.takebesthosting.com                → fcgid      ✓ OK
+mw9.vibecode.takebesthosting.com                → fcgid      ✓ OK
+
+Totals: total=9 fcgid=9 fpm=0 other=0
+PART 1 VERDICT: PASS
+```
+
+Read via `virtualmin list-domains --domain X --json` →
+`data[0].values.php_execution_mode`. The same field
+`ensure_fcgid_mode` in `plugin/virtual_feature.pl:235` reads to
+decide whether to flip a domain.
+
+### Part 2 — SSL handshake survives PATCH /api/domains/{d}
+
+Target: `mw1.vibecode.takebesthosting.com` (Let's Encrypt cert
+issued 2026-04-21, valid through 2026-07-20).
+
+**Pre-PATCH:**
+```
+SHA1 Fingerprint = 07:32:49:50:44:4B:4C:1F:22:25:AF:92:37:36:2F:9D:64:8E:42:61
+notBefore        = Apr 21 17:17:35 2026 GMT
+notAfter         = Jul 20 17:17:34 2026 GMT
+HTTPS GET        = HTTP 200 ssl_verify_result=20
+```
+
+**PATCH:** `description` change via authenticated `/api/domains/{d}`.
+HTTP 200, reply `"Domain modified", changed=['desc']`.
+
+**Post-PATCH (after a 5s settle window):**
+```
+SHA1 Fingerprint = 07:32:49:50:44:4B:4C:1F:22:25:AF:92:37:36:2F:9D:64:8E:42:61   ← unchanged ✓
+notBefore        = Apr 21 17:17:35 2026 GMT                                       ← unchanged ✓
+notAfter         = Jul 20 17:17:34 2026 GMT                                       ← unchanged ✓
+HTTPS GET        = HTTP 200 ssl_verify_result=20                                  ← still serves ✓
+description on disk = "ssl-verify-f9c336 (colon-free 2026-04-26-T-08-02-43Z)"     ← applied ✓
+php_execution_mode  = fcgid                                                       ← unchanged ✓
+```
+
+`virtualmin modify-domain --desc …` does NOT touch the vhost SSL
+config — fingerprint and validity dates are byte-for-byte
+identical pre/post. The PHP execution mode is also untouched, so
+the post-create fcgid auto-switch (verified in task e09baf) stays
+in effect across PATCH.
+
+### Drive-by bug fix the test caught
+
+First attempt at PART 2 went `HTTP 502, message: "Domain modify
+failed: "` — an **empty** error string. Root cause:
+`virtualmin modify-domain` rejects `:` in descriptions, prints
+`Description cannot contain the : character` to **stdout** with
+empty stderr, and exits 1. The controller used
+`$result['error'] ?? $result['output'] ?? 'unknown'` — but
+`?? null` doesn't fall through on an empty string, so the
+operator saw a blank 502.
+
+Fix in `app/Http/Controllers/Api/DomainsController.php:217-225`:
+coalesce on **emptiness** instead of null-ness.
+
+```php
+$msg = trim((string) ($result['error'] ?? ''));
+if ($msg === '') { $msg = trim((string) ($result['output'] ?? '')); }
+if ($msg === '') { $msg = 'unknown'; }
+return $this->error('Domain modify failed: ' . $msg, 502, ['result' => $result]);
+```
+
+Pinned with regression test `test_domains_update_502_message_falls_back_to_stdout_when_stderr_empty`
+in `tests/Feature/Api/ApiEndpointsTest.php`.
+
+Verified live post-fix:
+
+```
+PATCH "description":"contains: a colon"
+  → HTTP 502
+  → message: "Domain modify failed: Description cannot contain the : character"
+```
+
+Operator can now see exactly why the modify was rejected, instead
+of guessing at a blank line.
+
+### Test coverage
+
+PHP suite: **170/170 / 388 assertions** (1 new regression test).
+Run via `sudo` (pre-existing fixture quirk — see
+`DeleteVirtualminDomainJobTest::test_handle_calls_delete_domain_and_clears_scratch_file`
+which writes to root-owned `/tmp/mw-virtualmin-overrides/`).
+
 ## Reproducing locally
 
 ```bash

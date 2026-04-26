@@ -289,6 +289,31 @@ class ApiEndpointsTest extends TestCase
             ->assertJsonPath('data.changed.1', 'plan');
     }
 
+    public function test_domains_update_502_message_falls_back_to_stdout_when_stderr_empty(): void
+    {
+        // Regression: virtualmin's CLI prints validation errors (e.g.
+        // "Description cannot contain the : character") to stdout with
+        // an empty stderr. Older code used $err ?? $out which doesn't
+        // fall through on empty-string, so the operator saw a blank
+        // 502 message. The fix coalesces on emptiness, not null-ness.
+        $cli = Mockery::mock(VirtualminCliService::class);
+        $cli->shouldReceive('getDomain')->once()->andReturn(['domain' => 'mod.example.com']);
+        $cli->shouldReceive('modifyDomain')->once()->andReturn([
+            'status'    => 'error',
+            'error'     => '',
+            'output'    => 'Description cannot contain the : character',
+            'exit_code' => 1,
+        ]);
+        $this->app->instance(VirtualminCliService::class, $cli);
+
+        $this->withHeaders($this->authHeaders)
+            ->patchJson(route('api.domains.update', ['domain' => 'mod.example.com']), [
+                'description' => 'has: a colon',
+            ])
+            ->assertStatus(502)
+            ->assertJsonPath('message', 'Domain modify failed: Description cannot contain the : character');
+    }
+
     public function test_domains_update_400s_when_no_changes(): void
     {
         $cli = Mockery::mock(VirtualminCliService::class);
