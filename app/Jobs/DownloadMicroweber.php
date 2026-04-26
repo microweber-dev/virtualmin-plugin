@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Jobs;
 
+use App\Models\Setting;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -48,6 +49,21 @@ class DownloadMicroweber implements ShouldQueue
     public static string $displayName        = 'Download Microweber';
     public static string $displayDescription = 'Download Microweber core, modules and templates';
 
+    public const RELEASE_STABLE = 'stable';
+    public const RELEASE_DEV    = 'dev';
+
+    /**
+     * @param string|null $releaseSource  'stable' or 'dev'. null = use
+     *   the value persisted via the Versions Filament page (Setting key
+     *   `microweber.release_source`); falls back to RELEASE_STABLE if
+     *   that's also unset. Anything other than 'stable' or 'dev' is
+     *   coerced to 'stable' so an operator typo can't downgrade a
+     *   production cluster to dev.
+     */
+    public function __construct(public ?string $releaseSource = null)
+    {
+    }
+
     public function handle(): void
     {
         $sharedApp       = $this->sharedPath('app');
@@ -62,12 +78,17 @@ class DownloadMicroweber implements ShouldQueue
 
         $this->chmodShellScripts();
 
+        $resolvedReleaseSource = $this->resolveReleaseSource();
+        Log::info("DownloadMicroweber: release source = {$resolvedReleaseSource}");
+
         $this->runDownloader(
             label:  'core',
             dest:   $sharedApp,
-            runner: static fn ($helper) => $helper
-                ->getMicroweberDownloaderInstance()
-                ->download($sharedApp),
+            runner: function ($helper) use ($sharedApp, $resolvedReleaseSource): mixed {
+                $downloader = $helper->getMicroweberDownloaderInstance();
+                $downloader->setReleaseSource($resolvedReleaseSource);
+                return $downloader->download($sharedApp);
+            },
         );
 
         $this->runDownloader(
@@ -96,6 +117,28 @@ class DownloadMicroweber implements ShouldQueue
         } catch (Throwable $e) {
             Log::warning('DownloadMicroweber: reinstall-installations failed: ' . $e->getMessage());
         }
+    }
+
+    /**
+     * Resolve which release channel to download from. Constructor arg
+     * wins; otherwise read the operator-set Setting; otherwise stable.
+     * Anything other than 'stable' or 'dev' is coerced to 'stable' so
+     * an operator typo can't downgrade prod to a dev build.
+     */
+    public function resolveReleaseSource(): string
+    {
+        $candidate = $this->releaseSource;
+        if ($candidate === null || $candidate === '') {
+            try {
+                $candidate = Setting::get('microweber.release_source', self::RELEASE_STABLE);
+            } catch (Throwable $e) {
+                // Pre-migration / DB offline — fall back to stable.
+                $candidate = self::RELEASE_STABLE;
+            }
+        }
+        return in_array($candidate, [self::RELEASE_STABLE, self::RELEASE_DEV], true)
+            ? $candidate
+            : self::RELEASE_STABLE;
     }
 
     /**

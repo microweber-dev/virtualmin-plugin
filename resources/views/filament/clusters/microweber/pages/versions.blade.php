@@ -23,4 +23,18 @@
             </dd>
         </dl>
     </x-filament::section>
+
+    <x-filament::section>
+        <x-slot name="heading">Release channel</x-slot>
+        <x-slot name="description">
+            Choose which Microweber release channel the next download
+            will pull from. The vendor downloader supports two:
+            <code>stable</code> (production) and <code>dev</code>
+            (latest pre-release). The selection persists in the
+            <code>microweber_settings</code> table and is also picked
+            up by <code>php artisan microweber:download</code>.
+        </x-slot>
+
+        {{ $this->form }}
+    </x-filament::section>
 </x-filament-panels::page>
