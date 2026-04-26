@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Jobs;
 
+use App\Filament\Clusters\Microweber\Pages\Whitelabel;
 use App\Models\Setting;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -91,12 +92,26 @@ class DownloadMicroweber implements ShouldQueue
             },
         );
 
+        // License key (if any) flows from branding_saas.json's
+        // `license_key` field through the composer client's
+        // Authorization header. Empty key = free tier (only public
+        // packages download); a valid key unlocks premium templates
+        // and module connectors.
+        $licenseKey = $this->resolveLicenseKey();
+        if ($licenseKey !== '') {
+            Log::info('DownloadMicroweber: license key present — premium downloads enabled');
+        } else {
+            Log::info('DownloadMicroweber: no license key — only free packages will download');
+        }
+
         $this->runDownloader(
             label:  'modules',
             dest:   $sharedModules,
-            runner: function ($helper) use ($sharedModules): mixed {
+            runner: function ($helper) use ($sharedModules, $licenseKey): mixed {
                 $downloader = new \MicroweberPackages\SharedServerScripts\MicroweberModuleConnectorsDownloader();
-                $downloader->setComposerClient($helper->getComposerClientInstance());
+                $client     = $helper->getComposerClientInstance();
+                if ($licenseKey !== '') { $client->setLicenses([$licenseKey]); }
+                $downloader->setComposerClient($client);
                 return $downloader->download($sharedModules);
             },
         );
@@ -104,9 +119,11 @@ class DownloadMicroweber implements ShouldQueue
         $this->runDownloader(
             label:  'templates',
             dest:   $sharedTemplates,
-            runner: function ($helper) use ($sharedTemplates): mixed {
+            runner: function ($helper) use ($sharedTemplates, $licenseKey): mixed {
                 $downloader = new \MicroweberPackages\SharedServerScripts\MicroweberTemplatesDownloader();
-                $downloader->setComposerClient($helper->getComposerClientInstance());
+                $client     = $helper->getComposerClientInstance();
+                if ($licenseKey !== '') { $client->setLicenses([$licenseKey]); }
+                $downloader->setComposerClient($client);
                 return $downloader->download($sharedTemplates);
             },
         );
@@ -116,6 +133,29 @@ class DownloadMicroweber implements ShouldQueue
             Artisan::call('microweber:reinstall-installations');
         } catch (Throwable $e) {
             Log::warning('DownloadMicroweber: reinstall-installations failed: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * Read the license key from `branding_saas.json` (the Whitelabel
+     * page's structured `license_key` field). The composer client
+     * sends this as a Base64-encoded `Authorization: Basic` header
+     * to MW's package server, which then returns premium templates
+     * and module connectors instead of just the free tier.
+     *
+     * Returns '' if no branding file exists, the file is unparseable,
+     * or no `license_key` is set. Empty key just degrades to the
+     * free tier — never throws.
+     */
+    public function resolveLicenseKey(): string
+    {
+        try {
+            $raw     = Whitelabel::readBrandingJson();
+            $decoded = Whitelabel::tryDecode($raw) ?? [];
+            return trim((string) ($decoded['license_key'] ?? ''));
+        } catch (Throwable $e) {
+            Log::warning('DownloadMicroweber: license key resolution failed: ' . $e->getMessage());
+            return '';
         }
     }
 

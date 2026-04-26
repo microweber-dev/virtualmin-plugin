@@ -86,4 +86,6 @@ Route::middleware(ApiKeyMiddleware::class)->group(function () {
     Route::post('/microweber/whitelabel', [MicroweberSettingsController::class, 'updateWhitelabel'])->name('api.microweber.whitelabel.update');
     Route::get ('/microweber/env-vars',   [MicroweberSettingsController::class, 'showEnvVars'  ])->name('api.microweber.env-vars.show');
     Route::post('/microweber/env-vars',   [MicroweberSettingsController::class, 'updateEnvVars'])->name('api.microweber.env-vars.update');
+    Route::get ('/microweber/whmcs-connector', [MicroweberSettingsController::class, 'showWhmcsConnector'  ])->name('api.microweber.whmcs-connector.show');
+    Route::post('/microweber/whmcs-connector', [MicroweberSettingsController::class, 'updateWhmcsConnector'])->name('api.microweber.whmcs-connector.update');
 });

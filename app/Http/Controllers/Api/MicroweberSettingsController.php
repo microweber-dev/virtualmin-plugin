@@ -8,6 +8,7 @@ use App\Filament\Clusters\Microweber\Pages\Settings as SettingsPage;
 use App\Filament\Clusters\Microweber\Pages\Whitelabel;
 use App\Jobs\ApplyEnvVarsToWebsites;
 use App\Jobs\ApplyWhitelabelToWebsites;
+use App\Jobs\ApplyWhmcsConnectorToWebsites;
 use App\Models\Setting;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -223,6 +224,42 @@ class MicroweberSettingsController extends ApiController
         return $this->ok('Env vars updated' . ($apply && $parsed !== [] ? ' and apply queued' : ''), [
             'parsed'      => $parsed,
             'apply_queued' => $apply && $parsed !== [],
+        ]);
+    }
+
+    // ----------------------------------------------------------------
+    // WHMCS / SaaS connector (per-install settings.json under
+    // userfiles/modules/whmcs-connector/)
+    // ----------------------------------------------------------------
+
+    public function showWhmcsConnector(): JsonResponse
+    {
+        return $this->ok('WHMCS connector found', [
+            'whmcs_url' => Setting::get(ApplyWhmcsConnectorToWebsites::SETTING_KEY, '') ?? '',
+        ]);
+    }
+
+    public function updateWhmcsConnector(Request $request): JsonResponse
+    {
+        $v = Validator::make($request->all(), [
+            'whmcs_url' => ['required', 'string', 'max:500', 'url'],
+            'apply'     => ['nullable', 'boolean'],
+        ]);
+        if ($v->fails()) {
+            return $this->error('Validation failed', 422, ['errors' => $v->errors()->toArray()]);
+        }
+
+        $url = trim((string) $request->input('whmcs_url'));
+        Setting::set(ApplyWhmcsConnectorToWebsites::SETTING_KEY, $url);
+
+        $apply = filter_var($request->input('apply', true), FILTER_VALIDATE_BOOLEAN);
+        if ($apply) {
+            ApplyWhmcsConnectorToWebsites::dispatch();
+        }
+
+        return $this->ok('WHMCS connector updated' . ($apply ? ' and apply queued' : ''), [
+            'whmcs_url'    => $url,
+            'apply_queued' => $apply,
         ]);
     }
 }

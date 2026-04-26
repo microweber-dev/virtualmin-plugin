@@ -6,6 +6,7 @@ namespace Tests\Feature\Api;
 
 use App\Jobs\ApplyEnvVarsToWebsites;
 use App\Jobs\ApplyWhitelabelToWebsites;
+use App\Jobs\ApplyWhmcsConnectorToWebsites;
 use App\Models\ApiKey;
 use App\Models\Setting;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -255,5 +256,65 @@ class MicroweberSettingsApiTest extends TestCase
     {
         $this->getJson(route('api.microweber.settings.show'))
             ->assertStatus(401);
+    }
+
+    // ----------------------------------------------------------------
+    // /api/microweber/whmcs-connector
+    // ----------------------------------------------------------------
+
+    public function test_show_whmcs_connector_returns_setting(): void
+    {
+        Setting::set(ApplyWhmcsConnectorToWebsites::SETTING_KEY, 'https://billing.test');
+
+        $this->withHeaders($this->authHeaders)
+            ->getJson(route('api.microweber.whmcs-connector.show'))
+            ->assertOk()
+            ->assertJsonPath('data.whmcs_url', 'https://billing.test');
+    }
+
+    public function test_update_whmcs_connector_persists_and_dispatches(): void
+    {
+        Queue::fake();
+
+        $this->withHeaders($this->authHeaders)
+            ->postJson(route('api.microweber.whmcs-connector.update'), [
+                'whmcs_url' => 'https://billing.test',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.apply_queued', true);
+
+        $this->assertSame('https://billing.test', Setting::get(ApplyWhmcsConnectorToWebsites::SETTING_KEY));
+        Queue::assertPushed(ApplyWhmcsConnectorToWebsites::class);
+    }
+
+    public function test_update_whmcs_connector_apply_false_skips_dispatch(): void
+    {
+        Queue::fake();
+
+        $this->withHeaders($this->authHeaders)
+            ->postJson(route('api.microweber.whmcs-connector.update'), [
+                'whmcs_url' => 'https://billing.test',
+                'apply'     => false,
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.apply_queued', false);
+
+        Queue::assertNotPushed(ApplyWhmcsConnectorToWebsites::class);
+    }
+
+    public function test_update_whmcs_connector_rejects_non_url(): void
+    {
+        $this->withHeaders($this->authHeaders)
+            ->postJson(route('api.microweber.whmcs-connector.update'), [
+                'whmcs_url' => 'not a url',
+            ])
+            ->assertStatus(422);
+    }
+
+    public function test_update_whmcs_connector_422s_when_url_missing(): void
+    {
+        $this->withHeaders($this->authHeaders)
+            ->postJson(route('api.microweber.whmcs-connector.update'), [])
+            ->assertStatus(422);
     }
 }

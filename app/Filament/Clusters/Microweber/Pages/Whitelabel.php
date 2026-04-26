@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Filament\Clusters\Microweber\Pages;
 
 use App\Jobs\ApplyWhitelabelToWebsites;
+use App\Jobs\ApplyWhmcsConnectorToWebsites;
+use App\Models\Setting;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Section;
@@ -92,6 +94,12 @@ class Whitelabel extends Page implements HasForms
             $fill[$field] = (string) ($decoded[$jsonKey] ?? '');
         }
 
+        // SaaS / WHMCS connector URL — separate Setting because the
+        // vendor MicroweberWhmcsConnector writes to a DIFFERENT file
+        // (<install>/userfiles/modules/whmcs-connector/settings.json),
+        // not to branding_saas.json.
+        $fill['whmcs_url'] = (string) (Setting::get(ApplyWhmcsConnectorToWebsites::SETTING_KEY, '') ?? '');
+
         $this->form->fill($fill);
     }
 
@@ -134,6 +142,16 @@ class Whitelabel extends Page implements HasForms
                             ->maxLength(500),
                     ])
                     ->columns(2),
+
+                Section::make('SaaS / WHMCS connector')
+                    ->description('Sets the URL of your WHMCS billing / Microweber-SaaS instance. On Save, writes <install>/userfiles/modules/whmcs-connector/settings.json into every install via the vendor MicroweberWhmcsConnector. Stored in the microweber_settings table under key `' . ApplyWhmcsConnectorToWebsites::SETTING_KEY . '`.')
+                    ->schema([
+                        TextInput::make('whmcs_url')
+                            ->label('WHMCS / SaaS URL')
+                            ->placeholder('https://billing.example.com')
+                            ->url()
+                            ->maxLength(500),
+                    ]),
 
                 Section::make('Raw branding_saas.json')
                     ->description('Advanced. Anything you put here is parsed first; structured fields above are then merged on top (structured wins on conflict). Saved to ' . self::brandingPath() . ' and symlinked into every install on Save.')
@@ -195,9 +213,21 @@ class Whitelabel extends Page implements HasForms
 
         ApplyWhitelabelToWebsites::dispatch();
 
+        // Also persist + apply the WHMCS URL on Save. Stored as its
+        // own Setting because the connector writes a different file
+        // (settings.json under userfiles/modules/whmcs-connector/),
+        // not branding_saas.json.
+        $whmcsUrl = trim((string) ($state['whmcs_url'] ?? ''));
+        Setting::set(ApplyWhmcsConnectorToWebsites::SETTING_KEY, $whmcsUrl);
+        $whmcsApplied = false;
+        if ($whmcsUrl !== '') {
+            ApplyWhmcsConnectorToWebsites::dispatch();
+            $whmcsApplied = true;
+        }
+
         Notification::make()
             ->title('Branding saved')
-            ->body('Apply job queued — branding_saas.json will be symlinked into every install on the next worker cycle. Watch under Microweber → Queue Jobs.')
+            ->body('Apply job queued — branding_saas.json will be symlinked into every install' . ($whmcsApplied ? ' AND the WHMCS connector settings.json will be written' : '') . ' on the next worker cycle. Watch under Microweber → Queue Jobs.')
             ->success()
             ->send();
     }
