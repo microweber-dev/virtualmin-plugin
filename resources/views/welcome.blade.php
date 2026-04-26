@@ -91,6 +91,30 @@
         .card .card-icon svg { width: 1.5rem; height: 1.5rem; }
         .card h2 { font-size: 1rem; font-weight: 600; margin: 0 0 0.5rem 0; }
         .card p { font-size: 0.875rem; color: var(--text-mute); margin: 0; }
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 1rem;
+            margin-bottom: 2rem;
+            padding: 1.5rem;
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 0.75rem;
+        }
+        .stat .label {
+            font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em;
+            color: var(--text-mute); margin-bottom: 0.25rem; font-weight: 500;
+        }
+        .stat .value {
+            font-size: 1.5rem; font-weight: 600; color: var(--text);
+            font-variant-numeric: tabular-nums;
+        }
+        .stat .value.muted { color: var(--text-mute); font-weight: 400; font-size: 1rem; }
+        .stat .sub {
+            font-size: 0.75rem; color: var(--text-mute); margin-top: 0.125rem;
+            font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+            word-break: break-all;
+        }
         .footer {
             text-align: center;
             padding-top: 2rem;
@@ -126,6 +150,32 @@
                 Provision, update, brand, monitor — from one place.
             </p>
         </header>
+
+        <div class="stats" aria-label="Live cluster status">
+            <div class="stat">
+                <div class="label">Active installs</div>
+                @if ($installCount === null)
+                    <div class="value muted">—</div>
+                @else
+                    <div class="value">{{ $installCount }}</div>
+                @endif
+            </div>
+            <div class="stat">
+                <div class="label">Shared MW core</div>
+                @if (!empty($sharedVersion))
+                    <div class="value">{{ $sharedVersion }}</div>
+                @else
+                    <div class="value muted">— not present</div>
+                @endif
+                @if (!empty($sharedPath))
+                    <div class="sub">{{ $sharedPath }}</div>
+                @endif
+            </div>
+            <div class="stat">
+                <div class="label">Dashboard URL</div>
+                <div class="value muted">{{ $dashboardUrl ?: request()->getSchemeAndHttpHost() }}</div>
+            </div>
+        </div>
 
         <div class="grid">
             <a class="card" href="/admin/login">
