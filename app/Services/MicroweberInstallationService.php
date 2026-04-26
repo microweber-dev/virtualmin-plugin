@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Jobs\ApplyEnvVarsToWebsites;
 use App\Models\MicroweberInstallation;
+use App\Models\Setting;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Process;
 use MicroweberPackages\SharedServerScripts\MicroweberEnvFileWebsiteApply;
@@ -174,21 +176,21 @@ class MicroweberInstallationService
     protected function applyEnvVars(MicroweberInstallation $installation): void
     {
         try {
-            $settings = (array) (function_exists('setting') ? setting('microweber.env_vars') : []);
-            if ($settings === [] || empty($settings['custom_env'])) {
-                return;
-            }
-
-            $envVars = [];
-            foreach (explode("\n", (string) $settings['custom_env']) as $line) {
-                $line = trim($line);
-                if ($line === '' || !str_contains($line, '=')) {
-                    continue;
+            // Source of truth post-phy03: the Setting row written by
+            // the Microweber → Global Env Vars Filament page. Falls
+            // back to the legacy `setting('microweber.env_vars')`
+            // helper if it happens to be present (PhyrePanel days);
+            // returns early if neither is set.
+            // Storage key matches `Filament\…\Pages\EnvVars::SETTING_KEY`.
+            $textarea = Setting::get('microweber.env_vars', '') ?? '';
+            if ($textarea === '' && function_exists('setting')) {
+                $legacy = setting('microweber.env_vars');
+                if (is_array($legacy) && !empty($legacy['custom_env'])) {
+                    $textarea = (string) $legacy['custom_env'];
                 }
-                [$key, $value] = explode('=', $line, 2);
-                $envVars[trim($key)] = trim($value);
             }
 
+            $envVars = ApplyEnvVarsToWebsites::parseTextarea($textarea);
             if ($envVars === []) {
                 return;
             }
