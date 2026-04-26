@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Http\Controllers\Api\DomainsController;
 use App\Http\Controllers\Api\HealthController;
 use App\Http\Controllers\Api\InstallationsController;
+use App\Http\Controllers\Api\MicroweberSettingsController;
 use App\Http\Controllers\Api\WebhookLogsController;
 use App\Http\Controllers\VirtualminWebhookController;
 use App\Http\Middleware\ApiKeyMiddleware;
@@ -72,4 +73,17 @@ Route::middleware(ApiKeyMiddleware::class)->group(function () {
 
     // Webhook audit log tail — for ops tooling.
     Route::get('/webhook-logs',        [WebhookLogsController::class, 'index'])->name('api.webhook-logs.index');
+
+    // Microweber operator-facing config — same source of truth as the
+    // Filament pages added in phy01 / phy02 / phy03 / 0431a4. POSTing
+    // here writes the underlying Setting row (or branding_saas.json
+    // for whitelabel) AND dispatches the relevant fan-out job, so an
+    // external CI/CD or customer-portal can drive the cluster without
+    // going through Filament.
+    Route::get ('/microweber/settings',   [MicroweberSettingsController::class, 'showSettings'  ])->name('api.microweber.settings.show');
+    Route::post('/microweber/settings',   [MicroweberSettingsController::class, 'updateSettings'])->name('api.microweber.settings.update');
+    Route::get ('/microweber/whitelabel', [MicroweberSettingsController::class, 'showWhitelabel'])->name('api.microweber.whitelabel.show');
+    Route::post('/microweber/whitelabel', [MicroweberSettingsController::class, 'updateWhitelabel'])->name('api.microweber.whitelabel.update');
+    Route::get ('/microweber/env-vars',   [MicroweberSettingsController::class, 'showEnvVars'  ])->name('api.microweber.env-vars.show');
+    Route::post('/microweber/env-vars',   [MicroweberSettingsController::class, 'updateEnvVars'])->name('api.microweber.env-vars.update');
 });
