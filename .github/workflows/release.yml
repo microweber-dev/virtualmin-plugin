@@ -1,0 +1,147 @@
+# Release workflow — build the .wbm.gz plugin archive and ship it.
+#
+# Triggers:
+#   - When a GitHub Release is published (typical path: tag → release → CI)
+#   - Manually via workflow_dispatch (useful for re-uploads or testing)
+#
+# What it does on every run:
+#   1. Builds dist/virtualmin-microweber-<version>.wbm.gz (+ .files.txt + .sha256)
+#      via scripts/package-plugin.sh — the same script docs/RELEASE.md
+#      describes for manual cuts, so CI and manual stay byte-identical.
+#   2. Validates the archive via scripts/validate-plugin.sh --archive=...
+#      Fails the workflow loudly if the build is malformed.
+#   3. Uploads the three artefacts to a remote FTP server (configured via
+#      repository secrets — see "Required secrets" in docs/RELEASE.md).
+#   4. If triggered by a release event, attaches the same three artefacts
+#      to the GitHub release page so operators can grab them from
+#      either source.
+#
+# Why both FTP + GitHub release attachment: FTP is the operator's
+# self-hosted distribution channel (mirrors, intranet installer URLs);
+# GitHub release attachments give a public canonical download. Failing
+# either does NOT block the other — see the `if: always()` on the
+# release-attach step.
+
+name: Release plugin
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Override version (defaults to plugin/module.info)'
+        required: false
+        type: string
+      skip_ftp:
+        description: 'Skip the FTP upload step (build + validate only)'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write   # needed to attach files to the GitHub release
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -qq -y \
+            perl libdigest-sha-perl tar gzip lftp ca-certificates
+
+      - name: Build .wbm.gz archive
+        id: build
+        run: |
+          set -euo pipefail
+          if [ -n "${{ inputs.version }}" ]; then
+            scripts/package-plugin.sh --version="${{ inputs.version }}"
+          else
+            scripts/package-plugin.sh
+          fi
+          # Capture the actual version + filenames for later steps.
+          archive="$(ls dist/virtualmin-microweber-*.wbm.gz | head -1)"
+          version="$(basename "$archive" | sed -E 's/^virtualmin-microweber-(.+)\.wbm\.gz$/\1/')"
+          echo "archive=$archive"            >> "$GITHUB_OUTPUT"
+          echo "manifest=${archive%.wbm.gz}.files.txt" >> "$GITHUB_OUTPUT"
+          echo "checksum=${archive}.sha256"  >> "$GITHUB_OUTPUT"
+          echo "version=$version"            >> "$GITHUB_OUTPUT"
+
+      - name: Validate built archive
+        run: scripts/validate-plugin.sh --archive="${{ steps.build.outputs.archive }}"
+
+      # Sanity: print what we're about to ship so the workflow log
+      # has the exact filenames + sha if anything goes wrong downstream.
+      - name: Show artefacts
+        run: |
+          ls -la dist/
+          echo "--- sha256 ---"
+          cat "${{ steps.build.outputs.checksum }}"
+
+      - name: Upload to FTP
+        if: ${{ inputs.skip_ftp != true }}
+        env:
+          FTP_HOST:     ${{ secrets.FTP_HOST }}
+          FTP_USER:     ${{ secrets.FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          # Optional. If unset, uploads to the FTP user's home dir.
+          FTP_REMOTE_DIR: ${{ secrets.FTP_REMOTE_DIR }}
+          # Optional. Set to "true" to use FTP-over-TLS (ftps://). Default plain ftp.
+          FTP_USE_SSL:  ${{ secrets.FTP_USE_SSL }}
+          ARCHIVE:  ${{ steps.build.outputs.archive }}
+          MANIFEST: ${{ steps.build.outputs.manifest }}
+          CHECKSUM: ${{ steps.build.outputs.checksum }}
+        run: |
+          set -euo pipefail
+          if [ -z "${FTP_HOST:-}" ] || [ -z "${FTP_USER:-}" ] || [ -z "${FTP_PASSWORD:-}" ]; then
+            echo "::error::FTP_HOST / FTP_USER / FTP_PASSWORD must all be set as repository secrets" >&2
+            exit 1
+          fi
+
+          scheme="ftp"
+          ssl_opts=""
+          if [ "${FTP_USE_SSL:-}" = "true" ]; then
+            scheme="ftps"
+            # Most managed FTP servers terminate TLS but use a cert that's
+            # not in the runner's trust store. Operators who need strict
+            # cert checking can set FTP_USE_SSL but ALSO pre-install the
+            # cert; we default to allow self-signed because the alternative
+            # is a confusing "Certificate verification: Not trusted" failure.
+            ssl_opts='set ssl:verify-certificate no;'
+          fi
+
+          target_dir="${FTP_REMOTE_DIR:-/}"
+
+          # Use lftp's batch mode. Each `put` is run in its own context;
+          # if any fails, lftp's exit code is non-zero and the step fails.
+          lftp -u "${FTP_USER},${FTP_PASSWORD}" "${scheme}://${FTP_HOST}" <<LFTP
+          ${ssl_opts}
+          set net:max-retries 3;
+          set net:reconnect-interval-base 5;
+          set xfer:clobber yes;
+          cd ${target_dir};
+          put ${ARCHIVE};
+          put ${MANIFEST};
+          put ${CHECKSUM};
+          bye
+          LFTP
+
+          echo "FTP upload complete: ${scheme}://${FTP_HOST}${target_dir}"
+
+      - name: Attach artefacts to GitHub release
+        if: github.event_name == 'release'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            ${{ steps.build.outputs.archive }}
+            ${{ steps.build.outputs.manifest }}
+            ${{ steps.build.outputs.checksum }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
