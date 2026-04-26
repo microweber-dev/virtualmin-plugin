@@ -7,6 +7,8 @@ namespace App\Filament\Clusters\Microweber\Pages;
 use App\Jobs\ApplyWhitelabelToWebsites;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Forms\Components\Section;
+use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Concerns\InteractsWithForms;
 use Filament\Forms\Contracts\HasForms;
@@ -21,13 +23,18 @@ use UnitEnum;
  * brand name, favicon, logos, support links and marketplace
  * config.
  *
- * Why JSON-as-textarea instead of structured fields: Microweber's
- * branding schema is upstream and mutates between MW core
- * versions. A free-form JSON textarea stays compatible across
- * upgrades; if the operator needs structured editing they can
- * round-trip through any JSON editor of their choice. We
- * validate the JSON parses on save so a typo can't ship to all
- * sites.
+ * Two editing modes layered on the same underlying file:
+ *
+ *   1. **Structured fields** (the common case). Brand name,
+ *      license key, favicon URL, logo URL, support URL,
+ *      marketplace URL. On Save, these are merged INTO the JSON
+ *      so a structured edit never wipes out the operator's
+ *      existing custom keys.
+ *
+ *   2. **Raw JSON textarea** (advanced). For uncommon keys not
+ *      surfaced as structured fields. Operators paste arbitrary
+ *      JSON; the structured fields override the matching keys
+ *      on Save (structured wins on conflict).
  *
  * Storage: written to `<shared>/storage/branding_saas.json`
  * (default `/usr/share/microweber/latest/storage/branding_saas.json`).
@@ -36,12 +43,11 @@ use UnitEnum;
  * write is the source of truth and `apply` is the cheap fan-out.
  *
  * On Save:
- *   1. Validate JSON parses
- *   2. Atomic write (tmp + rename) so a crashed FPM doesn't leave
+ *   1. Parse the textarea (validates JSON, refuses garbage)
+ *   2. Overlay non-empty structured fields on top
+ *   3. Atomic write (tmp + rename) so a crashed FPM doesn't leave
  *      a half-written file the running sites would choke on
- *   3. Dispatch ApplyWhitelabelToWebsites — operator sees a
- *      Notification with the install count and can watch progress
- *      under Microweber → Queue Jobs.
+ *   4. Dispatch ApplyWhitelabelToWebsites
  */
 class Whitelabel extends Page implements HasForms
 {
@@ -61,11 +67,32 @@ class Whitelabel extends Page implements HasForms
 
     public ?array $data = [];
 
+    /**
+     * Structured field name → JSON key in branding_saas.json.
+     * Form fields use the left-hand side; the JSON file uses the
+     * right-hand side. The mapping is the source of truth used by
+     * both `mount()` (decode → form) and `save()` (form → encode).
+     */
+    public const STRUCTURED_FIELDS = [
+        'brand_name'      => 'brand_name',
+        'license_key'     => 'license_key',
+        'favicon_url'     => 'favicon',
+        'logo_url'        => 'logo',
+        'support_url'     => 'support_url',
+        'marketplace_url' => 'marketplace_url',
+    ];
+
     public function mount(): void
     {
-        $this->form->fill([
-            'branding_json' => self::readBrandingJson(),
-        ]);
+        $raw     = self::readBrandingJson();
+        $decoded = self::tryDecode($raw) ?? [];
+
+        $fill = ['branding_json' => $raw];
+        foreach (self::STRUCTURED_FIELDS as $field => $jsonKey) {
+            $fill[$field] = (string) ($decoded[$jsonKey] ?? '');
+        }
+
+        $this->form->fill($fill);
     }
 
     public function form(Schema $schema): Schema
@@ -73,38 +100,90 @@ class Whitelabel extends Page implements HasForms
         return $schema
             ->statePath('data')
             ->components([
-                Textarea::make('branding_json')
-                    ->label('branding_saas.json')
-                    ->rows(20)
-                    ->autosize(false)
-                    ->extraInputAttributes(['style' => 'font-family: monospace;'])
-                    ->helperText('Free-form JSON. Common keys: brand_name, favicon (URL), logo (URL), support_url, marketplace_url. Saved to ' . self::brandingPath() . ' and symlinked into every install on save.'),
+                Section::make('Brand identity')
+                    ->description('Common branding fields. Saved into the same branding_saas.json the raw editor below shows; structured-field values win on conflict.')
+                    ->schema([
+                        TextInput::make('brand_name')
+                            ->label('Brand name')
+                            ->placeholder('Microweber')
+                            ->maxLength(255),
+                        TextInput::make('license_key')
+                            ->label('License key')
+                            ->placeholder('XXXX-XXXX-XXXX-XXXX')
+                            ->helperText('Stored verbatim in branding_saas.json under the "license_key" key. The key is sent to the MW package server by the install pipeline.')
+                            ->maxLength(255),
+                        TextInput::make('favicon_url')
+                            ->label('Favicon URL')
+                            ->placeholder('https://example.com/favicon.png')
+                            ->url()
+                            ->maxLength(500),
+                        TextInput::make('logo_url')
+                            ->label('Logo URL')
+                            ->placeholder('https://example.com/logo.svg')
+                            ->url()
+                            ->maxLength(500),
+                        TextInput::make('support_url')
+                            ->label('Support URL')
+                            ->placeholder('https://example.com/support')
+                            ->url()
+                            ->maxLength(500),
+                        TextInput::make('marketplace_url')
+                            ->label('Marketplace URL')
+                            ->placeholder('https://example.com/marketplace')
+                            ->url()
+                            ->maxLength(500),
+                    ])
+                    ->columns(2),
+
+                Section::make('Raw branding_saas.json')
+                    ->description('Advanced. Anything you put here is parsed first; structured fields above are then merged on top (structured wins on conflict). Saved to ' . self::brandingPath() . ' and symlinked into every install on Save.')
+                    ->collapsed()
+                    ->schema([
+                        Textarea::make('branding_json')
+                            ->label('branding_saas.json')
+                            ->rows(20)
+                            ->autosize(false)
+                            ->extraInputAttributes(['style' => 'font-family: monospace;']),
+                    ]),
             ]);
     }
 
     public function save(): void
     {
         $state = $this->form->getState();
-        $raw   = trim((string) ($state['branding_json'] ?? ''));
 
-        if ($raw === '') {
-            $raw = '{}';
-        }
-
-        // Validate JSON parses — refuse to write garbage that would
-        // brick every install's branding load.
-        $decoded = json_decode($raw, true);
-        if ($decoded === null && json_last_error() !== JSON_ERROR_NONE) {
+        // 1. Parse the raw textarea first so we keep any custom keys.
+        $raw = trim((string) ($state['branding_json'] ?? '')) ?: '{}';
+        $decoded = self::tryDecode($raw);
+        if ($decoded === null) {
             Notification::make()
-                ->title('Invalid JSON')
+                ->title('Invalid raw JSON')
                 ->body('Save aborted: ' . json_last_error_msg())
                 ->danger()
                 ->send();
             return;
         }
 
+        // 2. Overlay non-empty structured field values on top.
+        foreach (self::STRUCTURED_FIELDS as $field => $jsonKey) {
+            $value = trim((string) ($state[$field] ?? ''));
+            if ($value !== '') {
+                $decoded[$jsonKey] = $value;
+            }
+        }
+
+        $merged = json_encode($decoded, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
+        if ($merged === false) {
+            Notification::make()
+                ->title('Failed to encode merged JSON')
+                ->body(json_last_error_msg())
+                ->danger()
+                ->send();
+            return;
+        }
+
         try {
-            self::writeBrandingJsonAtomic($raw);
+            self::writeBrandingJsonAtomic($merged);
         } catch (\Throwable $e) {
             Notification::make()
                 ->title('Failed to write branding_saas.json')
@@ -147,14 +226,25 @@ class Whitelabel extends Page implements HasForms
         ];
     }
 
-    /** Resolve the on-disk path for the shared branding JSON. */
+    // ----------------------------------------------------------------
+    // File path / read / write helpers (public so tests + the apply
+    // job can re-use them without duplicating the logic)
+    // ----------------------------------------------------------------
+
     public static function brandingPath(): string
     {
+        // config()'s default arg only fires when the key is MISSING,
+        // not when it's present-but-null. Coerce empty/null to the
+        // production default so a wiped config entry can't produce
+        // `/storage/branding_saas.json` (which would silently write
+        // to the filesystem root).
         $shared = (string) config('virtualmin.shared_mw_path', '/usr/share/microweber/latest');
+        if ($shared === '') {
+            $shared = '/usr/share/microweber/latest';
+        }
         return rtrim($shared, '/') . '/storage/branding_saas.json';
     }
 
-    /** Best-effort read; returns '{}' if the file doesn't exist yet. */
     public static function readBrandingJson(): string
     {
         $path = self::brandingPath();
@@ -163,6 +253,23 @@ class Whitelabel extends Page implements HasForms
         }
         $contents = @file_get_contents($path);
         return $contents === false ? '{}' : $contents;
+    }
+
+    /**
+     * Decode JSON or return null. Caller must check for null +
+     * `json_last_error_msg()` to surface the parse error to the
+     * operator (we don't throw here because Filament Notifications
+     * are how we report user-facing errors on this page).
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function tryDecode(string $raw): ?array
+    {
+        $decoded = json_decode($raw, true);
+        if (!is_array($decoded)) {
+            return null;
+        }
+        return $decoded;
     }
 
     /**
