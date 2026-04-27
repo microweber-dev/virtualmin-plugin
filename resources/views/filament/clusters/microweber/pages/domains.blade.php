@@ -64,6 +64,13 @@
                                          is queued because virtualmin delete-domain DOES
                                          restart php-fpm and would 502 a sync request. --}}
                                     <div class="flex items-center gap-2">
+                                        <button type="button"
+                                                wire:click="editDomain('{{ $row['domain'] }}')"
+                                                wire:loading.attr="disabled"
+                                                class="px-2 py-1 text-xs font-medium rounded border border-blue-300 bg-blue-50 hover:bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-100 dark:border-blue-700">
+                                            Change
+                                        </button>
+
                                         @if ($row['status'] === \App\Filament\Clusters\Microweber\Pages\Domains::STATUS_DISABLED)
                                             <button type="button"
                                                     wire:click="enableDomain('{{ $row['domain'] }}')"

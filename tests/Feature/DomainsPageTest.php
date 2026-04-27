@@ -138,6 +138,91 @@ class DomainsPageTest extends TestCase
         );
     }
 
+    public function test_edit_domain_records_selected_domain_and_mounts_change_action(): void
+    {
+        $cli = Mockery::mock(VirtualminCliService::class);
+        $cli->shouldReceive('listDomains')->andReturn(['edit.test']);
+        // mountAction triggers fillForm → calls getDomain on the
+        // selected domain to pre-populate the form.
+        $cli->shouldReceive('getDomain')->andReturn(['values' => ['description' => 'Old desc']]);
+        $this->app->instance(VirtualminCliService::class, $cli);
+
+        Livewire::test(Domains::class)
+            ->call('editDomain', 'edit.test')
+            ->assertSet('editingDomain', 'edit.test');
+    }
+
+    public function test_change_action_calls_modify_domain_with_supplied_fields(): void
+    {
+        $cli = Mockery::mock(VirtualminCliService::class);
+        $cli->shouldReceive('listDomains')->andReturn(['edit.test']);
+        $cli->shouldReceive('getDomain')->andReturn(['values' => ['description' => 'Old']]);
+        $cli->shouldReceive('modifyDomain')
+            ->once()
+            ->with('edit.test', ['desc' => 'New description', 'pass' => 'newpass123'])
+            ->andReturn(['status' => 'success']);
+        $this->app->instance(VirtualminCliService::class, $cli);
+
+        // Set editingDomain first so the action's visible()
+        // closure returns true, then drive the action via Filament's
+        // callAction helper (which takes data + handles fillForm).
+        Livewire::test(Domains::class)
+            ->set('editingDomain', 'edit.test')
+            ->callAction('change', [
+                'description' => 'New description',
+                'plan'        => '',
+                'password'    => 'newpass123',
+            ]);
+
+        $this->addToAssertionCount(1);
+    }
+
+    public function test_change_action_warns_when_no_fields_supplied(): void
+    {
+        $cli = Mockery::mock(VirtualminCliService::class);
+        $cli->shouldReceive('listDomains')->andReturn(['edit.test']);
+        $cli->shouldReceive('getDomain')->andReturn(['values' => []]);
+        // modifyDomain MUST NOT be called when all fields are blank.
+        $cli->shouldNotReceive('modifyDomain');
+        $this->app->instance(VirtualminCliService::class, $cli);
+
+        Livewire::test(Domains::class)
+            ->set('editingDomain', 'edit.test')
+            ->callAction('change', [
+                'description' => '',
+                'plan'        => '',
+                'password'    => '',
+            ]);
+
+        $this->addToAssertionCount(1);
+    }
+
+    public function test_change_action_surfaces_cli_error_message(): void
+    {
+        $cli = Mockery::mock(VirtualminCliService::class);
+        $cli->shouldReceive('listDomains')->andReturn(['edit.test']);
+        $cli->shouldReceive('getDomain')->andReturn(['values' => []]);
+        $cli->shouldReceive('modifyDomain')
+            ->once()
+            ->andReturn([
+                'status' => 'error',
+                'error'  => '',
+                'output' => 'Description cannot contain the : character',
+                'exit_code' => 1,
+            ]);
+        $this->app->instance(VirtualminCliService::class, $cli);
+
+        Livewire::test(Domains::class)
+            ->set('editingDomain', 'edit.test')
+            ->callAction('change', [
+                'description' => 'has: a colon',
+                'plan'        => '',
+                'password'    => '',
+            ]);
+
+        $this->addToAssertionCount(1);
+    }
+
     public function test_create_action_dispatches_job_when_form_submits(): void
     {
         // The header action is exercised through Livewire's

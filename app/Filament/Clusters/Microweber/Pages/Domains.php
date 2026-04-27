@@ -78,6 +78,13 @@ class Domains extends Page implements HasForms
     /** Form state for the Create-domain modal. */
     public ?array $createData = [];
 
+    /**
+     * The domain currently being edited via the "Change" modal.
+     * Set by the per-row Edit button (`editDomain($d)`) so the
+     * `change` header action's form knows which domain to PATCH.
+     */
+    public ?string $editingDomain = null;
+
     public function mount(VirtualminCliService $virtualmin): void
     {
         $this->refreshRows($virtualmin);
@@ -183,7 +190,104 @@ class Domains extends Page implements HasForms
                     // can pick up on the operator's next "Refresh"
                     // click.
                 }),
+
+            // Change-domain modal. The per-row Change button calls
+            // `editDomain($d)`, which sets $editingDomain and mounts
+            // this action — fillForm reads the property to pre-fill
+            // the form from the live virtualmin record. The action
+            // also appears as a header button so the operator can
+            // re-open the modal for the last-clicked domain without
+            // re-clicking the row button.
+            Action::make('change')
+                ->label('Change selected domain')
+                ->color('gray')
+                ->icon('heroicon-o-pencil-square')
+                ->visible(fn (): bool => $this->editingDomain !== null)
+                ->modalHeading(fn (): string => 'Change ' . ($this->editingDomain ?? 'domain'))
+                ->modalDescription('Updates description / plan / password via virtualmin modify-domain. Synchronous — modify-domain does not restart php-fpm. Leave fields blank to skip them.')
+                ->modalSubmitActionLabel('Apply changes')
+                ->fillForm(function (): array {
+                    $domain = $this->editingDomain;
+                    if ($domain === null) {
+                        return ['description' => '', 'plan' => '', 'password' => ''];
+                    }
+                    try {
+                        $info = app(VirtualminCliService::class)->getDomain($domain);
+                    } catch (Throwable $e) {
+                        $info = null;
+                    }
+                    // virtualmin list-domains --json wraps single
+                    // values in a 1-elt array — flatten for the form.
+                    $values = is_array($info) ? ($info['values'] ?? $info) : [];
+                    $desc = $values['description'] ?? $values['desc'] ?? '';
+                    $plan = $values['plan']        ?? '';
+                    if (is_array($desc)) { $desc = $desc[0] ?? ''; }
+                    if (is_array($plan)) { $plan = $plan[0] ?? ''; }
+                    return [
+                        'description' => (string) $desc,
+                        'plan'        => (string) $plan,
+                        'password'    => '',
+                    ];
+                })
+                ->schema([
+                    TextInput::make('description')
+                        ->label('Description')
+                        ->maxLength(255)
+                        ->helperText('Virtualmin --desc field. Cannot contain ":".'),
+                    TextInput::make('plan')
+                        ->label('Plan')
+                        ->maxLength(128)
+                        ->helperText('Virtualmin plan name (must already exist). Leave blank to skip.'),
+                    TextInput::make('password')
+                        ->label('New Unix password')
+                        ->password()
+                        ->minLength(8)
+                        ->helperText('Resets the domain user\'s password. Leave blank to skip.'),
+                ])
+                ->action(function (array $data): void {
+                    $domain = $this->editingDomain;
+                    if ($domain === null) {
+                        Notification::make()
+                            ->title('No domain selected')
+                            ->danger()
+                            ->send();
+                        return;
+                    }
+
+                    $changes = [];
+                    foreach (['description' => 'desc', 'plan' => 'plan', 'password' => 'pass'] as $field => $cli) {
+                        $value = trim((string) ($data[$field] ?? ''));
+                        if ($value !== '') {
+                            $changes[$cli] = $value;
+                        }
+                    }
+
+                    if ($changes === []) {
+                        Notification::make()
+                            ->title('Nothing to change')
+                            ->body('Fill at least one field.')
+                            ->warning()
+                            ->send();
+                        return;
+                    }
+
+                    $this->callCli(
+                        $domain,
+                        label: 'modify',
+                        run:   fn () => app(VirtualminCliService::class)->modifyDomain($domain, $changes),
+                    );
+                }),
         ];
+    }
+
+    /**
+     * Per-row "Change" button hook. Records which domain is being
+     * edited and opens the `change` modal action.
+     */
+    public function editDomain(string $domain): void
+    {
+        $this->editingDomain = $domain;
+        $this->mountAction('change');
     }
 
     // ----------------------------------------------------------------
