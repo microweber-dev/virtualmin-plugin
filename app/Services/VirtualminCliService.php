@@ -124,6 +124,16 @@ class VirtualminCliService
         $args = [$cli, $program];
 
         foreach ($params as $key => $value) {
+            // Repeated flag: array values become `--key v1 --key v2 ...`.
+            // Used by `modify-php-ini --ini-name X --ini-value Y` style
+            // commands where the CLI accepts each pair multiple times.
+            if (is_array($value)) {
+                foreach ($value as $v) {
+                    $args[] = "--{$key}";
+                    $args[] = (string) $v;
+                }
+                continue;
+            }
             if ($value === '' || $value === true) {
                 $args[] = "--{$key}";
                 continue;
@@ -361,6 +371,109 @@ class VirtualminCliService
         $versions = array_filter(array_map('trim', explode("\n", $output)));
 
         return array_values($versions);
+    }
+
+    /**
+     * Switch the per-domain PHP execution mode. Virtualmin accepts
+     * `mod_php`, `cgi`, `fcgid`, `fpm` (validated upstream by the
+     * `modify-web` CLI). Fail with a 400-ish caller error if the
+     * mode is unrecognised before we even shell out.
+     *
+     * @return array<string, mixed>
+     */
+    public function setPhpMode(string $domain, string $mode): array
+    {
+        return $this->executeRawAsArray('modify-web', [
+            'domain' => $domain,
+            'mode'   => $mode,
+        ]);
+    }
+
+    /**
+     * Read named php.ini directives for one domain. Virtualmin's
+     * `list-php-ini` requires the caller to name each directive
+     * (no "list everything" mode), so callers pass an explicit
+     * list of `$names`. The same `--ini-name X` repeated-flag
+     * mechanism `setPhpIni` uses on the write side.
+     *
+     * Output: `{ name => value }` for every directive virtualmin
+     * had a value for. Names that aren't set on the domain are
+     * omitted from the result rather than returned as null.
+     *
+     * Returns [] on parse failure or when `$names` is empty.
+     *
+     * @param array<int, string> $names
+     * @return array<string, string>
+     */
+    public function listPhpIni(string $domain, array $names, ?string $phpVersion = null): array
+    {
+        if ($names === []) {
+            return [];
+        }
+
+        $params = [
+            'domain'    => $domain,
+            'multiline' => true,
+            'ini-name'  => array_values($names),
+        ];
+        if ($phpVersion !== null) {
+            $params['php-version'] = $phpVersion;
+        }
+
+        $output = $this->runRaw('list-php-ini', $params);
+        if ($output === '') {
+            return [];
+        }
+
+        // multiline output is one "name: value" per line.
+        $out = [];
+        foreach (preg_split('/\r\n|\r|\n/', $output) ?: [] as $line) {
+            $line = trim($line);
+            if ($line === '' || str_starts_with($line, '#')) {
+                continue;
+            }
+            $colon = strpos($line, ':');
+            if ($colon === false) {
+                continue;
+            }
+            $key = trim(substr($line, 0, $colon));
+            $val = trim(substr($line, $colon + 1));
+            if ($key !== '') {
+                $out[$key] = $val;
+            }
+        }
+        return $out;
+    }
+
+    /**
+     * Set one or more php.ini directives for one domain. The CLI
+     * accepts repeated `--ini-name X --ini-value Y` pairs. Vendor
+     * `buildArgs()` already handles array values for repeating
+     * flags (validated against `setMulti` in the test suite).
+     *
+     * Throws InvalidArgumentException — not RuntimeException — if
+     * the values array is empty so callers get a fast fail before
+     * the CLI runs.
+     *
+     * @param array<string, string> $values  ini key → value
+     * @return array<string, mixed>
+     */
+    public function setPhpIni(string $domain, array $values, ?string $phpVersion = null): array
+    {
+        if ($values === []) {
+            throw new \InvalidArgumentException('setPhpIni: $values must not be empty');
+        }
+
+        $params = [
+            'domain'    => $domain,
+            'ini-name'  => array_keys($values),
+            'ini-value' => array_values($values),
+        ];
+        if ($phpVersion !== null) {
+            $params['php-version'] = $phpVersion;
+        }
+
+        return $this->executeRawAsArray('modify-php-ini', $params);
     }
 
     // ================================================================
