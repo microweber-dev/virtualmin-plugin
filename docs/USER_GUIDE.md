@@ -186,36 +186,93 @@ or running.
 
 ## Whitelabel
 
-Apply branding across every install. Writes to
-`setting('microweber.whitelabel')`; the per-install
-`MicroweberWhitelabelWebsiteApply` consumer is invoked
-automatically on the next domain-create AND can be re-run across
-existing installs via the Versions page's "Reapply Whitelabel"
-action (which is `microweber:reinstall-installations` under the
-hood).
+Apply branding across every install. The page has three sections:
 
-Failures of one install's whitelabel apply do NOT abort the
-batch — they get downgraded to a `Log::warning('Whitelabel
-apply failed: …')` and the job moves on to the next install.
+1. **Brand identity** — structured fields for the common case:
+   `brand_name`, `license_key`, `favicon_url`, `logo_url`,
+   `support_url`, `marketplace_url`. Each maps to a key in
+   `branding_saas.json` (form-side keys are operator-friendly,
+   JSON-side keys match what upstream MW reads — see
+   `Whitelabel::STRUCTURED_FIELDS`).
+
+2. **SaaS / WHMCS connector** — a single TextInput for the
+   WHMCS or Microweber-SaaS billing URL. Persisted as
+   `Setting('microweber.whmcs_url')`. On Save (when non-empty),
+   the apply job writes `<install>/userfiles/modules/whmcs-connector/settings.json`
+   into every install via vendor `MicroweberWhmcsConnector`.
+   Independent of branding_saas.json — different file, different
+   apply path.
+
+3. **Raw branding_saas.json** (collapsed by default) — a
+   monospace textarea for the full JSON. Useful for advanced
+   keys not surfaced as structured fields. **Save semantics**:
+   the textarea is parsed first (preserves any custom keys);
+   structured fields with non-empty values are then merged ON
+   TOP, so structured wins on conflict.
+
+Save dispatches `ApplyWhitelabelToWebsites` (always) AND
+`ApplyWhmcsConnectorToWebsites` (when WHMCS URL non-empty), each
+walking `microweber_installations` and per-install-failures
+log-and-swallow so one bad install can't block the rest.
+The license_key flows into `DownloadMicroweber` so subsequent
+shared-tree downloads pick up premium templates and module
+connectors.
+
+CLI / API equivalents:
+
+```bash
+php artisan microweber:apply-whitelabel
+php artisan microweber:apply-whmcs-connector
+# or:
+curl -X POST https://host:8443/api/microweber/whitelabel \
+    -H "X-Api-Key: …" -H "X-Api-Secret: …" \
+    -d '{"branding":{"brand_name":"Acme","license_key":"…"}}'
+curl -X POST https://host:8443/api/microweber/whmcs-connector \
+    -H "X-Api-Key: …" -H "X-Api-Secret: …" \
+    -d '{"whmcs_url":"https://billing.example.com"}'
+```
 
 ---
 
 ## Env Vars
 
-Push fleet-wide `.env` entries to every Microweber install. Each
-line is parsed as `KEY=VALUE`:
+Push fleet-wide `.env` entries to every Microweber install. The
+page is at `Microweber → Global Env Vars` (distinct from the
+per-row "Edit .env" action on the Installations resource — that
+edits one install's full file; this page edits cluster-wide
+vars between `### MW_ENV_VARS_APPLY ### / ### END_MW_ENV_VARS_APPLY ###`
+markers in every install's `.env`, leaving operator edits
+outside the markers untouched).
+
+Storage: `Setting('microweber.env_vars')` — preserves the
+operator's exact textarea (whitespace, comments, order) so
+re-opening the page shows the same content. Each line is parsed
+as `KEY=VALUE`:
 
 - Whitespace is trimmed on both sides of KEY and VALUE.
-- Blank lines and lines without `=` are ignored.
+- Blank lines and lines starting with `#` (comments) are skipped.
+- Lines without `=` are ignored.
 - Values with `=` survive intact (parser uses
   `explode('=', $line, 2)`), so URL fragments like
   `APP_URL=https://host/?x=1&y=2` are safe.
+- CRLF / CR / LF line endings all parse identically.
 
 Empty input short-circuits — saving an empty Env Vars page does
 nothing to existing installs.
 
-The full set of contract assertions for this is in
-`tests/Unit/EnvVarsApplyTest.php`.
+CLI / API equivalents:
+
+```bash
+php artisan microweber:apply-env-vars
+# or:
+curl -X POST https://host:8443/api/microweber/env-vars \
+    -H "X-Api-Key: …" -H "X-Api-Secret: …" \
+    -d '{"env_vars":{"FOO":"bar","BAZ":"qux"}}'
+```
+
+The full set of contract assertions is in
+`tests/Unit/EnvVarsApplyTest.php` and
+`tests/Unit/ApplyEnvVarsToWebsitesTest.php`.
 
 ---
 

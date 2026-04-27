@@ -26,7 +26,9 @@ instead of PhyrePanel's bespoke panel pipeline.
 │   /usr/share/microweber/virtualmin-plugin               │
 │   - VirtualminWebhookController + middleware            │
 │   - MicroweberInstallationService                       │
-│   - Filament 5 admin (Domains, Versions, Settings)      │
+│   - Filament 5 admin (Domains, Installations, Versions, │
+│     Settings, Whitelabel, EnvVars, Utilities, Queue)    │
+│   - REST API under /api/* + /api/microweber/*           │
 │   - Supervisor: queue:work x2 + scheduler bash loop     │
 └─────────────────────────────────────────────────────────┘
 ```
@@ -53,9 +55,13 @@ Key choices:
 | Path                     | What lives there                                      |
 |--------------------------|-------------------------------------------------------|
 | `app/`                   | Laravel app (services, jobs, controllers, Filament)   |
+| `app/Console/Commands/`  | 13 artisan commands under `microweber:` / `mw:` namespaces |
+| `app/Filament/`          | Filament v5 panel: Microweber cluster pages + resources |
+| `app/Http/Controllers/Api/` | REST API: domains, installations, settings, whitelabel, env-vars, whmcs-connector |
 | `config/virtualmin.php`  | CLI paths, dashboard port, webhook key/skew, defaults |
-| `database/migrations/`   | Microweber installs + webhook logs schema             |
+| `database/migrations/`   | Microweber installs + webhook logs + settings schema  |
 | `deploy/`                | nginx site, php-fpm pool, supervisor configs          |
+| `.github/workflows/`     | CI — release workflow builds .wbm.gz, uploads via FTP, attaches to GitHub release |
 | `plugin/`                | The Webmin module: Perl, scripts, lang, help, config  |
 | `scripts/`               | Operator-runnable install/verify/simulate scripts     |
 | `tests/Unit/`            | PHPUnit unit tests                                    |
@@ -129,19 +135,84 @@ container (no live Virtualmin required) for CI:
 | `scripts/simulate-db-modes.sh`                  | sqlite vs. mysql install_type propagation       |
 | `scripts/simulate-install-types.sh`             | symlink vs. standalone install_type propagation |
 
+## Operator-facing surfaces
+
+Three ways to drive the dashboard, all backed by the same services:
+
+### Filament admin (`https://<host>:8443/admin`)
+
+| Page | What it does |
+|---|---|
+| **Domains** | List Virtualmin domains × cross-reference with `microweber_installations` |
+| **Installations** | Per-row Update / Run-command / Edit-`.env` / Delete actions |
+| **Versions** | Download/refresh the shared MW core; stable/dev release-channel selector |
+| **Settings** | Default install_type / db_driver / language (DB-backed config overrides) |
+| **Whitelabel** | Brand name / license key / favicon / logo / URLs + WHMCS-SaaS connector URL + raw branding_saas.json textarea |
+| **Global Env Vars** | Cluster-wide KEY=VALUE pairs applied between `### MW_ENV_VARS_APPLY ###` markers in every install's `.env` |
+| **Utilities** | Bulk maintenance commands (cache:clear, vendor-assets-symlink, reload-database, composer:dump, composer:publish-assets) |
+| **Queue Jobs** | Live tail of dispatched jobs |
+| **Webhook Logs** | Audit trail of plugin → dashboard webhooks |
+
+### Artisan CLI (13 commands)
+
+```bash
+# Domain lifecycle (FPM-restart-safe queue dispatch by default)
+php artisan microweber:create-domain site.example.com --password=…
+php artisan microweber:delete-domain site.example.com [--force]
+
+# Install fan-out
+php artisan microweber:download                        # fetch shared MW tree
+php artisan microweber:reinstall-installations         # refresh each install
+php artisan microweber:run-command cache:clear         # any artisan/composer
+php artisan microweber:run-vendor-assets-symlink       # vendor-assets pinned
+php artisan microweber:apply-whitelabel                # branding_saas.json
+php artisan microweber:apply-env-vars                  # cluster env vars
+php artisan microweber:apply-whmcs-connector           # SaaS connector url
+
+# Read & maintenance
+php artisan microweber:list-installations [--format=table|json|csv]
+php artisan microweber:scan-installations              # filesystem reconcile
+php artisan microweber:set-setting <key> [<value>]     # Setting row CRUD
+php artisan mw:make-admin                              # Filament admin user
+```
+
+### REST API (`X-Api-Key` + `X-Api-Secret` headers)
+
+```
+GET    /api/health                              # public
+GET    /api/installations[/{id}]                # paginated read
+GET    /api/domains[/{domain}]
+POST   /api/domains                             # creates a virtualmin domain
+PATCH  /api/domains/{domain}                    # description / plan / password
+POST   /api/domains/{domain}/{disable,enable}
+DELETE /api/domains/{domain}
+GET    /api/webhook-logs
+
+# Microweber-config surfaces (all GET returns current, POST writes + dispatches apply):
+GET/POST /api/microweber/settings               # defaults
+GET/POST /api/microweber/whitelabel             # branding JSON
+GET/POST /api/microweber/env-vars               # cluster env vars
+GET/POST /api/microweber/whmcs-connector        # SaaS URL
+```
+
 ## Testing
 
 ```bash
-# Unit + feature tests (sqlite in-memory, ~3s)
-php artisan test
+# PHP unit + feature tests (~2 min full suite, sqlite :memory:)
+sudo ./vendor/bin/phpunit
+# → 245 tests / 535 assertions on the current main
 
 # Static plugin validation (perl + bash syntax, file parity)
 scripts/validate-plugin.sh
 
 # Build the .wbm.gz and validate the archive shape
 scripts/package-plugin.sh
-scripts/validate-plugin.sh --archive=dist/virtualmin-microweber-1.0.0.wbm.gz
+scripts/validate-plugin.sh --archive=dist/virtualmin-microweber-1.1.0.wbm.gz
 ```
+
+CI: `.github/workflows/release.yml` runs the build + validate +
+upload-via-FTP pipeline on every published GitHub release. See
+[`docs/RELEASE.md`](docs/RELEASE.md) for the secrets required.
 
 The full list of what's been exercised, and how, lives in
 [`plugin/TEST_RESULTS.md`](plugin/TEST_RESULTS.md).

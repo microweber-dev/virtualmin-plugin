@@ -437,11 +437,49 @@ runs the cleanup script).
 
 ---
 
+## Optional — dev mode via symlink
+
+If you're hacking on the dashboard itself (not just operating
+it), the deployed copy at `/usr/share/microweber/virtualmin-plugin`
+can be a **symlink** back to a working git checkout so edits land
+in production immediately without `sudo cp` round-trips:
+
+```bash
+# Stop services, back up the deployed dir, symlink in place
+sudo supervisorctl stop microweber:*
+sudo mv /usr/share/microweber/virtualmin-plugin{,.bak.$(date +%Y%m%d)}
+sudo mv /usr/share/webmin/virtualmin-microweber{,.bak.$(date +%Y%m%d)}
+sudo ln -s /path/to/git/checkout /usr/share/microweber/virtualmin-plugin
+sudo ln -s /path/to/git/checkout/plugin /usr/share/webmin/virtualmin-microweber
+
+# Add the dev path to FPM open_basedir (nginx forwards
+# $realpath_root, which resolves through the symlink)
+sudo sed -i 's|^php_admin_value\[open_basedir\] = /usr/share/microweber:/tmp|php_admin_value[open_basedir] = /usr/share/microweber:/path/to/git/checkout:/tmp|' \
+    /etc/php/8.4/fpm/pool.d/microweber-dashboard.conf
+
+# Preserve the live .env into the dev tree (gitignored), reload
+sudo cp /usr/share/microweber/virtualmin-plugin.bak.*/​.env /path/to/git/checkout/.env
+sudo systemctl reload php8.4-fpm
+sudo supervisorctl start microweber:*
+```
+
+After the swap: every `Edit` to a file in the git checkout is
+**immediately** the running production code. Reload php-fpm and
+restart the queue workers when class-file edits land
+(opcache + worker class cache).
+
+Roll back: `rm` the symlinks, `mv` the backup dirs back.
+
+---
+
 ## Where to go next
 
 - [`docs/USER_GUIDE.md`](USER_GUIDE.md) — admin user guide for the
   Filament dashboard, including troubleshooting playbook + day-2
   checklist.
+- [`docs/RELEASE.md`](RELEASE.md) — manual release recipe AND the
+  GitHub-Actions CI workflow that builds + uploads the .wbm.gz
+  via FTP on every published release.
 - [`PLAN/02-virtualmin-plugin.md`](../PLAN/02-virtualmin-plugin.md)
   — internal architecture of the Perl plugin if you need to debug
   a hook.
