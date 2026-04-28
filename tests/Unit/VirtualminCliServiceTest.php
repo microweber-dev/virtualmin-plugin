@@ -104,32 +104,69 @@ class VirtualminCliServiceTest extends TestCase
         $this->assertNull($svc->getDomainUser('b.test'));
     }
 
-    public function test_get_php_version_parses_major_minor(): void
+    public function test_get_php_version_reads_from_list_domains_json(): void
     {
+        // getPhpVersion reads the per-domain value from list-domains
+        // --json (was previously regexed out of list-php-versions, but
+        // that returned the host-wide version list and grabbed the
+        // first match — gave the wrong answer on multi-version hosts).
+        $payload = [
+            'data' => [[
+                'name'   => 'a.test',
+                'values' => ['php_version' => ['8.3']],
+            ]],
+        ];
         Process::fake([
-            '*list-php-versions*' => Process::result(
-                output: "Available PHP versions: 8.3 (fpm), 8.2 (cgi)\n",
+            '*list-domains*' => Process::result(
+                output: json_encode($payload),
                 exitCode: 0,
             ),
         ]);
 
-        $svc = new VirtualminCliService();
-
-        $this->assertSame('8.3', $svc->getPhpVersion('a.test'));
+        $this->assertSame('8.3', (new VirtualminCliService())->getPhpVersion('a.test'));
     }
 
-    public function test_get_php_version_returns_null_on_unparseable_output(): void
+    public function test_get_php_version_returns_null_when_domain_missing(): void
     {
         Process::fake([
-            '*list-php-versions*' => Process::result(
-                output: "no PHP here\n",
+            '*list-domains*' => Process::result(
+                output: json_encode(['data' => []]),
                 exitCode: 0,
             ),
         ]);
 
-        $svc = new VirtualminCliService();
+        $this->assertNull((new VirtualminCliService())->getPhpVersion('nonexistent.test'));
+    }
 
-        $this->assertNull($svc->getPhpVersion('a.test'));
+    public function test_set_php_version_includes_dir_dot_by_default(): void
+    {
+        // Virtualmin's set-php-directory requires --dir; "." means
+        // the document root, which is what operators want for a
+        // domain-wide PHP-version switch.
+        Process::fake(['*' => Process::result(output: 'OK', exitCode: 0)]);
+
+        $r = (new VirtualminCliService())->setPhpVersion('a.test', '8.4');
+        $this->assertSame('success', $r['status']);
+
+        Process::assertRan(function ($pending) {
+            $cmd = is_array($pending->command) ? implode(' ', $pending->command) : (string) $pending->command;
+            return str_contains($cmd, 'set-php-directory')
+                && str_contains($cmd, "'a.test'")
+                && str_contains($cmd, "'8.4'")
+                && str_contains($cmd, "'.'");
+        });
+    }
+
+    public function test_set_php_version_accepts_explicit_dir(): void
+    {
+        Process::fake(['*' => Process::result(output: 'OK', exitCode: 0)]);
+
+        (new VirtualminCliService())->setPhpVersion('a.test', '8.1', '/admin');
+
+        Process::assertRan(function ($pending) {
+            $cmd = is_array($pending->command) ? implode(' ', $pending->command) : (string) $pending->command;
+            return str_contains($cmd, "'/admin'") && str_contains($cmd, "'8.1'");
+        });
     }
 
     public function test_json_output_is_decoded_into_an_array(): void
@@ -219,18 +256,38 @@ class VirtualminCliServiceTest extends TestCase
         });
     }
 
-    public function test_list_available_php_versions_splits_on_newlines(): void
+    public function test_list_available_php_versions_parses_table_format(): void
     {
+        // Real list-php-versions output (without --multiline) on
+        // Virtualmin 7.x ships a header + dashed separator + one
+        // row per `<version> <path>` pair. The parser only takes
+        // lines whose first column is "\d+\.\d+" so headers don't
+        // leak through.
         Process::fake([
-            '*list-available-php*' => Process::result(
-                output: "7.4\n8.1\n8.2\n\n 8.3 \n",
+            '*list-php-versions*' => Process::result(
+                output: implode("\n", [
+                    'Version         Path',
+                    '--------------- ------------------------------------------------',
+                    '7.4             /bin/php-cgi7.4',
+                    '8.1             /bin/php-cgi8.1',
+                    '8.2             /bin/php-cgi8.2',
+                    '8.4             /bin/php-cgi8.4',
+                    '',
+                ]),
                 exitCode: 0,
             ),
         ]);
 
-        $svc = new VirtualminCliService();
+        $this->assertSame(
+            ['7.4', '8.1', '8.2', '8.4'],
+            (new VirtualminCliService())->listAvailablePhpVersions(),
+        );
+    }
 
-        $this->assertSame(['7.4', '8.1', '8.2', '8.3'], $svc->listAvailablePhpVersions());
+    public function test_list_available_php_versions_returns_empty_on_empty_output(): void
+    {
+        Process::fake(['*' => Process::result(output: '', exitCode: 0)]);
+        $this->assertSame([], (new VirtualminCliService())->listAvailablePhpVersions());
     }
 
     /**

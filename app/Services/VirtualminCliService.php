@@ -344,33 +344,92 @@ class VirtualminCliService
      * Return the PHP major.minor version Virtualmin reports for the
      * domain, or null if the output can't be parsed.
      */
+    /**
+     * Read the PHP version this domain is currently configured to
+     * use. Sources the value from `list-domains --json` →
+     * `data[0].values.php_version` because `list-php-versions
+     * --domain X` returns ALL versions installed on the host (not
+     * the one this domain is using) — the regex-grab the previous
+     * implementation did happily picked up the first version it saw,
+     * which on a multi-version host (8.1 + 8.4) gave the wrong
+     * answer.
+     */
     public function getPhpVersion(string $domain): ?string
     {
-        $output = $this->runRaw('list-php-versions', ['domain' => $domain]);
-
-        return preg_match('/(\d+\.\d+)/', $output, $m) === 1 ? $m[1] : null;
+        $info = $this->getDomain($domain);
+        if (!is_array($info)) {
+            return null;
+        }
+        // list-domains --json returns { data: [ { values: {…} } ] }.
+        // run() decodes that and may also unwrap to the inner shape
+        // depending on caller patterns — handle both `data[0].values`
+        // and a directly-passed `values` object.
+        $values = $info['data'][0]['values'] ?? $info['values'] ?? $info;
+        $value  = $values['php_version'] ?? null;
+        if (is_array($value)) {
+            $value = $value[0] ?? null;
+        }
+        return is_string($value) ? trim($value) : null;
     }
 
     /**
+     * Switch the PHP version for a domain. Virtualmin's
+     * `set-php-directory` requires `--dir` — `"."` means the
+     * domain's document root, which is what operators almost
+     * always want. Pass `$dir` explicitly for sub-directory
+     * overrides (e.g. legacy admin panels that need a different
+     * PHP version than the rest of the site).
+     *
      * @return array<string, mixed>
      */
-    public function setPhpVersion(string $domain, string $version): array
+    public function setPhpVersion(string $domain, string $version, string $dir = '.'): array
     {
-        return $this->run('set-php-directory', [
+        return $this->executeRawAsArray('set-php-directory', [
             'domain'  => $domain,
+            'dir'     => $dir,
             'version' => $version,
         ]);
     }
 
     /**
+     * List the PHP versions installed on this Virtualmin host.
+     * Uses `list-php-versions` (no `--domain`) since the older
+     * `list-available-php` verb was renamed in Virtualmin 7.x —
+     * the test suite caught the breakage on the live operator
+     * host on 2026-04-28 (00da8f).
+     *
+     * Output of `list-php-versions` (without `--multiline`):
+     *
+     *   Version         Path
+     *   --------------- ------------------------------------------------
+     *   8.1             /bin/php-cgi8.1
+     *   8.4             /bin/php-cgi8.4
+     *
+     * Returns the version column only, in the order virtualmin
+     * reported them.
+     *
      * @return array<int, string>
      */
     public function listAvailablePhpVersions(): array
     {
-        $output   = $this->runRaw('list-available-php', []);
-        $versions = array_filter(array_map('trim', explode("\n", $output)));
+        $output = $this->runRaw('list-php-versions', []);
+        if ($output === '') {
+            return [];
+        }
 
-        return array_values($versions);
+        $versions = [];
+        foreach (preg_split('/\r\n|\r|\n/', $output) ?: [] as $line) {
+            $line = trim($line);
+            if ($line === '') {
+                continue;
+            }
+            // Skip the header + dashed separator. The first column
+            // of every data row is `\d+\.\d+`; nothing else matches.
+            if (preg_match('/^(\d+\.\d+)\b/', $line, $m) === 1) {
+                $versions[] = $m[1];
+            }
+        }
+        return $versions;
     }
 
     /**
