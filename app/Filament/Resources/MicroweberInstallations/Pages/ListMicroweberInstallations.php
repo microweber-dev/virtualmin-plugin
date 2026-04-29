@@ -9,6 +9,7 @@ use App\Jobs\DeleteVirtualminDomainJob;
 use App\Jobs\RunInstallationCommands;
 use App\Models\MicroweberInstallation;
 use App\Services\InstallationEnvFile;
+use App\Services\InstallationVersion;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -19,6 +20,7 @@ use Filament\Tables\Columns\BadgeColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Support\Facades\Artisan;
 
 class ListMicroweberInstallations extends ListRecords
 {
@@ -46,6 +48,20 @@ class ListMicroweberInstallations extends ListRecords
                     ->sortable(),
                 TextColumn::make('language')
                     ->label('Lang'),
+                TextColumn::make('app_version')
+                    ->label('Version')
+                    ->state(static fn (MicroweberInstallation $record): string =>
+                        InstallationVersion::read($record) ?? '—',
+                    )
+                    ->description(static function (MicroweberInstallation $record): ?string {
+                        return InstallationVersion::hasUpdateAvailable($record)
+                            ? 'update available → ' . (InstallationVersion::readShared() ?? '?')
+                            : null;
+                    })
+                    ->color(static fn (MicroweberInstallation $record): ?string =>
+                        InstallationVersion::hasUpdateAvailable($record) ? 'warning' : null,
+                    )
+                    ->toggleable(),
                 TextColumn::make('created_at')
                     ->dateTime('Y-m-d H:i')
                     ->sortable()
@@ -63,12 +79,62 @@ class ListMicroweberInstallations extends ListRecords
                 ]),
             ])
             ->recordActions([
+                $this->reinstallAction(),
                 $this->updateAction(),
                 $this->runCommandAction(),
                 $this->editEnvAction(),
                 $this->deleteAction(),
             ])
             ->defaultSort('created_at', 'desc');
+    }
+
+    /**
+     * Per-row "Reinstall (update to latest)" action — runs the
+     * vendor `MicroweberReinstaller` against one installation,
+     * which refreshes the per-domain tree from the shared
+     * `/usr/share/microweber/latest`. Same path PhyrePanel had
+     * for "update Microweber" on the InstallationResource.
+     *
+     * Wraps the existing `microweber:reinstall-installations
+     * --installation=<id>` artisan command via Artisan::queue
+     * so the work runs on the supervisor worker (the operator's
+     * request returns instantly, progress visible under
+     * Microweber → Queue Jobs).
+     *
+     * The task description "version select" maps to picking the
+     * release channel (stable/dev) on the Versions page, which
+     * controls what `/usr/share/microweber/latest` gets refreshed
+     * to via `microweber:download`. Per-install version pinning
+     * (different installs running different MW versions) is NOT
+     * supported by the shared-tree symlink model — operators
+     * wanting that should use installation_type=standalone.
+     */
+    protected function reinstallAction(): Action
+    {
+        return Action::make('reinstall')
+            ->label('Update installation')
+            ->icon('heroicon-o-arrow-up-circle')
+            ->color('warning')
+            ->requiresConfirmation()
+            ->modalHeading(fn (MicroweberInstallation $record) =>
+                'Update ' . $record->domain_name . ' to ' . (InstallationVersion::readShared() ?? '?')
+            )
+            ->modalDescription(fn (MicroweberInstallation $record): string =>
+                'Re-runs the MicroweberReinstaller against this install only — refreshes its symlinks/files from /usr/share/microweber/latest. Current: ' .
+                (InstallationVersion::read($record) ?? '—') .
+                ' → Shared: ' . (InstallationVersion::readShared() ?? '?') . '.',
+            )
+            ->modalSubmitActionLabel('Yes, reinstall this domain')
+            ->action(function (MicroweberInstallation $record): void {
+                Artisan::queue('microweber:reinstall-installations', [
+                    '--installation' => $record->id,
+                ]);
+                Notification::make()
+                    ->title("Reinstall queued for {$record->domain_name}")
+                    ->body('Watch progress under Microweber → Queue Jobs.')
+                    ->success()
+                    ->send();
+            });
     }
 
     /**
