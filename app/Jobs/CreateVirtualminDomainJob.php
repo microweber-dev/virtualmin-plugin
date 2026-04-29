@@ -72,5 +72,25 @@ class CreateVirtualminDomainJob implements ShouldQueue
         }
 
         Log::info("CreateVirtualminDomainJob: create-domain succeeded for {$this->domain}");
+
+        // Post-create: generate a per-domain DKIM key so outgoing mail
+        // is signed. Server-wide DKIM should already be on (the install
+        // script enables it during dashboard provisioning); if it
+        // isn't, this is best-effort — log + continue rather than fail
+        // the create. The domain user can still send mail without DKIM,
+        // it'll just lack the signature. Operators can re-run the
+        // generate via the Filament Domains page's DKIM action.
+        try {
+            $dkim = $virtualmin->generateDkimKey($this->domain);
+            $dkimStatus = (string) ($dkim['status'] ?? 'error');
+            if ($dkimStatus === 'success') {
+                Log::info("CreateVirtualminDomainJob: DKIM key generated for {$this->domain}");
+            } else {
+                $dkimMsg = trim((string) ($dkim['error'] ?? '')) ?: trim((string) ($dkim['output'] ?? '')) ?: 'unknown';
+                Log::warning("CreateVirtualminDomainJob: DKIM generate failed for {$this->domain}: {$dkimMsg}");
+            }
+        } catch (Throwable $e) {
+            Log::warning("CreateVirtualminDomainJob: DKIM generate threw for {$this->domain}: " . $e->getMessage());
+        }
     }
 }

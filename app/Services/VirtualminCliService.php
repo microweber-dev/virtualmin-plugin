@@ -433,6 +433,46 @@ class VirtualminCliService
     }
 
     /**
+     * Generate a DKIM signing key for one domain. Equivalent to
+     * `virtualmin modify-mail --domain X --generate-dkim-key`.
+     *
+     * Prerequisites: server-wide DKIM must be enabled
+     * (`set-dkim --enable`), which configures opendkim-milter,
+     * the postfix integration, and the DNS-server side of things.
+     * Per-domain keys are useless without the host-side wiring.
+     *
+     * Idempotency: this command is safe to call repeatedly — if
+     * the domain already has a DKIM record, virtualmin re-issues
+     * the key and updates the DNS records. Operators can use this
+     * for rotation as well as initial generation.
+     *
+     * @return array<string, mixed>
+     */
+    public function generateDkimKey(string $domain): array
+    {
+        return $this->executeRawAsArray('modify-mail', [
+            'domain'             => $domain,
+            'generate-dkim-key'  => true,
+        ]);
+    }
+
+    /**
+     * Server-wide DKIM enable / disable. Idempotent — if DKIM is
+     * already enabled the command is a no-op. Required before any
+     * `generateDkimKey()` call against an individual domain.
+     *
+     * @return array<string, mixed>
+     */
+    public function setDkim(bool $enable, ?int $sizeBits = null): array
+    {
+        $params = $enable ? ['enable' => true] : ['disable' => true];
+        if ($sizeBits !== null) {
+            $params['size'] = $sizeBits;
+        }
+        return $this->executeRawAsArray('set-dkim', $params);
+    }
+
+    /**
      * Switch the per-domain PHP execution mode. Virtualmin accepts
      * `mod_php`, `cgi`, `fcgid`, `fpm` (validated upstream by the
      * `modify-web` CLI). Fail with a 400-ish caller error if the

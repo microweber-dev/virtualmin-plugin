@@ -71,6 +71,14 @@
                                             Change
                                         </button>
 
+                                        <button type="button"
+                                                wire:click="generateDkim('{{ $row['domain'] }}')"
+                                                wire:loading.attr="disabled"
+                                                wire:confirm="Generate / re-issue DKIM signing key for {{ $row['domain'] }}? Updates DNS records too."
+                                                class="px-2 py-1 text-xs font-medium rounded border border-purple-300 bg-purple-50 hover:bg-purple-100 text-purple-800 dark:bg-purple-900 dark:text-purple-100 dark:border-purple-700">
+                                            DKIM
+                                        </button>
+
                                         @if ($row['status'] === \App\Filament\Clusters\Microweber\Pages\Domains::STATUS_DISABLED)
                                             <button type="button"
                                                     wire:click="enableDomain('{{ $row['domain'] }}')"

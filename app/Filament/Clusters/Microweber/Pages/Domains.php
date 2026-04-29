@@ -303,6 +303,26 @@ class Domains extends Page implements HasForms
         );
     }
 
+    /**
+     * Per-row "Generate DKIM" — re-issues the DKIM signing key
+     * for one domain (also auto-runs after every CreateVirtualminDomainJob,
+     * so this row action is for re-issuing on existing domains
+     * or recovering from a server-wide DKIM that was off when the
+     * domain was created).
+     *
+     * Idempotent — virtualmin updates the DNS records on each
+     * call. Synchronous because modify-mail doesn't trigger an
+     * fpm restart; operator gets immediate feedback.
+     */
+    public function generateDkim(string $domain, VirtualminCliService $virtualmin): void
+    {
+        $this->callCli(
+            $domain,
+            label: 'DKIM generate',
+            run: fn () => $virtualmin->generateDkimKey($domain),
+        );
+    }
+
     public function enableDomain(string $domain, VirtualminCliService $virtualmin): void
     {
         $this->callCli(
