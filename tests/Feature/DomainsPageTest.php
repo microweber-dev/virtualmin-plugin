@@ -40,7 +40,7 @@ class DomainsPageTest extends TestCase
         // Filament pages need an authenticated admin to render.
         $admin = User::create([
             'name' => 'admin',
-            'email' => 'admin@test',
+            'email' => 'admin+'.bin2hex(random_bytes(6)).'@test',
             'password' => bcrypt('secret'),
         ]);
         $this->actingAs($admin);
@@ -163,16 +163,13 @@ class DomainsPageTest extends TestCase
             ->andReturn(['status' => 'success']);
         $this->app->instance(VirtualminCliService::class, $cli);
 
-        // Set editingDomain first so the action's visible()
-        // closure returns true, then drive the action via Filament's
-        // callAction helper (which takes data + handles fillForm).
         Livewire::test(Domains::class)
-            ->set('editingDomain', 'edit.test')
-            ->callAction('change', [
-                'description' => 'New description',
-                'plan' => '',
-                'password' => 'newpass123',
-            ]);
+            ->call('editDomain', 'edit.test')
+            ->assertSet('editingDomain', 'edit.test')
+            ->set('mountedActions.0.data.description', 'New description')
+            ->set('mountedActions.0.data.plan', '')
+            ->set('mountedActions.0.data.password', 'newpass123')
+            ->callMountedAction();
 
         $this->addToAssertionCount(1);
     }
@@ -187,12 +184,12 @@ class DomainsPageTest extends TestCase
         $this->app->instance(VirtualminCliService::class, $cli);
 
         Livewire::test(Domains::class)
-            ->set('editingDomain', 'edit.test')
-            ->callAction('change', [
-                'description' => '',
-                'plan' => '',
-                'password' => '',
-            ]);
+            ->call('editDomain', 'edit.test')
+            ->assertSet('editingDomain', 'edit.test')
+            ->set('mountedActions.0.data.description', '')
+            ->set('mountedActions.0.data.plan', '')
+            ->set('mountedActions.0.data.password', '')
+            ->callMountedAction();
 
         $this->addToAssertionCount(1);
     }
@@ -213,22 +210,18 @@ class DomainsPageTest extends TestCase
         $this->app->instance(VirtualminCliService::class, $cli);
 
         Livewire::test(Domains::class)
-            ->set('editingDomain', 'edit.test')
-            ->callAction('change', [
-                'description' => 'has: a colon',
-                'plan' => '',
-                'password' => '',
-            ]);
+            ->call('editDomain', 'edit.test')
+            ->assertSet('editingDomain', 'edit.test')
+            ->set('mountedActions.0.data.description', 'has: a colon')
+            ->set('mountedActions.0.data.plan', '')
+            ->set('mountedActions.0.data.password', '')
+            ->callMountedAction();
 
         $this->addToAssertionCount(1);
     }
 
     public function test_create_action_dispatches_job_when_form_submits(): void
     {
-        // The header action is exercised through Livewire's
-        // mountAction / setActionData / callAction trio. We only
-        // need to prove the dispatched job has the form-supplied
-        // shape — Filament's modal lifecycle is upstream-tested.
         $cli = Mockery::mock(VirtualminCliService::class);
         $cli->shouldReceive('listDomains')->andReturn([]);
         $this->app->instance(VirtualminCliService::class, $cli);
@@ -236,11 +229,11 @@ class DomainsPageTest extends TestCase
         Queue::fake();
 
         Livewire::test(Domains::class)
-            ->callAction('create', [
-                'domain' => 'new.test',
-                'password' => 'sekret123',
-                'description' => 'New customer',
-            ]);
+            ->mountAction('create')
+            ->set('mountedActions.0.data.domain', 'new.test')
+            ->set('mountedActions.0.data.password', 'sekret123')
+            ->set('mountedActions.0.data.description', 'New customer')
+            ->callMountedAction();
 
         Queue::assertPushed(
             CreateVirtualminDomainJob::class,
