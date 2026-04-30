@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Providers\Filament;
 
 use App\Filament\Widgets\ServerStatusWidget;
+use Filament\Auth\MultiFactor\App\AppAuthentication;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -39,6 +40,12 @@ class AdminPanelProvider extends PanelProvider
             ->path('admin')
             ->default()
             ->login()
+            ->profile()
+            ->multiFactorAuthentication([
+                AppAuthentication::make()
+                    ->brandName(config('app.name'))
+                    ->recoverable(),
+            ], isRequired: false)
             ->colors([
                 'primary' => Color::Indigo,
             ])

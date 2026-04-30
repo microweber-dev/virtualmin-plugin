@@ -141,6 +141,10 @@ Three ways to drive the dashboard, all backed by the same services:
 
 ### Filament admin (`https://<host>:8443/admin`)
 
+Login uses Filament's built-in auth stack. Admin users can open the
+profile page to enable or disable optional authenticator-app 2FA
+(TOTP + recovery codes) per account.
+
 | Page | What it does |
 |---|---|
 | **Domains** | List Virtualmin domains × cross-reference with `microweber_installations` |

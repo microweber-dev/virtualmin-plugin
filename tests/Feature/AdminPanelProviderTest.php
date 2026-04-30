@@ -6,6 +6,7 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use App\Providers\Filament\AdminPanelProvider;
+use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Route;
 use Tests\TestCase;
@@ -54,6 +55,25 @@ class AdminPanelProviderTest extends TestCase
         );
     }
 
+    public function test_filament_profile_route_is_registered(): void
+    {
+        $this->assertTrue(
+            Route::has('filament.admin.auth.profile'),
+            'filament.admin.auth.profile must resolve so operators can manage optional 2FA from the built-in profile page'
+        );
+    }
+
+    public function test_admin_panel_exposes_optional_app_authentication(): void
+    {
+        $panel = Filament::getPanel('admin');
+
+        $this->assertNotNull($panel);
+        $this->assertTrue($panel->hasProfile(), 'The admin panel must expose a profile page so operators can enable or disable 2FA.');
+        $this->assertTrue($panel->hasMultiFactorAuthentication(), 'The admin panel must register Filament multi-factor providers.');
+        $this->assertFalse($panel->isMultiFactorAuthenticationRequired(), '2FA must remain optional for this dashboard.');
+        $this->assertArrayHasKey('app', $panel->getMultiFactorAuthenticationProviders());
+    }
+
     public function test_microweber_installations_resource_route_is_registered(): void
     {
         $this->assertTrue(
@@ -87,5 +107,14 @@ class AdminPanelProviderTest extends TestCase
         $this->actingAs($user)
             ->get('/admin')
             ->assertSuccessful();   // Filament Dashboard page
+    }
+
+    public function test_authenticated_user_can_load_the_filament_profile_page(): void
+    {
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->get('/admin/profile')
+            ->assertSuccessful();
     }
 }
