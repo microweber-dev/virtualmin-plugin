@@ -593,9 +593,9 @@ class VirtualminCliService
      */
     public function requestLetsEncrypt(string $domain): array
     {
-        return $this->run('generate-letsencrypt-cert', [
+        return $this->executeRawAsArray('generate-acme-cert', [
             'domain' => $domain,
-            'renew' => '2',
+            'renew' => true,
             'web' => true,
         ]);
     }

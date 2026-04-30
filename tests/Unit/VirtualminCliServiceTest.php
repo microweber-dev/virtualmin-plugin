@@ -361,6 +361,7 @@ class VirtualminCliServiceTest extends TestCase
             'disable-domain' => ['disableDomain', ['x.test', 'why'],           'disable-domain'],
             'enable-domain' => ['enableDomain',  ['x.test'],                  'enable-domain'],
             'modify-domain' => ['modifyDomain',  ['x.test', ['desc' => 'x']], 'modify-domain'],
+            'request-letsencrypt' => ['requestLetsEncrypt', ['x.test'],        'generate-acme-cert'],
         ];
     }
 }
