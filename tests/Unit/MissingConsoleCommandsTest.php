@@ -25,10 +25,10 @@ class MissingConsoleCommandsTest extends TestCase
         Queue::fake();
 
         $this->artisan('microweber:create-domain', [
-            'domain'        => 'site.example.com',
-            '--password'    => 'sekret123',
+            'domain' => 'site.example.com',
+            '--password' => 'sekret123',
             '--description' => 'Customer site',
-            '--queue'       => 'true',
+            '--queue' => 'true',
         ])->assertExitCode(0);
 
         Queue::assertPushed(
@@ -54,7 +54,7 @@ class MissingConsoleCommandsTest extends TestCase
         Queue::fake();
 
         $this->artisan('microweber:delete-domain', [
-            'domain'  => 'gone.example.com',
+            'domain' => 'gone.example.com',
             '--force' => true,
             '--queue' => 'true',
         ])->assertExitCode(0);
@@ -94,11 +94,11 @@ class MissingConsoleCommandsTest extends TestCase
     public function test_list_installations_emits_json_for_existing_rows(): void
     {
         MicroweberInstallation::create([
-            'domain_name'       => 'a.test',
-            'system_username'   => 'a',
-            'home_directory'    => '/home/a',
+            'domain_name' => 'a.test',
+            'system_username' => 'a',
+            'home_directory' => '/home/a',
             'installation_path' => '/home/a/microweber',
-            'status'            => MicroweberInstallation::STATUS_ACTIVE,
+            'status' => MicroweberInstallation::STATUS_ACTIVE,
         ]);
 
         // Capture the artisan output so we can assert on the JSON
@@ -114,18 +114,18 @@ class MissingConsoleCommandsTest extends TestCase
     public function test_list_installations_filters_by_status(): void
     {
         MicroweberInstallation::create([
-            'domain_name'       => 'a.test',
-            'system_username'   => 'a',
-            'home_directory'    => '/home/a',
+            'domain_name' => 'a.test',
+            'system_username' => 'a',
+            'home_directory' => '/home/a',
             'installation_path' => '/home/a/microweber',
-            'status'            => MicroweberInstallation::STATUS_ACTIVE,
+            'status' => MicroweberInstallation::STATUS_ACTIVE,
         ]);
         MicroweberInstallation::create([
-            'domain_name'       => 'b.test',
-            'system_username'   => 'b',
-            'home_directory'    => '/home/b',
+            'domain_name' => 'b.test',
+            'system_username' => 'b',
+            'home_directory' => '/home/b',
             'installation_path' => '/home/b/microweber',
-            'status'            => MicroweberInstallation::STATUS_DISABLED,
+            'status' => MicroweberInstallation::STATUS_DISABLED,
         ]);
 
         // Status filter — assert via the model count post-filter

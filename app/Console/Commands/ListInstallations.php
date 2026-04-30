@@ -37,31 +37,32 @@ class ListInstallations extends Command
             $query->where('status', $status);
         }
         if ($domain = (string) $this->option('domain')) {
-            $query->where('domain_name', 'like', '%' . $domain . '%');
+            $query->where('domain_name', 'like', '%'.$domain.'%');
         }
 
         $rows = $query->orderBy('id')->get([
             'id', 'domain_name', 'system_username', 'status',
             'installation_type', 'installation_path', 'created_at',
         ])->map(fn ($r) => [
-            'id'                => $r->id,
-            'domain_name'       => $r->domain_name,
-            'system_username'   => $r->system_username,
-            'status'            => $r->status,
+            'id' => $r->id,
+            'domain_name' => $r->domain_name,
+            'system_username' => $r->system_username,
+            'status' => $r->status,
             'installation_type' => $r->installation_type,
             'installation_path' => $r->installation_path,
-            'created_at'        => optional($r->created_at)->format('Y-m-d H:i'),
+            'created_at' => optional($r->created_at)->format('Y-m-d H:i'),
         ])->all();
 
         if ($rows === []) {
             $this->info('No installations found.');
+
             return self::SUCCESS;
         }
 
         $format = strtolower((string) $this->option('format'));
         match ($format) {
-            'json'  => $this->line(json_encode($rows, JSON_PRETTY_PRINT)),
-            'csv'   => $this->emitCsv($rows),
+            'json' => $this->line(json_encode($rows, JSON_PRETTY_PRINT)),
+            'csv' => $this->emitCsv($rows),
             default => $this->table(array_keys($rows[0]), $rows),
         };
 
@@ -69,7 +70,7 @@ class ListInstallations extends Command
     }
 
     /**
-     * @param array<int, array<string, mixed>> $rows
+     * @param  array<int, array<string, mixed>>  $rows
      */
     protected function emitCsv(array $rows): void
     {
@@ -77,7 +78,7 @@ class ListInstallations extends Command
         $this->line(implode(',', $headers));
         foreach ($rows as $row) {
             $this->line(implode(',', array_map(
-                static fn ($v) => '"' . str_replace('"', '""', (string) $v) . '"',
+                static fn ($v) => '"'.str_replace('"', '""', (string) $v).'"',
                 $row,
             )));
         }

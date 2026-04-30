@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Tests\Unit;
 
-use App\Filament\Clusters\Microweber\Pages\Whitelabel;
 use App\Jobs\ApplyWhmcsConnectorToWebsites;
 use App\Jobs\DownloadMicroweber;
 use App\Models\MicroweberInstallation;
@@ -37,12 +36,12 @@ class PremiumDownloadAndWhmcsTest extends TestCase
 
     public function test_resolve_license_key_returns_value_from_branding_json(): void
     {
-        $base = sys_get_temp_dir() . '/mw-license-test-' . bin2hex(random_bytes(4));
+        $base = sys_get_temp_dir().'/mw-license-test-'.bin2hex(random_bytes(4));
         config(['virtualmin.shared_mw_path' => $base]);
         @mkdir("$base/storage", 0755, true);
         file_put_contents("$base/storage/branding_saas.json", '{"license_key":"PREMIUM-KEY-1234"}');
 
-        $job = new DownloadMicroweber();
+        $job = new DownloadMicroweber;
 
         $this->assertSame('PREMIUM-KEY-1234', $job->resolveLicenseKey());
 
@@ -53,19 +52,19 @@ class PremiumDownloadAndWhmcsTest extends TestCase
 
     public function test_resolve_license_key_returns_empty_when_branding_missing(): void
     {
-        config(['virtualmin.shared_mw_path' => '/tmp/never-' . bin2hex(random_bytes(4))]);
+        config(['virtualmin.shared_mw_path' => '/tmp/never-'.bin2hex(random_bytes(4))]);
 
-        $this->assertSame('', (new DownloadMicroweber())->resolveLicenseKey());
+        $this->assertSame('', (new DownloadMicroweber)->resolveLicenseKey());
     }
 
     public function test_resolve_license_key_returns_empty_when_key_absent(): void
     {
-        $base = sys_get_temp_dir() . '/mw-license-test-' . bin2hex(random_bytes(4));
+        $base = sys_get_temp_dir().'/mw-license-test-'.bin2hex(random_bytes(4));
         config(['virtualmin.shared_mw_path' => $base]);
         @mkdir("$base/storage", 0755, true);
         file_put_contents("$base/storage/branding_saas.json", '{"brand_name":"Acme"}');
 
-        $this->assertSame('', (new DownloadMicroweber())->resolveLicenseKey());
+        $this->assertSame('', (new DownloadMicroweber)->resolveLicenseKey());
 
         @unlink("$base/storage/branding_saas.json");
         @rmdir("$base/storage");
@@ -74,12 +73,12 @@ class PremiumDownloadAndWhmcsTest extends TestCase
 
     public function test_resolve_license_key_trims_whitespace(): void
     {
-        $base = sys_get_temp_dir() . '/mw-license-test-' . bin2hex(random_bytes(4));
+        $base = sys_get_temp_dir().'/mw-license-test-'.bin2hex(random_bytes(4));
         config(['virtualmin.shared_mw_path' => $base]);
         @mkdir("$base/storage", 0755, true);
         file_put_contents("$base/storage/branding_saas.json", '{"license_key":"  KEY-WITH-SPACES  "}');
 
-        $this->assertSame('KEY-WITH-SPACES', (new DownloadMicroweber())->resolveLicenseKey());
+        $this->assertSame('KEY-WITH-SPACES', (new DownloadMicroweber)->resolveLicenseKey());
 
         @unlink("$base/storage/branding_saas.json");
         @rmdir("$base/storage");
@@ -92,12 +91,15 @@ class PremiumDownloadAndWhmcsTest extends TestCase
 
     public function test_whmcs_apply_returns_early_when_url_unset(): void
     {
-        $job = new class extends ApplyWhmcsConnectorToWebsites {
+        $job = new class extends ApplyWhmcsConnectorToWebsites
+        {
             public bool $connectorMade = false;
+
             protected function makeConnector(): MicroweberWhmcsConnector
             {
                 $this->connectorMade = true;
-                return new MicroweberWhmcsConnector();
+
+                return new MicroweberWhmcsConnector;
             }
         };
         $job->handle();
@@ -109,24 +111,24 @@ class PremiumDownloadAndWhmcsTest extends TestCase
     {
         Setting::set(ApplyWhmcsConnectorToWebsites::SETTING_KEY, 'https://billing.test');
 
-        $tmpA = sys_get_temp_dir() . '/mw-test-' . bin2hex(random_bytes(4));
-        $tmpB = sys_get_temp_dir() . '/mw-test-' . bin2hex(random_bytes(4));
+        $tmpA = sys_get_temp_dir().'/mw-test-'.bin2hex(random_bytes(4));
+        $tmpB = sys_get_temp_dir().'/mw-test-'.bin2hex(random_bytes(4));
         @mkdir($tmpA);
         @mkdir($tmpB);
 
         MicroweberInstallation::create([
-            'domain_name'       => 'a.test',
-            'system_username'   => 'a',
-            'home_directory'    => $tmpA,
+            'domain_name' => 'a.test',
+            'system_username' => 'a',
+            'home_directory' => $tmpA,
             'installation_path' => $tmpA,
-            'status'            => MicroweberInstallation::STATUS_ACTIVE,
+            'status' => MicroweberInstallation::STATUS_ACTIVE,
         ]);
         MicroweberInstallation::create([
-            'domain_name'       => 'b.test',
-            'system_username'   => 'b',
-            'home_directory'    => $tmpB,
+            'domain_name' => 'b.test',
+            'system_username' => 'b',
+            'home_directory' => $tmpB,
             'installation_path' => $tmpB,
-            'status'            => MicroweberInstallation::STATUS_ACTIVE,
+            'status' => MicroweberInstallation::STATUS_ACTIVE,
         ]);
 
         $connector = Mockery::mock(MicroweberWhmcsConnector::class);
@@ -135,8 +137,10 @@ class PremiumDownloadAndWhmcsTest extends TestCase
         $connector->shouldReceive('setDomainName')->twice();
         $connector->shouldReceive('applySettingsToPath')->twice();
 
-        $job = new class ($connector) extends ApplyWhmcsConnectorToWebsites {
+        $job = new class($connector) extends ApplyWhmcsConnectorToWebsites
+        {
             public function __construct(private MicroweberWhmcsConnector $injected) {}
+
             protected function makeConnector(): MicroweberWhmcsConnector
             {
                 return $this->injected;
@@ -154,18 +158,20 @@ class PremiumDownloadAndWhmcsTest extends TestCase
         Setting::set(ApplyWhmcsConnectorToWebsites::SETTING_KEY, 'https://billing.test');
 
         MicroweberInstallation::create([
-            'domain_name'       => 'gone.test',
-            'system_username'   => 'gone',
-            'home_directory'    => '/tmp/never-' . bin2hex(random_bytes(4)),
-            'installation_path' => '/tmp/never-' . bin2hex(random_bytes(4)),
-            'status'            => MicroweberInstallation::STATUS_ACTIVE,
+            'domain_name' => 'gone.test',
+            'system_username' => 'gone',
+            'home_directory' => '/tmp/never-'.bin2hex(random_bytes(4)),
+            'installation_path' => '/tmp/never-'.bin2hex(random_bytes(4)),
+            'status' => MicroweberInstallation::STATUS_ACTIVE,
         ]);
 
         $connector = Mockery::mock(MicroweberWhmcsConnector::class);
         $connector->shouldNotReceive('applySettingsToPath');
 
-        $job = new class ($connector) extends ApplyWhmcsConnectorToWebsites {
+        $job = new class($connector) extends ApplyWhmcsConnectorToWebsites
+        {
             public function __construct(private MicroweberWhmcsConnector $injected) {}
+
             protected function makeConnector(): MicroweberWhmcsConnector
             {
                 return $this->injected;

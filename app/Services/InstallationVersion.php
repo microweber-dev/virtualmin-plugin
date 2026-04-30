@@ -53,7 +53,7 @@ class InstallationVersion
         }
 
         foreach (self::VERSION_FILE_CANDIDATES as $candidate) {
-            $f = $base . '/' . $candidate;
+            $f = $base.'/'.$candidate;
             if (is_file($f) && is_readable($f)) {
                 $raw = (string) @file_get_contents($f);
                 $version = trim($raw);
@@ -77,7 +77,7 @@ class InstallationVersion
             return self::$cache[$shared];
         }
         foreach (self::VERSION_FILE_CANDIDATES as $candidate) {
-            $f = $shared . '/' . $candidate;
+            $f = $shared.'/'.$candidate;
             if (is_file($f) && is_readable($f)) {
                 $version = trim((string) @file_get_contents($f));
                 if ($version !== '') {
@@ -85,6 +85,7 @@ class InstallationVersion
                 }
             }
         }
+
         return self::$cache[$shared] = null;
     }
 
@@ -97,11 +98,12 @@ class InstallationVersion
      */
     public static function hasUpdateAvailable(MicroweberInstallation $installation): bool
     {
-        $local  = self::read($installation);
+        $local = self::read($installation);
         $shared = self::readShared();
         if ($local === null || $shared === null) {
             return false;
         }
+
         return version_compare($local, $shared, '<');
     }
 
@@ -114,6 +116,7 @@ class InstallationVersion
     private static function base(MicroweberInstallation $installation): string
     {
         $path = (string) ($installation->installation_path ?: $installation->home_directory);
+
         return rtrim($path, '/');
     }
 }

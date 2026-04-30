@@ -35,11 +35,12 @@ class DkimTest extends TestCase
             '*' => Process::result(output: 'Adding DKIM records to DNS', exitCode: 0),
         ]);
 
-        $r = (new VirtualminCliService())->generateDkimKey('site.test');
+        $r = (new VirtualminCliService)->generateDkimKey('site.test');
 
         $this->assertSame('success', $r['status']);
         Process::assertRan(function ($pending) {
             $cmd = is_array($pending->command) ? implode(' ', $pending->command) : (string) $pending->command;
+
             return str_contains($cmd, 'modify-mail')
                 && str_contains($cmd, "'site.test'")
                 && str_contains($cmd, '--generate-dkim-key');
@@ -52,7 +53,7 @@ class DkimTest extends TestCase
             '*' => Process::result(output: 'Domain not found', exitCode: 1),
         ]);
 
-        $r = (new VirtualminCliService())->generateDkimKey('nonexistent.test');
+        $r = (new VirtualminCliService)->generateDkimKey('nonexistent.test');
 
         $this->assertSame('error', $r['status']);
     }
@@ -65,14 +66,15 @@ class DkimTest extends TestCase
     {
         Process::fake(['*' => Process::result(output: '', exitCode: 0)]);
 
-        $r = (new VirtualminCliService())->setDkim(true);
+        $r = (new VirtualminCliService)->setDkim(true);
 
         $this->assertSame('success', $r['status']);
         Process::assertRan(function ($pending) {
             $cmd = is_array($pending->command) ? implode(' ', $pending->command) : (string) $pending->command;
+
             return str_contains($cmd, 'set-dkim')
                 && str_contains($cmd, '--enable')
-                && !str_contains($cmd, '--disable');
+                && ! str_contains($cmd, '--disable');
         });
     }
 
@@ -80,12 +82,13 @@ class DkimTest extends TestCase
     {
         Process::fake(['*' => Process::result(output: '', exitCode: 0)]);
 
-        (new VirtualminCliService())->setDkim(false);
+        (new VirtualminCliService)->setDkim(false);
 
         Process::assertRan(function ($pending) {
             $cmd = is_array($pending->command) ? implode(' ', $pending->command) : (string) $pending->command;
+
             return str_contains($cmd, '--disable')
-                && !str_contains($cmd, '--enable');
+                && ! str_contains($cmd, '--enable');
         });
     }
 
@@ -93,10 +96,11 @@ class DkimTest extends TestCase
     {
         Process::fake(['*' => Process::result(output: '', exitCode: 0)]);
 
-        (new VirtualminCliService())->setDkim(true, 2048);
+        (new VirtualminCliService)->setDkim(true, 2048);
 
         Process::assertRan(function ($pending) {
             $cmd = is_array($pending->command) ? implode(' ', $pending->command) : (string) $pending->command;
+
             return str_contains($cmd, '--size') && str_contains($cmd, "'2048'");
         });
     }

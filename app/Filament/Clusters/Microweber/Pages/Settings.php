@@ -39,9 +39,9 @@ class Settings extends Page implements HasForms
 {
     use InteractsWithForms;
 
-    protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-cog-6-tooth';
+    protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-cog-6-tooth';
 
-    protected static string | UnitEnum | null $navigationGroup = 'Microweber Management';
+    protected static string|UnitEnum|null $navigationGroup = 'Microweber Management';
 
     protected static ?string $navigationLabel = 'Settings';
 
@@ -59,8 +59,10 @@ class Settings extends Page implements HasForms
      * the Filament Select options and the unit tests stay in sync.
      */
     public const INSTALL_TYPES = ['symlink', 'standalone'];
-    public const DB_DRIVERS    = ['sqlite', 'mysql'];
-    public const LANGUAGES     = ['en', 'bg', 'de', 'es', 'fr', 'it', 'pl', 'ru'];
+
+    public const DB_DRIVERS = ['sqlite', 'mysql'];
+
+    public const LANGUAGES = ['en', 'bg', 'de', 'es', 'fr', 'it', 'pl', 'ru'];
 
     public function mount(): void
     {

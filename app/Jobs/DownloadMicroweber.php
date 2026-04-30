@@ -14,6 +14,8 @@ use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Process;
+use MicroweberPackages\SharedServerScripts\MicroweberModuleConnectorsDownloader;
+use MicroweberPackages\SharedServerScripts\MicroweberTemplatesDownloader;
 use Throwable;
 
 /**
@@ -47,33 +49,33 @@ class DownloadMicroweber implements ShouldQueue
      */
     public int $timeout = 1800;
 
-    public static string $displayName        = 'Download Microweber';
+    public static string $displayName = 'Download Microweber';
+
     public static string $displayDescription = 'Download Microweber core, modules and templates';
 
     public const RELEASE_STABLE = 'stable';
-    public const RELEASE_DEV    = 'dev';
+
+    public const RELEASE_DEV = 'dev';
 
     /**
-     * @param string|null $releaseSource  'stable' or 'dev'. null = use
-     *   the value persisted via the Versions Filament page (Setting key
-     *   `microweber.release_source`); falls back to RELEASE_STABLE if
-     *   that's also unset. Anything other than 'stable' or 'dev' is
-     *   coerced to 'stable' so an operator typo can't downgrade a
-     *   production cluster to dev.
+     * @param  string|null  $releaseSource  'stable' or 'dev'. null = use
+     *                                      the value persisted via the Versions Filament page (Setting key
+     *                                      `microweber.release_source`); falls back to RELEASE_STABLE if
+     *                                      that's also unset. Anything other than 'stable' or 'dev' is
+     *                                      coerced to 'stable' so an operator typo can't downgrade a
+     *                                      production cluster to dev.
      */
-    public function __construct(public ?string $releaseSource = null)
-    {
-    }
+    public function __construct(public ?string $releaseSource = null) {}
 
     public function handle(): void
     {
-        $sharedApp       = $this->sharedPath('app');
-        $sharedModules   = $this->sharedPath('modules');
+        $sharedApp = $this->sharedPath('app');
+        $sharedModules = $this->sharedPath('modules');
         $sharedTemplates = $this->sharedPath('templates');
 
         // Ensure the parent dir exists so the downloaders don't have to.
         $parent = dirname($sharedApp);
-        if (!is_dir($parent)) {
+        if (! is_dir($parent)) {
             @mkdir($parent, 0755, true);
         }
 
@@ -83,11 +85,12 @@ class DownloadMicroweber implements ShouldQueue
         Log::info("DownloadMicroweber: release source = {$resolvedReleaseSource}");
 
         $this->runDownloader(
-            label:  'core',
-            dest:   $sharedApp,
+            label: 'core',
+            dest: $sharedApp,
             runner: function ($helper) use ($sharedApp, $resolvedReleaseSource): mixed {
                 $downloader = $helper->getMicroweberDownloaderInstance();
                 $downloader->setReleaseSource($resolvedReleaseSource);
+
                 return $downloader->download($sharedApp);
             },
         );
@@ -105,25 +108,31 @@ class DownloadMicroweber implements ShouldQueue
         }
 
         $this->runDownloader(
-            label:  'modules',
-            dest:   $sharedModules,
+            label: 'modules',
+            dest: $sharedModules,
             runner: function ($helper) use ($sharedModules, $licenseKey): mixed {
-                $downloader = new \MicroweberPackages\SharedServerScripts\MicroweberModuleConnectorsDownloader();
-                $client     = $helper->getComposerClientInstance();
-                if ($licenseKey !== '') { $client->setLicenses([$licenseKey]); }
+                $downloader = new MicroweberModuleConnectorsDownloader;
+                $client = $helper->getComposerClientInstance();
+                if ($licenseKey !== '') {
+                    $client->setLicenses([$licenseKey]);
+                }
                 $downloader->setComposerClient($client);
+
                 return $downloader->download($sharedModules);
             },
         );
 
         $this->runDownloader(
-            label:  'templates',
-            dest:   $sharedTemplates,
+            label: 'templates',
+            dest: $sharedTemplates,
             runner: function ($helper) use ($sharedTemplates, $licenseKey): mixed {
-                $downloader = new \MicroweberPackages\SharedServerScripts\MicroweberTemplatesDownloader();
-                $client     = $helper->getComposerClientInstance();
-                if ($licenseKey !== '') { $client->setLicenses([$licenseKey]); }
+                $downloader = new MicroweberTemplatesDownloader;
+                $client = $helper->getComposerClientInstance();
+                if ($licenseKey !== '') {
+                    $client->setLicenses([$licenseKey]);
+                }
                 $downloader->setComposerClient($client);
+
                 return $downloader->download($sharedTemplates);
             },
         );
@@ -132,7 +141,7 @@ class DownloadMicroweber implements ShouldQueue
         try {
             Artisan::call('microweber:reinstall-installations');
         } catch (Throwable $e) {
-            Log::warning('DownloadMicroweber: reinstall-installations failed: ' . $e->getMessage());
+            Log::warning('DownloadMicroweber: reinstall-installations failed: '.$e->getMessage());
         }
     }
 
@@ -150,11 +159,13 @@ class DownloadMicroweber implements ShouldQueue
     public function resolveLicenseKey(): string
     {
         try {
-            $raw     = Whitelabel::readBrandingJson();
+            $raw = Whitelabel::readBrandingJson();
             $decoded = Whitelabel::tryDecode($raw) ?? [];
+
             return trim((string) ($decoded['license_key'] ?? ''));
         } catch (Throwable $e) {
-            Log::warning('DownloadMicroweber: license key resolution failed: ' . $e->getMessage());
+            Log::warning('DownloadMicroweber: license key resolution failed: '.$e->getMessage());
+
             return '';
         }
     }
@@ -176,6 +187,7 @@ class DownloadMicroweber implements ShouldQueue
                 $candidate = self::RELEASE_STABLE;
             }
         }
+
         return in_array($candidate, [self::RELEASE_STABLE, self::RELEASE_DEV], true)
             ? $candidate
             : self::RELEASE_STABLE;
@@ -190,12 +202,13 @@ class DownloadMicroweber implements ShouldQueue
     {
         $scriptsDir = base_path('vendor/microweber-packages/shared-server-scripts/shell-scripts');
 
-        if (!is_dir($scriptsDir)) {
+        if (! is_dir($scriptsDir)) {
             Log::info("DownloadMicroweber: shell-scripts dir not present at {$scriptsDir}, skipping chmod");
+
             return;
         }
 
-        $scripts = glob($scriptsDir . '/*') ?: [];
+        $scripts = glob($scriptsDir.'/*') ?: [];
         if ($scripts === []) {
             return;
         }
@@ -204,7 +217,7 @@ class DownloadMicroweber implements ShouldQueue
         if ($result->failed()) {
             Log::warning(
                 "DownloadMicroweber: chmod +x failed (exit {$result->exitCode()}): "
-                . $result->errorOutput()
+                .$result->errorOutput()
             );
         }
     }
@@ -218,8 +231,8 @@ class DownloadMicroweber implements ShouldQueue
     protected function sharedPath(string $kind): string
     {
         $mwKey = match ($kind) {
-            'app'       => 'microweber.sharedPaths.app',
-            'modules'   => 'microweber.sharedPaths.modules',
+            'app' => 'microweber.sharedPaths.app',
+            'modules' => 'microweber.sharedPaths.modules',
             'templates' => 'microweber.sharedPaths.templates',
         };
 
@@ -231,9 +244,9 @@ class DownloadMicroweber implements ShouldQueue
         $base = rtrim((string) config('virtualmin.shared_mw_path', '/usr/share/microweber/latest'), '/');
 
         return match ($kind) {
-            'app'       => $base,
-            'modules'   => $base . '/Modules',
-            'templates' => $base . '/Templates',
+            'app' => $base,
+            'modules' => $base.'/Modules',
+            'templates' => $base.'/Templates',
         };
     }
 
@@ -253,15 +266,17 @@ class DownloadMicroweber implements ShouldQueue
         foreach ($candidates as $class) {
             if (class_exists($class)) {
                 /** @var object $helper */
-                $helper = new $class();
+                $helper = new $class;
                 if (method_exists($helper, 'getComposerClientInstance')) {
                     $helper->getComposerClientInstance()->prepareHeaders();
                 }
+
                 return $helper;
             }
         }
 
         Log::warning('DownloadMicroweber: no MicroweberComposerClientHelper available');
+
         return null;
     }
 
@@ -284,7 +299,7 @@ class DownloadMicroweber implements ShouldQueue
                 'status' => $status,
             ]);
         } catch (Throwable $e) {
-            Log::error("DownloadMicroweber: {$label} → {$dest} failed: " . $e->getMessage());
+            Log::error("DownloadMicroweber: {$label} → {$dest} failed: ".$e->getMessage());
         }
     }
 }

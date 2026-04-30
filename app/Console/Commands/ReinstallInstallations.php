@@ -60,6 +60,7 @@ class ReinstallInstallations extends Command
 
         if ($installations->isEmpty()) {
             $this->warn('No MicroweberInstallation rows matched.');
+
             return self::SUCCESS;
         }
 
@@ -70,10 +71,11 @@ class ReinstallInstallations extends Command
 
         $failures = 0;
         foreach ($installations as $installation) {
-            $domain = $installation->domain_name ?? ('installation #' . $installation->id);
+            $domain = $installation->domain_name ?? ('installation #'.$installation->id);
 
-            if (!is_dir($installation->installation_path)) {
+            if (! is_dir($installation->installation_path)) {
                 $this->warn("Skipping {$domain}: install path missing ({$installation->installation_path})");
+
                 continue;
             }
 
@@ -82,21 +84,23 @@ class ReinstallInstallations extends Command
             try {
                 $this->runReinstaller($installation, $sharedApp);
 
-                if (!$skipWhitelabel) {
+                if (! $skipWhitelabel) {
                     $this->applyWhitelabel($installation, $sharedApp);
                 }
             } catch (Throwable $e) {
                 $failures++;
-                $this->error("  {$domain}: " . $e->getMessage());
+                $this->error("  {$domain}: ".$e->getMessage());
             }
         }
 
         if ($failures > 0) {
             $this->error("{$failures} installation(s) failed — see log for details");
+
             return self::FAILURE;
         }
 
         $this->info('All installations repaired.');
+
         return self::SUCCESS;
     }
 
@@ -109,11 +113,11 @@ class ReinstallInstallations extends Command
     {
         $scriptsDir = base_path('vendor/microweber-packages/shared-server-scripts/shell-scripts');
 
-        if (!is_dir($scriptsDir)) {
+        if (! is_dir($scriptsDir)) {
             return;
         }
 
-        $scripts = glob($scriptsDir . '/*.sh') ?: [];
+        $scripts = glob($scriptsDir.'/*.sh') ?: [];
         if ($scripts === []) {
             return;
         }
@@ -123,7 +127,7 @@ class ReinstallInstallations extends Command
 
     protected function runReinstaller(MicroweberInstallation $installation, string $sharedApp): void
     {
-        $reinstaller = new MicroweberReinstaller();
+        $reinstaller = new MicroweberReinstaller;
 
         if ($installation->installation_type === MicroweberInstallation::TYPE_STANDALONE) {
             $reinstaller->setStandaloneInstallation();
@@ -149,14 +153,14 @@ class ReinstallInstallations extends Command
     protected function applyWhitelabel(MicroweberInstallation $installation, string $sharedApp): void
     {
         try {
-            $apply = new MicroweberWhitelabelWebsiteApply();
+            $apply = new MicroweberWhitelabelWebsiteApply;
             $apply->setWebPath($installation->installation_path);
             $apply->setSharedPath($sharedApp);
             $apply->apply();
         } catch (Throwable $e) {
             // Non-fatal: the reinstall itself succeeded. Surface the
             // warning through the CLI output but keep going.
-            $this->warn('  whitelabel apply failed: ' . $e->getMessage());
+            $this->warn('  whitelabel apply failed: '.$e->getMessage());
         }
     }
 }

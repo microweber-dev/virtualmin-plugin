@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Unit;
 
 use App\Jobs\DownloadMicroweber;
+use App\Microweber\MicroweberComposerClientHelper;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Config;
@@ -48,6 +49,7 @@ class DownloadMicroweberTest extends TestCase
     {
         $m = new ReflectionMethod($job, $method);
         $m->setAccessible(true);
+
         return $m->invoke($job, ...$args);
     }
 
@@ -55,15 +57,15 @@ class DownloadMicroweberTest extends TestCase
     // sharedPath()
     // ---------------------------------------------------------------
 
-    public function test_shared_path_prefers_microweber_sharedPaths_overrides(): void
+    public function test_shared_path_prefers_microweber_shared_paths_overrides(): void
     {
-        Config::set('microweber.sharedPaths.app',       '/opt/mw/app');
-        Config::set('microweber.sharedPaths.modules',   '/opt/mw/mods');
+        Config::set('microweber.sharedPaths.app', '/opt/mw/app');
+        Config::set('microweber.sharedPaths.modules', '/opt/mw/mods');
         Config::set('microweber.sharedPaths.templates', '/opt/mw/tpls');
 
-        $job = new DownloadMicroweber();
+        $job = new DownloadMicroweber;
 
-        $this->assertSame('/opt/mw/app',  $this->invoke($job, 'sharedPath', ['app']));
+        $this->assertSame('/opt/mw/app', $this->invoke($job, 'sharedPath', ['app']));
         $this->assertSame('/opt/mw/mods', $this->invoke($job, 'sharedPath', ['modules']));
         $this->assertSame('/opt/mw/tpls', $this->invoke($job, 'sharedPath', ['templates']));
     }
@@ -73,10 +75,10 @@ class DownloadMicroweberTest extends TestCase
         Config::set('microweber.sharedPaths', []);
         Config::set('virtualmin.shared_mw_path', '/srv/microweber/latest');
 
-        $job = new DownloadMicroweber();
+        $job = new DownloadMicroweber;
 
-        $this->assertSame('/srv/microweber/latest',           $this->invoke($job, 'sharedPath', ['app']));
-        $this->assertSame('/srv/microweber/latest/Modules',   $this->invoke($job, 'sharedPath', ['modules']));
+        $this->assertSame('/srv/microweber/latest', $this->invoke($job, 'sharedPath', ['app']));
+        $this->assertSame('/srv/microweber/latest/Modules', $this->invoke($job, 'sharedPath', ['modules']));
         $this->assertSame('/srv/microweber/latest/Templates', $this->invoke($job, 'sharedPath', ['templates']));
     }
 
@@ -85,9 +87,9 @@ class DownloadMicroweberTest extends TestCase
         Config::set('microweber.sharedPaths', []);
         Config::set('virtualmin.shared_mw_path', '/srv/microweber/latest/');
 
-        $job = new DownloadMicroweber();
+        $job = new DownloadMicroweber;
 
-        $this->assertSame('/srv/microweber/latest',         $this->invoke($job, 'sharedPath', ['app']));
+        $this->assertSame('/srv/microweber/latest', $this->invoke($job, 'sharedPath', ['app']));
         $this->assertSame('/srv/microweber/latest/Modules', $this->invoke($job, 'sharedPath', ['modules']));
     }
 
@@ -105,17 +107,20 @@ class DownloadMicroweberTest extends TestCase
      */
     public function test_chmod_shell_scripts_logs_info_and_skips_when_dir_missing(): void
     {
-        $missing = sys_get_temp_dir() . '/mw-no-scripts-' . bin2hex(random_bytes(4));
+        $missing = sys_get_temp_dir().'/mw-no-scripts-'.bin2hex(random_bytes(4));
         // Use a subclass to override the dir resolution.
-        $job = new class extends DownloadMicroweber {
+        $job = new class extends DownloadMicroweber
+        {
             public string $overrideDir;
+
             public function chmodShellScripts(): void
             {
                 $scriptsDir = $this->overrideDir;
-                if (!is_dir($scriptsDir)) {
-                    \Illuminate\Support\Facades\Log::info(
+                if (! is_dir($scriptsDir)) {
+                    Log::info(
                         "DownloadMicroweber: shell-scripts dir not present at {$scriptsDir}, skipping chmod"
                     );
+
                     return;
                 }
                 parent::chmodShellScripts();
@@ -137,24 +142,25 @@ class DownloadMicroweberTest extends TestCase
         $this->assertDirectoryExists($dir,
             'shared-server-scripts vendor dir is required by composer.json — did you `composer install`?');
 
-        $expected = glob($dir . '/*') ?: [];
+        $expected = glob($dir.'/*') ?: [];
         $this->assertNotEmpty($expected,
             'expected at least one shell script in the vendor dir');
 
-        $job = new DownloadMicroweber();
+        $job = new DownloadMicroweber;
         $this->invoke($job, 'chmodShellScripts');
 
         Process::assertRan(function ($process) use ($expected) {
             $cmd = $process->command;
-            if (!is_array($cmd) || ($cmd[0] ?? null) !== 'chmod' || ($cmd[1] ?? null) !== '+x') {
+            if (! is_array($cmd) || ($cmd[0] ?? null) !== 'chmod' || ($cmd[1] ?? null) !== '+x') {
                 return false;
             }
             // Every real script in the vendor dir must be in argv.
             foreach ($expected as $script) {
-                if (!in_array($script, $cmd, true)) {
+                if (! in_array($script, $cmd, true)) {
                     return false;
                 }
             }
+
             return true;
         });
     }
@@ -168,7 +174,7 @@ class DownloadMicroweberTest extends TestCase
             '*' => Process::result(output: '', errorOutput: 'permission denied', exitCode: 1),
         ]);
 
-        $job = new DownloadMicroweber();
+        $job = new DownloadMicroweber;
         $this->invoke($job, 'chmodShellScripts');
 
         Log::shouldHaveReceived('warning')->withArgs(
@@ -182,21 +188,23 @@ class DownloadMicroweberTest extends TestCase
 
     public function test_composer_client_helper_resolves_to_the_app_microweber_class(): void
     {
-        $job = new DownloadMicroweber();
+        $job = new DownloadMicroweber;
         $result = $this->invoke($job, 'getComposerClientHelper');
 
-        $this->assertInstanceOf(\App\Microweber\MicroweberComposerClientHelper::class, $result);
+        $this->assertInstanceOf(MicroweberComposerClientHelper::class, $result);
     }
 
     public function test_run_downloader_invokes_the_runner_with_the_resolved_helper(): void
     {
-        $job = new DownloadMicroweber();
+        $job = new DownloadMicroweber;
         $captured = null;
-        $runner = function ($helper) use (&$captured) { $captured = $helper; };
+        $runner = function ($helper) use (&$captured) {
+            $captured = $helper;
+        };
 
         $this->invoke($job, 'runDownloader', ['core', '/dest', $runner]);
 
-        $this->assertInstanceOf(\App\Microweber\MicroweberComposerClientHelper::class, $captured,
+        $this->assertInstanceOf(MicroweberComposerClientHelper::class, $captured,
             'runDownloader must hand the resolved helper to the runner so the downloader stage can use the shared composer client');
     }
 
@@ -204,7 +212,7 @@ class DownloadMicroweberTest extends TestCase
     {
         // Register a stub helper class so getComposerClientHelper()
         // returns something non-null for this test only.
-        if (!class_exists('Modules\Microweber\MicroweberComposerClientHelper')) {
+        if (! class_exists('Modules\Microweber\MicroweberComposerClientHelper')) {
             eval('namespace Modules\\Microweber;
                 class MicroweberComposerClientHelper {
                     public function getComposerClientInstance(): object {
@@ -213,8 +221,10 @@ class DownloadMicroweberTest extends TestCase
                 }');
         }
 
-        $job = new DownloadMicroweber();
-        $runner = function () { throw new RuntimeException('upstream mirror 404'); };
+        $job = new DownloadMicroweber;
+        $runner = function () {
+            throw new RuntimeException('upstream mirror 404');
+        };
 
         // Must not propagate.
         $this->invoke($job, 'runDownloader', ['templates', '/srv/tpls', $runner]);
@@ -234,8 +244,8 @@ class DownloadMicroweberTest extends TestCase
     {
         Bus::fake();
         $this->artisan('microweber:download')
-             ->expectsOutputToContain('dispatched to queue')
-             ->assertSuccessful();
+            ->expectsOutputToContain('dispatched to queue')
+            ->assertSuccessful();
         Bus::assertDispatched(DownloadMicroweber::class);
     }
 
@@ -248,7 +258,7 @@ class DownloadMicroweberTest extends TestCase
         // complete cleanly depending on the environment — the important
         // contract is "don't queue it".
         $this->artisan('microweber:download', ['--queue' => 'false'])
-             ->expectsOutputToContain('Running microweber:download inline');
+            ->expectsOutputToContain('Running microweber:download inline');
 
         Bus::assertNotDispatched(DownloadMicroweber::class);
     }

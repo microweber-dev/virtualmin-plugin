@@ -39,12 +39,12 @@ class QueueJobResourceTest extends TestCase
     public function test_display_name_accessor_pulls_from_payload_json(): void
     {
         DB::table('jobs')->insert([
-            'queue'        => 'default',
-            'payload'      => json_encode(['displayName' => 'App\Jobs\DownloadMicroweber']),
-            'attempts'     => 0,
-            'reserved_at'  => null,
+            'queue' => 'default',
+            'payload' => json_encode(['displayName' => 'App\Jobs\DownloadMicroweber']),
+            'attempts' => 0,
+            'reserved_at' => null,
             'available_at' => time(),
-            'created_at'   => time(),
+            'created_at' => time(),
         ]);
 
         $job = QueueJob::first();
@@ -56,24 +56,24 @@ class QueueJobResourceTest extends TestCase
     public function test_status_accessor_reflects_reserved_and_delayed_state(): void
     {
         DB::table('jobs')->insert([
-            'queue'        => 'default',
-            'payload'      => json_encode(['displayName' => 'X']),
-            'attempts'     => 1,
-            'reserved_at'  => time(),
+            'queue' => 'default',
+            'payload' => json_encode(['displayName' => 'X']),
+            'attempts' => 1,
+            'reserved_at' => time(),
             'available_at' => time(),
-            'created_at'   => time(),
+            'created_at' => time(),
         ]);
         DB::table('jobs')->insert([
-            'queue'        => 'default',
-            'payload'      => json_encode(['displayName' => 'Y']),
-            'attempts'     => 0,
-            'reserved_at'  => null,
+            'queue' => 'default',
+            'payload' => json_encode(['displayName' => 'Y']),
+            'attempts' => 0,
+            'reserved_at' => null,
             'available_at' => time() + 600,
-            'created_at'   => time(),
+            'created_at' => time(),
         ]);
 
         $jobs = QueueJob::orderBy('id')->get();
         $this->assertSame('in_flight', $jobs[0]->status);
-        $this->assertSame('delayed',   $jobs[1]->status);
+        $this->assertSame('delayed', $jobs[1]->status);
     }
 }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Console\Commands;
 
 use App\Jobs\CreateVirtualminDomainJob;
+use App\Services\VirtualminCliService;
 use Illuminate\Console\Command;
 
 /**
@@ -38,13 +39,14 @@ class CreateDomain extends Command
 
     public function handle(): int
     {
-        $domain      = (string) $this->argument('domain');
-        $password    = (string) ($this->option('password') ?? '');
+        $domain = (string) $this->argument('domain');
+        $password = (string) ($this->option('password') ?? '');
         $description = (string) ($this->option('description') ?? '');
-        $queue       = filter_var($this->option('queue'), FILTER_VALIDATE_BOOLEAN);
+        $queue = filter_var($this->option('queue'), FILTER_VALIDATE_BOOLEAN);
 
         if ($password === '') {
             $this->error('--password is required.');
+
             return self::FAILURE;
         }
 
@@ -57,7 +59,8 @@ class CreateDomain extends Command
             CreateVirtualminDomainJob::dispatch($domain, $password, $extra);
             $this->info("Dispatched CreateVirtualminDomainJob for {$domain} to the queue.");
             $this->line('  Watch progress under Microweber → Queue Jobs in the dashboard, or via:');
-            $this->line("  tail -f storage/logs/laravel.log | grep CreateVirtualminDomainJob");
+            $this->line('  tail -f storage/logs/laravel.log | grep CreateVirtualminDomainJob');
+
             return self::SUCCESS;
         }
 
@@ -65,7 +68,7 @@ class CreateDomain extends Command
         $this->warn('A system-wide php-fpm restart happens mid-flight; if this command was');
         $this->warn('itself invoked through fpm (uncommon), it would 502. CLI-from-shell is safe.');
         (new CreateVirtualminDomainJob($domain, $password, $extra))
-            ->handle(app(\App\Services\VirtualminCliService::class));
+            ->handle(app(VirtualminCliService::class));
         $this->info("Done. {$domain} created.");
 
         return self::SUCCESS;

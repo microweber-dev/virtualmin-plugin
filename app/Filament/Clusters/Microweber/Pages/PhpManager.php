@@ -46,9 +46,9 @@ class PhpManager extends Page implements HasForms
 {
     use InteractsWithForms;
 
-    protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-bolt';
+    protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-bolt';
 
-    protected static string | UnitEnum | null $navigationGroup = 'Microweber Management';
+    protected static string|UnitEnum|null $navigationGroup = 'Microweber Management';
 
     protected static ?string $navigationLabel = 'PHP Manager';
 
@@ -69,8 +69,10 @@ class PhpManager extends Page implements HasForms
 
     /** Live snapshot of the selected domain's PHP state. */
     public ?string $currentVersion = null;
-    public ?string $currentMode    = null;
-    public string  $currentIni     = '';
+
+    public ?string $currentMode = null;
+
+    public string $currentIni = '';
 
     /** Form data for the three forms. Same `$data` array, three keys. */
     public ?array $data = [];
@@ -110,9 +112,9 @@ class PhpManager extends Page implements HasForms
 
         $this->form->fill([
             'selectedDomain' => $this->selectedDomain,
-            'php_version'    => $this->currentVersion,
-            'php_mode'       => $this->currentMode,
-            'php_ini'        => $this->currentIni,
+            'php_version' => $this->currentVersion,
+            'php_mode' => $this->currentMode,
+            'php_ini' => $this->currentIni,
         ]);
     }
 
@@ -127,8 +129,9 @@ class PhpManager extends Page implements HasForms
 
         if ($this->selectedDomain === null) {
             $this->currentVersion = null;
-            $this->currentMode    = null;
-            $this->currentIni     = '';
+            $this->currentMode = null;
+            $this->currentIni = '';
+
             return;
         }
 
@@ -159,14 +162,15 @@ class PhpManager extends Page implements HasForms
         } catch (Throwable) {
             return null;
         }
-        if (!is_array($info)) {
+        if (! is_array($info)) {
             return null;
         }
         $values = $info['values'] ?? $info;
-        $mode   = $values['php_execution_mode'] ?? null;
+        $mode = $values['php_execution_mode'] ?? null;
         if (is_array($mode)) {
             $mode = $mode[0] ?? null;
         }
+
         return is_string($mode) ? $mode : null;
     }
 
@@ -185,9 +189,9 @@ class PhpManager extends Page implements HasForms
                         $this->refreshDomainState();
                         $this->form->fill([
                             'selectedDomain' => $this->selectedDomain,
-                            'php_version'    => $this->currentVersion,
-                            'php_mode'       => $this->currentMode,
-                            'php_ini'        => $this->currentIni,
+                            'php_version' => $this->currentVersion,
+                            'php_mode' => $this->currentMode,
+                            'php_ini' => $this->currentIni,
                         ]);
                     }),
 
@@ -227,7 +231,7 @@ class PhpManager extends Page implements HasForms
                 ->icon('heroicon-o-cube-transparent')
                 ->visible(fn () => $this->selectedDomain !== null)
                 ->requiresConfirmation()
-                ->modalDescription(fn () => "Switch {$this->selectedDomain} to PHP " . ($this->data['php_version'] ?? '?') . " via virtualmin set-php-directory.")
+                ->modalDescription(fn () => "Switch {$this->selectedDomain} to PHP ".($this->data['php_version'] ?? '?').' via virtualmin set-php-directory.')
                 ->action(function (VirtualminCliService $virtualmin): void {
                     $version = (string) ($this->data['php_version'] ?? '');
                     $this->callCli('set PHP version', fn () => $virtualmin->setPhpVersion($this->selectedDomain, $version));
@@ -239,7 +243,7 @@ class PhpManager extends Page implements HasForms
                 ->icon('heroicon-o-cog-6-tooth')
                 ->visible(fn () => $this->selectedDomain !== null)
                 ->requiresConfirmation()
-                ->modalDescription(fn () => "Switch {$this->selectedDomain} to " . ($this->data['php_mode'] ?? '?') . " mode via virtualmin modify-web --mode.")
+                ->modalDescription(fn () => "Switch {$this->selectedDomain} to ".($this->data['php_mode'] ?? '?').' mode via virtualmin modify-web --mode.')
                 ->action(function (VirtualminCliService $virtualmin): void {
                     $mode = (string) ($this->data['php_mode'] ?? '');
                     $this->callCli('set PHP mode', fn () => $virtualmin->setPhpMode($this->selectedDomain, $mode));
@@ -252,17 +256,18 @@ class PhpManager extends Page implements HasForms
                 ->visible(fn () => $this->selectedDomain !== null)
                 ->action(function (VirtualminCliService $virtualmin): void {
                     $textarea = (string) ($this->data['php_ini'] ?? '');
-                    $values   = self::parseIni($textarea);
+                    $values = self::parseIni($textarea);
                     if ($values === []) {
                         Notification::make()
                             ->title('Nothing to apply')
                             ->body('No name=value pairs detected.')
                             ->warning()
                             ->send();
+
                         return;
                     }
                     $this->callCli(
-                        'modify php.ini (' . count($values) . ' directive' . (count($values) === 1 ? '' : 's') . ')',
+                        'modify php.ini ('.count($values).' directive'.(count($values) === 1 ? '' : 's').')',
                         fn () => $virtualmin->setPhpIni($this->selectedDomain, $values),
                     );
                 }),
@@ -284,6 +289,7 @@ class PhpManager extends Page implements HasForms
                 ->body($e->getMessage())
                 ->danger()
                 ->send();
+
             return;
         }
 
@@ -295,6 +301,7 @@ class PhpManager extends Page implements HasForms
                 ->body($msg)
                 ->danger()
                 ->send();
+
             return;
         }
 
@@ -314,7 +321,7 @@ class PhpManager extends Page implements HasForms
      * Render a name→value map as the textarea sees it. One
      * directive per line, sorted by name for stable diffs.
      *
-     * @param array<string, string> $map
+     * @param  array<string, string>  $map
      */
     public static function renderIni(array $map): string
     {
@@ -323,6 +330,7 @@ class PhpManager extends Page implements HasForms
         foreach ($map as $k => $v) {
             $lines[] = "{$k} = {$v}";
         }
+
         return implode("\n", $lines);
     }
 
@@ -355,6 +363,7 @@ class PhpManager extends Page implements HasForms
             }
             $out[$key] = $val;
         }
+
         return $out;
     }
 }

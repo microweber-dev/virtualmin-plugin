@@ -39,10 +39,8 @@ class WhitelabelApplyTest extends TestCase
      */
     protected function serviceWithApplier(MockInterface $applier): MicroweberInstallationService
     {
-        return new class (
-            Mockery::mock(VirtualminCliService::class),
-            $applier,
-        ) extends MicroweberInstallationService {
+        return new class(Mockery::mock(VirtualminCliService::class), $applier) extends MicroweberInstallationService
+        {
             public function __construct(VirtualminCliService $virtualmin, private MockInterface $applier)
             {
                 parent::__construct($virtualmin);
@@ -52,6 +50,7 @@ class WhitelabelApplyTest extends TestCase
             {
                 /** @var MicroweberWhitelabelWebsiteApply $a */
                 $a = $this->applier;
+
                 return $a;
             }
         };

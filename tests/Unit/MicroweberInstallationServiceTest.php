@@ -56,9 +56,9 @@ class MicroweberInstallationServiceTest extends TestCase
     public function test_on_domain_deleted_removes_matching_row(): void
     {
         MicroweberInstallation::create([
-            'domain_name'       => 'foo.test',
-            'system_username'   => 'foo',
-            'home_directory'    => '/home/foo',
+            'domain_name' => 'foo.test',
+            'system_username' => 'foo',
+            'home_directory' => '/home/foo',
             'installation_path' => '/home/foo/microweber',
         ]);
 
@@ -80,9 +80,9 @@ class MicroweberInstallationServiceTest extends TestCase
     {
         $tmpInstall = $this->createTempInstallationTree();
         MicroweberInstallation::create([
-            'domain_name'       => 'foo.test',
-            'system_username'   => 'foo',
-            'home_directory'    => dirname($tmpInstall),
+            'domain_name' => 'foo.test',
+            'system_username' => 'foo',
+            'home_directory' => dirname($tmpInstall),
             'installation_path' => $tmpInstall,
         ]);
 
@@ -94,10 +94,11 @@ class MicroweberInstallationServiceTest extends TestCase
             $cmd = is_array($process->command)
                 ? implode(' ', $process->command)
                 : (string) $process->command;
+
             return str_contains($cmd, 'sudo')
                 && str_contains($cmd, '-u')
                 && str_contains($cmd, 'foo')
-                && str_contains($cmd, $tmpInstall . '/artisan')
+                && str_contains($cmd, $tmpInstall.'/artisan')
                 && str_contains($cmd, 'cache:clear');
         });
     }
@@ -115,9 +116,9 @@ class MicroweberInstallationServiceTest extends TestCase
     public function test_on_domain_modified_skips_when_artisan_file_is_missing(): void
     {
         MicroweberInstallation::create([
-            'domain_name'       => 'ghost.test',
-            'system_username'   => 'ghost',
-            'home_directory'    => '/home/ghost',
+            'domain_name' => 'ghost.test',
+            'system_username' => 'ghost',
+            'home_directory' => '/home/ghost',
             'installation_path' => '/nonexistent/microweber',
         ]);
 
@@ -134,25 +135,25 @@ class MicroweberInstallationServiceTest extends TestCase
 
         $svc->onDomainCreated(
             domain: 'bar.test',
-            user:   'baruser',
-            home:   '/home/baruser',
+            user: 'baruser',
+            home: '/home/baruser',
             extras: [
                 'install_path' => '/home/baruser/microweber',
                 'install_type' => 'standalone',
-                'db_driver'    => 'mysql',
-                'language'     => 'bg',
-                'template'     => 'business',
-                'php_binary'   => '/usr/bin/php8.4',
+                'db_driver' => 'mysql',
+                'language' => 'bg',
+                'template' => 'business',
+                'php_binary' => '/usr/bin/php8.4',
             ],
         );
 
         $row = MicroweberInstallation::where('domain_name', 'bar.test')->first();
         $this->assertNotNull($row, 'a row should have been created');
-        $this->assertSame('baruser',                    $row->system_username);
-        $this->assertSame('/home/baruser',              $row->home_directory);
-        $this->assertSame('/home/baruser/microweber',   $row->installation_path);
-        $this->assertSame('standalone',                 $row->installation_type);
-        $this->assertSame('latest',                     $row->app_version);
+        $this->assertSame('baruser', $row->system_username);
+        $this->assertSame('/home/baruser', $row->home_directory);
+        $this->assertSame('/home/baruser/microweber', $row->installation_path);
+        $this->assertSame('standalone', $row->installation_type);
+        $this->assertSame('latest', $row->app_version);
         $this->assertSame(MicroweberInstallation::STATUS_ACTIVE, $row->status);
     }
 
@@ -164,8 +165,8 @@ class MicroweberInstallationServiceTest extends TestCase
         // and derives install_path from $home.
         $svc->onDomainCreated(
             domain: 'defaults.test',
-            user:   'def',
-            home:   '/home/def',
+            user: 'def',
+            home: '/home/def',
         );
 
         $row = MicroweberInstallation::where('domain_name', 'defaults.test')->first();
@@ -181,8 +182,8 @@ class MicroweberInstallationServiceTest extends TestCase
         // First fire — install_type=symlink.
         $svc->onDomainCreated(
             domain: 'idem.test',
-            user:   'idem',
-            home:   '/home/idem',
+            user: 'idem',
+            home: '/home/idem',
             extras: ['install_type' => 'symlink'],
         );
 
@@ -190,8 +191,8 @@ class MicroweberInstallationServiceTest extends TestCase
         // flipped the plan default and re-enabled the feature).
         $svc->onDomainCreated(
             domain: 'idem.test',
-            user:   'idem',
-            home:   '/home/idem',
+            user: 'idem',
+            home: '/home/idem',
             extras: ['install_type' => 'standalone'],
         );
 
@@ -209,8 +210,10 @@ class MicroweberInstallationServiceTest extends TestCase
      */
     protected function serviceWithStubApplies(): MicroweberInstallationService
     {
-        return new class (Mockery::mock(VirtualminCliService::class)) extends MicroweberInstallationService {
+        return new class(Mockery::mock(VirtualminCliService::class)) extends MicroweberInstallationService
+        {
             protected function applyWhitelabel(string $installPath, string $sharedPath): void {}
+
             protected function applyEnvVars(MicroweberInstallation $installation): void {}
         };
     }
@@ -226,6 +229,7 @@ class MicroweberInstallationServiceTest extends TestCase
     protected function invoke(object $object, string $method, array $args = []): mixed
     {
         $ref = new ReflectionClass($object);
+
         return $ref->getMethod($method)->invokeArgs($object, $args);
     }
 
@@ -236,11 +240,11 @@ class MicroweberInstallationServiceTest extends TestCase
      */
     protected function createTempInstallationTree(): string
     {
-        $home    = sys_get_temp_dir() . '/mw-install-test-' . bin2hex(random_bytes(4));
-        $install = $home . '/microweber';
+        $home = sys_get_temp_dir().'/mw-install-test-'.bin2hex(random_bytes(4));
+        $install = $home.'/microweber';
         mkdir($install, 0755, true);
-        file_put_contents($install . '/artisan', "#!/usr/bin/env php\n<?php\n");
-        chmod($install . '/artisan', 0755);
+        file_put_contents($install.'/artisan', "#!/usr/bin/env php\n<?php\n");
+        chmod($install.'/artisan', 0755);
 
         return $install;
     }

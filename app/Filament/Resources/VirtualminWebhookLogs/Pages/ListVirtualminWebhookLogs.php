@@ -35,9 +35,9 @@ class ListVirtualminWebhookLogs extends ListRecords
                 BadgeColumn::make('status')
                     ->colors([
                         'success' => VirtualminWebhookLog::STATUS_PROCESSED,
-                        'info'    => VirtualminWebhookLog::STATUS_RECEIVED,
+                        'info' => VirtualminWebhookLog::STATUS_RECEIVED,
                         'warning' => VirtualminWebhookLog::STATUS_REJECTED,
-                        'danger'  => VirtualminWebhookLog::STATUS_FAILED,
+                        'danger' => VirtualminWebhookLog::STATUS_FAILED,
                     ]),
                 TextColumn::make('source_ip')
                     ->label('From')
@@ -49,17 +49,17 @@ class ListVirtualminWebhookLogs extends ListRecords
             ])
             ->filters([
                 SelectFilter::make('status')->options([
-                    VirtualminWebhookLog::STATUS_RECEIVED  => 'Received',
+                    VirtualminWebhookLog::STATUS_RECEIVED => 'Received',
                     VirtualminWebhookLog::STATUS_PROCESSED => 'Processed',
-                    VirtualminWebhookLog::STATUS_REJECTED  => 'Rejected',
-                    VirtualminWebhookLog::STATUS_FAILED    => 'Failed',
+                    VirtualminWebhookLog::STATUS_REJECTED => 'Rejected',
+                    VirtualminWebhookLog::STATUS_FAILED => 'Failed',
                 ]),
                 SelectFilter::make('event')->options([
                     'installed' => 'installed',
-                    'deleted'   => 'deleted',
-                    'modified'  => 'modified',
-                    'enabled'   => 'enabled',
-                    'disabled'  => 'disabled',
+                    'deleted' => 'deleted',
+                    'modified' => 'modified',
+                    'enabled' => 'enabled',
+                    'disabled' => 'disabled',
                 ]),
             ])
             ->defaultSort('created_at', 'desc')

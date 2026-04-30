@@ -7,6 +7,7 @@ namespace App\Providers;
 use App\Models\Setting;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\ServiceProvider;
 use Throwable;
 
@@ -33,30 +34,34 @@ use Throwable;
 class MicroweberSettingsServiceProvider extends ServiceProvider
 {
     /**
-     * @var array<string, string>  setting-key → dotted config path
+     * @var array<string, string> setting-key → dotted config path
      */
     protected const OVERRIDES = [
         'default_install_type' => 'virtualmin.default_install_type',
-        'default_db_driver'    => 'virtualmin.default_db_driver',
-        'default_language'     => 'virtualmin.default_language',
+        'default_db_driver' => 'virtualmin.default_db_driver',
+        'default_language' => 'virtualmin.default_language',
     ];
 
     public function boot(): void
     {
+        if (! Schema::hasTable('microweber_settings')) {
+            return;
+        }
+
         try {
             $rows = Setting::all();
         } catch (QueryException $e) {
-            // Common pre-migration case: "no such table: microweber_settings".
-            // Don't blow up the boot; the env-file defaults stay in effect.
-            Log::warning('Microweber settings overrides skipped: ' . $e->getMessage());
+            Log::warning('Microweber settings overrides skipped: '.$e->getMessage());
+
             return;
         } catch (Throwable $e) {
-            Log::warning('Microweber settings overrides skipped: ' . $e->getMessage());
+            Log::warning('Microweber settings overrides skipped: '.$e->getMessage());
+
             return;
         }
 
         foreach (self::OVERRIDES as $settingKey => $configPath) {
-            if (!array_key_exists($settingKey, $rows)) {
+            if (! array_key_exists($settingKey, $rows)) {
                 continue;
             }
             $value = $rows[$settingKey];

@@ -37,7 +37,8 @@ class ApplyEnvVarsToWebsites implements ShouldQueue
     use Queueable;
     use SerializesModels;
 
-    public int $tries   = 1;
+    public int $tries = 1;
+
     public int $timeout = 600;
 
     public function handle(): void
@@ -46,6 +47,7 @@ class ApplyEnvVarsToWebsites implements ShouldQueue
 
         if ($envVars === []) {
             Log::info('ApplyEnvVarsToWebsites: no env vars set; nothing to apply');
+
             return;
         }
 
@@ -55,13 +57,14 @@ class ApplyEnvVarsToWebsites implements ShouldQueue
 
         $applied = 0;
         $skipped = 0;
-        $failed  = 0;
+        $failed = 0;
 
         foreach ($installs as $install) {
             $installPath = (string) $install->installation_path;
-            if (!is_dir($installPath)) {
+            if (! is_dir($installPath)) {
                 Log::warning("ApplyEnvVarsToWebsites: skipping {$install->domain_name} — install path missing: {$installPath}");
                 $skipped++;
+
                 continue;
             }
 
@@ -71,7 +74,7 @@ class ApplyEnvVarsToWebsites implements ShouldQueue
                 $apply->applyEnvVars($envVars);
                 $applied++;
             } catch (Throwable $e) {
-                Log::warning("ApplyEnvVarsToWebsites: {$install->domain_name} failed: " . $e->getMessage());
+                Log::warning("ApplyEnvVarsToWebsites: {$install->domain_name} failed: ".$e->getMessage());
                 $failed++;
             }
         }
@@ -105,6 +108,7 @@ class ApplyEnvVarsToWebsites implements ShouldQueue
             }
             $out[$key] = $val;
         }
+
         return $out;
     }
 
@@ -113,6 +117,6 @@ class ApplyEnvVarsToWebsites implements ShouldQueue
      */
     protected function makeApplier(): MicroweberEnvFileWebsiteApply
     {
-        return new MicroweberEnvFileWebsiteApply();
+        return new MicroweberEnvFileWebsiteApply;
     }
 }

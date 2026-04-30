@@ -7,6 +7,7 @@ namespace Tests\Unit;
 use App\Models\Setting;
 use App\Providers\MicroweberSettingsServiceProvider;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
 class SettingTest extends TestCase
@@ -72,5 +73,16 @@ class SettingTest extends TestCase
         (new MicroweberSettingsServiceProvider($this->app))->boot();
 
         $this->assertSame('sqlite', config('virtualmin.default_db_driver'));
+    }
+
+    public function test_provider_skips_boot_when_settings_table_is_missing(): void
+    {
+        config(['virtualmin.default_install_type' => 'symlink']);
+
+        Schema::drop('microweber_settings');
+
+        (new MicroweberSettingsServiceProvider($this->app))->boot();
+
+        $this->assertSame('symlink', config('virtualmin.default_install_type'));
     }
 }

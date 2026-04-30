@@ -45,11 +45,12 @@ class ApplyWhitelabel extends Command
         if ($queue) {
             ApplyWhitelabelToWebsites::dispatch();
             $this->info('Dispatched ApplyWhitelabelToWebsites to the queue.');
+
             return self::SUCCESS;
         }
 
         $this->info('Applying whitelabel to every Microweber install (inline)…');
-        (new ApplyWhitelabelToWebsites())->handle();
+        (new ApplyWhitelabelToWebsites)->handle();
         $this->info('Done. Per-install outcomes + applied/skipped/failed totals are in the Laravel log.');
 
         return self::SUCCESS;

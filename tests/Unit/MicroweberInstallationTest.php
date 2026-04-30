@@ -29,9 +29,9 @@ class MicroweberInstallationTest extends TestCase
     protected function make(array $overrides = []): MicroweberInstallation
     {
         return MicroweberInstallation::create(array_merge([
-            'domain_name'       => 'example.test',
-            'system_username'   => 'example',
-            'home_directory'    => '/home/example',
+            'domain_name' => 'example.test',
+            'system_username' => 'example',
+            'home_directory' => '/home/example',
             'installation_path' => '/home/example/microweber',
         ], $overrides));
     }
@@ -52,9 +52,9 @@ class MicroweberInstallationTest extends TestCase
 
         $this->expectException(QueryException::class);
         $this->make([
-            'domain_name'       => 'dup.test',
-            'system_username'   => 'other',
-            'home_directory'    => '/home/other',
+            'domain_name' => 'dup.test',
+            'system_username' => 'other',
+            'home_directory' => '/home/other',
             'installation_path' => '/home/other/microweber',
         ]);
     }
@@ -139,9 +139,9 @@ class MicroweberInstallationTest extends TestCase
 
     public function test_is_symlink_install_flag(): void
     {
-        $symlink    = $this->make(['domain_name' => 'sym.test', 'system_username' => 'sym', 'home_directory' => '/home/sym', 'installation_path' => '/home/sym/microweber', 'installation_type' => MicroweberInstallation::TYPE_SYMLINK]);
+        $symlink = $this->make(['domain_name' => 'sym.test', 'system_username' => 'sym', 'home_directory' => '/home/sym', 'installation_path' => '/home/sym/microweber', 'installation_type' => MicroweberInstallation::TYPE_SYMLINK]);
         $standalone = $this->make(['domain_name' => 'sa.test',  'system_username' => 'sa',  'home_directory' => '/home/sa',  'installation_path' => '/home/sa/microweber',  'installation_type' => MicroweberInstallation::TYPE_STANDALONE]);
-        $nullType   = $this->make(['domain_name' => 'nt.test',  'system_username' => 'nt',  'home_directory' => '/home/nt',  'installation_path' => '/home/nt/microweber']);
+        $nullType = $this->make(['domain_name' => 'nt.test',  'system_username' => 'nt',  'home_directory' => '/home/nt',  'installation_path' => '/home/nt/microweber']);
 
         $this->assertTrue($symlink->is_symlink_install);
         $this->assertFalse($standalone->is_symlink_install);
@@ -156,14 +156,14 @@ class MicroweberInstallationTest extends TestCase
     {
         // Nail these down: Filament enum options, CLI commands and
         // the service's match() all assume these exact strings.
-        $this->assertSame('active',   MicroweberInstallation::STATUS_ACTIVE);
+        $this->assertSame('active', MicroweberInstallation::STATUS_ACTIVE);
         $this->assertSame('disabled', MicroweberInstallation::STATUS_DISABLED);
-        $this->assertSame('error',    MicroweberInstallation::STATUS_ERROR);
+        $this->assertSame('error', MicroweberInstallation::STATUS_ERROR);
     }
 
     public function test_type_constants_match_documented_values(): void
     {
-        $this->assertSame('symlink',    MicroweberInstallation::TYPE_SYMLINK);
+        $this->assertSame('symlink', MicroweberInstallation::TYPE_SYMLINK);
         $this->assertSame('standalone', MicroweberInstallation::TYPE_STANDALONE);
     }
 }

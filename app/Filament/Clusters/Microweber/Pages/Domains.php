@@ -15,7 +15,6 @@ use Filament\Forms\Concerns\InteractsWithForms;
 use Filament\Forms\Contracts\HasForms;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
-use Filament\Schemas\Schema;
 use Throwable;
 use UnitEnum;
 
@@ -51,13 +50,16 @@ class Domains extends Page implements HasForms
      * Possible per-domain status values surfaced in the table.
      */
     public const STATUS_INSTALLED = 'installed';
-    public const STATUS_DISABLED  = 'disabled';
-    public const STATUS_ERROR     = 'error';
-    public const STATUS_NONE      = 'none';
 
-    protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-globe-alt';
+    public const STATUS_DISABLED = 'disabled';
 
-    protected static string | UnitEnum | null $navigationGroup = 'Microweber Management';
+    public const STATUS_ERROR = 'error';
+
+    public const STATUS_NONE = 'none';
+
+    protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-globe-alt';
+
+    protected static string|UnitEnum|null $navigationGroup = 'Microweber Management';
 
     protected static ?string $navigationLabel = 'Virtualmin Domains';
 
@@ -109,8 +111,8 @@ class Domains extends Page implements HasForms
         foreach ($domains as $domain) {
             $installation = $installations->get($domain);
             $rows[] = [
-                'domain'       => $domain,
-                'status'       => $this->resolveStatus($installation),
+                'domain' => $domain,
+                'status' => $this->resolveStatus($installation),
                 'installation' => $installation,
             ];
         }
@@ -125,10 +127,10 @@ class Domains extends Page implements HasForms
         }
 
         return match ($installation->status) {
-            MicroweberInstallation::STATUS_ACTIVE   => self::STATUS_INSTALLED,
+            MicroweberInstallation::STATUS_ACTIVE => self::STATUS_INSTALLED,
             MicroweberInstallation::STATUS_DISABLED => self::STATUS_DISABLED,
-            MicroweberInstallation::STATUS_ERROR    => self::STATUS_ERROR,
-            default                                 => self::STATUS_NONE,
+            MicroweberInstallation::STATUS_ERROR => self::STATUS_ERROR,
+            default => self::STATUS_NONE,
         };
     }
 
@@ -171,7 +173,7 @@ class Domains extends Page implements HasForms
                 ])
                 ->action(function (array $data): void {
                     $extra = [];
-                    $desc  = trim((string) ($data['description'] ?? ''));
+                    $desc = trim((string) ($data['description'] ?? ''));
                     if ($desc !== '') {
                         $extra['desc'] = $desc;
                     }
@@ -203,7 +205,7 @@ class Domains extends Page implements HasForms
                 ->color('gray')
                 ->icon('heroicon-o-pencil-square')
                 ->visible(fn (): bool => $this->editingDomain !== null)
-                ->modalHeading(fn (): string => 'Change ' . ($this->editingDomain ?? 'domain'))
+                ->modalHeading(fn (): string => 'Change '.($this->editingDomain ?? 'domain'))
                 ->modalDescription('Updates description / plan / password via virtualmin modify-domain. Synchronous — modify-domain does not restart php-fpm. Leave fields blank to skip them.')
                 ->modalSubmitActionLabel('Apply changes')
                 ->fillForm(function (): array {
@@ -220,13 +222,18 @@ class Domains extends Page implements HasForms
                     // values in a 1-elt array — flatten for the form.
                     $values = is_array($info) ? ($info['values'] ?? $info) : [];
                     $desc = $values['description'] ?? $values['desc'] ?? '';
-                    $plan = $values['plan']        ?? '';
-                    if (is_array($desc)) { $desc = $desc[0] ?? ''; }
-                    if (is_array($plan)) { $plan = $plan[0] ?? ''; }
+                    $plan = $values['plan'] ?? '';
+                    if (is_array($desc)) {
+                        $desc = $desc[0] ?? '';
+                    }
+                    if (is_array($plan)) {
+                        $plan = $plan[0] ?? '';
+                    }
+
                     return [
                         'description' => (string) $desc,
-                        'plan'        => (string) $plan,
-                        'password'    => '',
+                        'plan' => (string) $plan,
+                        'password' => '',
                     ];
                 })
                 ->schema([
@@ -251,6 +258,7 @@ class Domains extends Page implements HasForms
                             ->title('No domain selected')
                             ->danger()
                             ->send();
+
                         return;
                     }
 
@@ -268,13 +276,14 @@ class Domains extends Page implements HasForms
                             ->body('Fill at least one field.')
                             ->warning()
                             ->send();
+
                         return;
                     }
 
                     $this->callCli(
                         $domain,
                         label: 'modify',
-                        run:   fn () => app(VirtualminCliService::class)->modifyDomain($domain, $changes),
+                        run: fn () => app(VirtualminCliService::class)->modifyDomain($domain, $changes),
                     );
                 }),
         ];
@@ -362,6 +371,7 @@ class Domains extends Page implements HasForms
                 ->body($e->getMessage())
                 ->danger()
                 ->send();
+
             return;
         }
 
@@ -373,6 +383,7 @@ class Domains extends Page implements HasForms
                 ->body($msg)
                 ->danger()
                 ->send();
+
             return;
         }
 

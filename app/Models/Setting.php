@@ -22,15 +22,18 @@ use Illuminate\Database\Eloquent\Model;
  * keep working unchanged — they read `config()` and that read
  * transparently sees DB-backed overrides.
  *
- * @property string      $key
+ * @property string $key
  * @property string|null $value
  */
 class Setting extends Model
 {
-    protected $table      = 'microweber_settings';
+    protected $table = 'microweber_settings';
+
     protected $primaryKey = 'key';
-    public $incrementing  = false;
-    protected $keyType    = 'string';
+
+    public $incrementing = false;
+
+    protected $keyType = 'string';
 
     protected $fillable = ['key', 'value'];
 
@@ -41,6 +44,7 @@ class Setting extends Model
         if ($row === null || $row->value === null) {
             return $default;
         }
+
         return (string) $row->value;
     }
 

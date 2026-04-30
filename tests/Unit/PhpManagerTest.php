@@ -54,7 +54,7 @@ class PhpManagerTest extends TestCase
     {
         $rendered = PhpManager::renderIni([
             'upload_max_filesize' => '64M',
-            'memory_limit'        => '256M',
+            'memory_limit' => '256M',
         ]);
         // Sorted alphabetically so re-saves produce stable diffs.
         $this->assertSame("memory_limit = 256M\nupload_max_filesize = 64M", $rendered);
@@ -69,7 +69,7 @@ class PhpManagerTest extends TestCase
     {
         $original = ['memory_limit' => '256M', 'post_max_size' => '32M'];
         $rendered = PhpManager::renderIni($original);
-        $parsed   = PhpManager::parseIni($rendered);
+        $parsed = PhpManager::parseIni($rendered);
         $this->assertSame($original, $parsed);
     }
 
@@ -83,11 +83,12 @@ class PhpManagerTest extends TestCase
             '*' => Process::result(output: 'OK', exitCode: 0),
         ]);
 
-        $r = (new VirtualminCliService())->setPhpMode('site.test', 'fcgid');
+        $r = (new VirtualminCliService)->setPhpMode('site.test', 'fcgid');
 
         $this->assertSame('success', $r['status']);
         Process::assertRan(function ($pending) {
             $cmd = is_array($pending->command) ? implode(' ', $pending->command) : (string) $pending->command;
+
             return str_contains($cmd, 'modify-web')
                 && str_contains($cmd, "'site.test'")
                 && str_contains($cmd, '--mode')
@@ -108,13 +109,13 @@ class PhpManagerTest extends TestCase
         ]);
 
         try {
-            $r = (new VirtualminCliService())->setPhpMode('site.test', 'bogus');
+            $r = (new VirtualminCliService)->setPhpMode('site.test', 'bogus');
         } catch (\RuntimeException $e) {
             // execute() wraps non-zero exits in RuntimeException
             // for sanity-check verbs. setPhpMode goes through
             // executeRawAsArray which DOES NOT throw — but execute()
             // does call Log::error before returning, regardless.
-            $this->fail('setPhpMode should not throw: ' . $e->getMessage());
+            $this->fail('setPhpMode should not throw: '.$e->getMessage());
         }
         $this->assertSame('error', $r['status']);
     }
@@ -124,7 +125,7 @@ class PhpManagerTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('setPhpIni: $values must not be empty');
 
-        (new VirtualminCliService())->setPhpIni('site.test', []);
+        (new VirtualminCliService)->setPhpIni('site.test', []);
     }
 
     public function test_set_php_ini_emits_repeated_ini_name_and_ini_value_flags(): void
@@ -133,8 +134,8 @@ class PhpManagerTest extends TestCase
             '*' => Process::result(output: 'Set 2 values', exitCode: 0),
         ]);
 
-        $r = (new VirtualminCliService())->setPhpIni('site.test', [
-            'memory_limit'        => '256M',
+        $r = (new VirtualminCliService)->setPhpIni('site.test', [
+            'memory_limit' => '256M',
             'upload_max_filesize' => '64M',
         ]);
 
@@ -148,7 +149,7 @@ class PhpManagerTest extends TestCase
             // flags. We don't compare exact counts in the string form
             // (substr_count is fine) — we just need to see both keys
             // and both values present.
-            $iniNameCount  = substr_count($cmd, '--ini-name');
+            $iniNameCount = substr_count($cmd, '--ini-name');
             $iniValueCount = substr_count($cmd, '--ini-value');
 
             return str_contains($cmd, 'modify-php-ini')
@@ -165,21 +166,20 @@ class PhpManagerTest extends TestCase
     {
         Process::fake([
             '*' => Process::result(
-                output:
-                    "memory_limit: 256M\n" .
-                    "post_max_size: 32M\n" .
+                output: "memory_limit: 256M\n".
+                    "post_max_size: 32M\n".
                     "upload_max_filesize: 64M\n",
                 exitCode: 0,
             ),
         ]);
 
-        $out = (new VirtualminCliService())->listPhpIni('site.test', [
+        $out = (new VirtualminCliService)->listPhpIni('site.test', [
             'memory_limit', 'post_max_size', 'upload_max_filesize',
         ]);
 
         $this->assertSame([
-            'memory_limit'        => '256M',
-            'post_max_size'       => '32M',
+            'memory_limit' => '256M',
+            'post_max_size' => '32M',
             'upload_max_filesize' => '64M',
         ], $out);
     }
@@ -191,7 +191,7 @@ class PhpManagerTest extends TestCase
         // given at least once" upstream error.
         $this->assertSame(
             [],
-            (new VirtualminCliService())->listPhpIni('site.test', []),
+            (new VirtualminCliService)->listPhpIni('site.test', []),
         );
     }
 
@@ -200,7 +200,7 @@ class PhpManagerTest extends TestCase
         Process::fake(['*' => Process::result(output: '', exitCode: 0)]);
         $this->assertSame(
             [],
-            (new VirtualminCliService())->listPhpIni('site.test', ['memory_limit']),
+            (new VirtualminCliService)->listPhpIni('site.test', ['memory_limit']),
         );
     }
 
@@ -215,7 +215,7 @@ class PhpManagerTest extends TestCase
 
         $this->assertSame(
             ['memory_limit' => '128M'],
-            (new VirtualminCliService())->listPhpIni('site.test', ['memory_limit']),
+            (new VirtualminCliService)->listPhpIni('site.test', ['memory_limit']),
         );
     }
 
@@ -225,10 +225,11 @@ class PhpManagerTest extends TestCase
             '*' => Process::result(output: "memory_limit: 256M\npost_max_size: 32M\n", exitCode: 0),
         ]);
 
-        (new VirtualminCliService())->listPhpIni('site.test', ['memory_limit', 'post_max_size']);
+        (new VirtualminCliService)->listPhpIni('site.test', ['memory_limit', 'post_max_size']);
 
         Process::assertRan(function ($pending) {
             $cmd = is_array($pending->command) ? implode(' ', $pending->command) : (string) $pending->command;
+
             return str_contains($cmd, 'list-php-ini')
                 && substr_count($cmd, '--ini-name') === 2
                 && str_contains($cmd, "'memory_limit'")

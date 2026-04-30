@@ -20,8 +20,8 @@ class HealthController extends ApiController
     public function index(): JsonResponse
     {
         return $this->ok('API is running.', [
-            'service'  => 'virtualmin-microweber-dashboard',
-            'version'  => (string) config('app.version', 'dev'),
+            'service' => 'virtualmin-microweber-dashboard',
+            'version' => (string) config('app.version', 'dev'),
             'time_utc' => now()->utc()->toIso8601String(),
         ]);
     }

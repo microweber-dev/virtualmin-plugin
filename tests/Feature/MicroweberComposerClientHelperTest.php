@@ -24,21 +24,21 @@ class MicroweberComposerClientHelperTest extends TestCase
     public function test_helper_class_exists_at_the_fqn_the_job_probes_for(): void
     {
         $this->assertTrue(
-            class_exists(\App\Microweber\MicroweberComposerClientHelper::class),
+            class_exists(MicroweberComposerClientHelper::class),
             'DownloadMicroweber::getComposerClientHelper() looks up this exact FQN; renaming it silently disables the shared MW tree download.'
         );
     }
 
     public function test_helper_returns_a_real_composer_client(): void
     {
-        $helper = new MicroweberComposerClientHelper();
+        $helper = new MicroweberComposerClientHelper;
 
         $this->assertInstanceOf(ComposerClient::class, $helper->getComposerClientInstance());
     }
 
     public function test_helper_memoises_the_composer_client(): void
     {
-        $helper = new MicroweberComposerClientHelper();
+        $helper = new MicroweberComposerClientHelper;
         $a = $helper->getComposerClientInstance();
         $b = $helper->getComposerClientInstance();
 
@@ -47,7 +47,7 @@ class MicroweberComposerClientHelperTest extends TestCase
 
     public function test_helper_returns_a_downloader_with_the_client_wired_in(): void
     {
-        $helper = new MicroweberComposerClientHelper();
+        $helper = new MicroweberComposerClientHelper;
         $downloader = $helper->getMicroweberDownloaderInstance();
 
         $this->assertInstanceOf(MicroweberDownloader::class, $downloader);

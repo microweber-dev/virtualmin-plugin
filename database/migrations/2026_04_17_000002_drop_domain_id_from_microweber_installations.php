@@ -20,10 +20,11 @@ use Illuminate\Support\Facades\Schema;
  * run on either a fresh Virtualmin database or on a database migrated
  * forward from PhyrePanel.
  */
-return new class extends Migration {
+return new class extends Migration
+{
     public function up(): void
     {
-        if (!Schema::hasTable('microweber_installations')) {
+        if (! Schema::hasTable('microweber_installations')) {
             return;
         }
 

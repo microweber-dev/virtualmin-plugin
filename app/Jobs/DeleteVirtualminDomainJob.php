@@ -33,6 +33,7 @@ class DeleteVirtualminDomainJob implements ShouldQueue
     use SerializesModels;
 
     public int $tries = 1;
+
     public int $timeout = 600;
 
     public function __construct(
@@ -46,7 +47,7 @@ class DeleteVirtualminDomainJob implements ShouldQueue
         try {
             $result = $virtualmin->deleteDomain($this->domain);
         } catch (Throwable $e) {
-            Log::error("DeleteVirtualminDomainJob: virtualmin CLI threw for {$this->domain}: " . $e->getMessage());
+            Log::error("DeleteVirtualminDomainJob: virtualmin CLI threw for {$this->domain}: ".$e->getMessage());
             throw $e;
         }
 
@@ -60,7 +61,7 @@ class DeleteVirtualminDomainJob implements ShouldQueue
         // Mirror the sync API DELETE path's cleanup so a re-create of the
         // same name doesn't pick up stale per-call overrides.
         $safe = preg_replace('/[^a-z0-9.\-]/i', '', $this->domain);
-        $path = '/tmp/mw-virtualmin-overrides/' . $safe . '.txt';
+        $path = (string) config('virtualmin.api_override_dir', '/tmp/mw-virtualmin-overrides').'/'.$safe.'.txt';
         if (is_file($path)) {
             @unlink($path);
         }

@@ -30,7 +30,7 @@ class ApiKey extends Model
 
     protected $casts = [
         'enable_whitelisted_ips' => 'bool',
-        'last_used_at'           => 'datetime',
+        'last_used_at' => 'datetime',
     ];
 
     protected $hidden = [

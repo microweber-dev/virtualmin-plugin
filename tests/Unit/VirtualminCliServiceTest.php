@@ -30,7 +30,7 @@ class VirtualminCliServiceTest extends TestCase
 
         // Lock the CLI path + timeout so assertions match the canonical form.
         config([
-            'virtualmin.cli_path'    => 'virtualmin',
+            'virtualmin.cli_path' => 'virtualmin',
             'virtualmin.cli_timeout' => 120,
         ]);
     }
@@ -44,7 +44,7 @@ class VirtualminCliServiceTest extends TestCase
             ),
         ]);
 
-        $svc     = new VirtualminCliService();
+        $svc = new VirtualminCliService;
         $domains = $svc->listDomains();
 
         $this->assertSame(['first.test', 'second.test'], $domains);
@@ -53,6 +53,7 @@ class VirtualminCliServiceTest extends TestCase
             $cmd = is_array($process->command)
                 ? implode(' ', $process->command)
                 : $process->command;
+
             return str_contains($cmd, 'virtualmin')
                 && str_contains($cmd, 'list-domains')
                 && str_contains($cmd, '--name-only');
@@ -71,7 +72,7 @@ class VirtualminCliServiceTest extends TestCase
             ),
         ]);
 
-        $svc = new VirtualminCliService();
+        $svc = new VirtualminCliService;
         $this->assertNull($svc->getDomain('gone.example.com'));
     }
 
@@ -84,7 +85,7 @@ class VirtualminCliServiceTest extends TestCase
             ),
         ]);
 
-        $svc = new VirtualminCliService();
+        $svc = new VirtualminCliService;
         $result = $svc->getDomain('a.test');
         $this->assertNotNull($result);
         $this->assertSame('success', $result['status']);
@@ -98,7 +99,7 @@ class VirtualminCliServiceTest extends TestCase
                 ->push(Process::result(output: "   \n", exitCode: 0)),
         ]);
 
-        $svc = new VirtualminCliService();
+        $svc = new VirtualminCliService;
 
         $this->assertSame('alice', $svc->getDomainUser('a.test'));
         $this->assertNull($svc->getDomainUser('b.test'));
@@ -112,7 +113,7 @@ class VirtualminCliServiceTest extends TestCase
         // first match — gave the wrong answer on multi-version hosts).
         $payload = [
             'data' => [[
-                'name'   => 'a.test',
+                'name' => 'a.test',
                 'values' => ['php_version' => ['8.3']],
             ]],
         ];
@@ -123,7 +124,7 @@ class VirtualminCliServiceTest extends TestCase
             ),
         ]);
 
-        $this->assertSame('8.3', (new VirtualminCliService())->getPhpVersion('a.test'));
+        $this->assertSame('8.3', (new VirtualminCliService)->getPhpVersion('a.test'));
     }
 
     public function test_get_php_version_returns_null_when_domain_missing(): void
@@ -135,7 +136,7 @@ class VirtualminCliServiceTest extends TestCase
             ),
         ]);
 
-        $this->assertNull((new VirtualminCliService())->getPhpVersion('nonexistent.test'));
+        $this->assertNull((new VirtualminCliService)->getPhpVersion('nonexistent.test'));
     }
 
     public function test_set_php_version_includes_dir_dot_by_default(): void
@@ -145,11 +146,12 @@ class VirtualminCliServiceTest extends TestCase
         // domain-wide PHP-version switch.
         Process::fake(['*' => Process::result(output: 'OK', exitCode: 0)]);
 
-        $r = (new VirtualminCliService())->setPhpVersion('a.test', '8.4');
+        $r = (new VirtualminCliService)->setPhpVersion('a.test', '8.4');
         $this->assertSame('success', $r['status']);
 
         Process::assertRan(function ($pending) {
             $cmd = is_array($pending->command) ? implode(' ', $pending->command) : (string) $pending->command;
+
             return str_contains($cmd, 'set-php-directory')
                 && str_contains($cmd, "'a.test'")
                 && str_contains($cmd, "'8.4'")
@@ -161,10 +163,11 @@ class VirtualminCliServiceTest extends TestCase
     {
         Process::fake(['*' => Process::result(output: 'OK', exitCode: 0)]);
 
-        (new VirtualminCliService())->setPhpVersion('a.test', '8.1', '/admin');
+        (new VirtualminCliService)->setPhpVersion('a.test', '8.1', '/admin');
 
         Process::assertRan(function ($pending) {
             $cmd = is_array($pending->command) ? implode(' ', $pending->command) : (string) $pending->command;
+
             return str_contains($cmd, "'/admin'") && str_contains($cmd, "'8.1'");
         });
     }
@@ -180,7 +183,7 @@ class VirtualminCliServiceTest extends TestCase
             ),
         ]);
 
-        $svc = new VirtualminCliService();
+        $svc = new VirtualminCliService;
 
         $this->assertSame($payload, $svc->getServerInfo());
     }
@@ -195,7 +198,7 @@ class VirtualminCliServiceTest extends TestCase
             ),
         ]);
 
-        $svc    = new VirtualminCliService();
+        $svc = new VirtualminCliService;
         $result = $svc->getServerInfo();
 
         $this->assertSame('error', $result['status']);
@@ -210,7 +213,7 @@ class VirtualminCliServiceTest extends TestCase
             '*create-domain*' => Process::result(output: 'All done!', exitCode: 0),
         ]);
 
-        $svc = new VirtualminCliService();
+        $svc = new VirtualminCliService;
         $result = $svc->createDomain('new.test', 's3cr3t');
 
         // create-domain does not accept --json, so the service uses
@@ -241,7 +244,7 @@ class VirtualminCliServiceTest extends TestCase
             '*enable-feature*' => Process::result(output: '{}', exitCode: 0),
         ]);
 
-        $svc = new VirtualminCliService();
+        $svc = new VirtualminCliService;
         $svc->enableFeature('a.test', 'virtualmin-microweber');
 
         Process::assertRan(function ($process) {
@@ -280,14 +283,14 @@ class VirtualminCliServiceTest extends TestCase
 
         $this->assertSame(
             ['7.4', '8.1', '8.2', '8.4'],
-            (new VirtualminCliService())->listAvailablePhpVersions(),
+            (new VirtualminCliService)->listAvailablePhpVersions(),
         );
     }
 
     public function test_list_available_php_versions_returns_empty_on_empty_output(): void
     {
         Process::fake(['*' => Process::result(output: '', exitCode: 0)]);
-        $this->assertSame([], (new VirtualminCliService())->listAvailablePhpVersions());
+        $this->assertSame([], (new VirtualminCliService)->listAvailablePhpVersions());
     }
 
     /**
@@ -306,13 +309,14 @@ class VirtualminCliServiceTest extends TestCase
             "*{$expectedSubcommand}*" => Process::result(output: '{}', exitCode: 0),
         ]);
 
-        $svc = new VirtualminCliService();
+        $svc = new VirtualminCliService;
         $svc->{$method}(...$args);
 
         Process::assertRan(function ($process) {
             $cmd = is_array($process->command)
                 ? implode(' ', $process->command)
                 : $process->command;
+
             return str_contains($cmd, '--json');
         });
     }
@@ -323,10 +327,10 @@ class VirtualminCliServiceTest extends TestCase
         // for shell-consumable output (mutually exclusive with --json).
         // getDomain() is the JSON read path for one domain.
         return [
-            'getDomain'      => ['getDomain',     ['a.test'], 'list-domains'],
-            'list-plans'     => ['listPlans',     [],         'list-plans'],
+            'getDomain' => ['getDomain',     ['a.test'], 'list-domains'],
+            'list-plans' => ['listPlans',     [],         'list-plans'],
             'list-databases' => ['listDatabases', ['a.test'], 'list-databases'],
-            'info'           => ['getServerInfo', [],         'info'],
+            'info' => ['getServerInfo', [],         'info'],
         ];
     }
 
@@ -337,13 +341,14 @@ class VirtualminCliServiceTest extends TestCase
             "*{$expectedSubcommand}*" => Process::result(output: 'All done!', exitCode: 0),
         ]);
 
-        $svc = new VirtualminCliService();
+        $svc = new VirtualminCliService;
         $svc->{$method}(...$args);
 
         Process::assertRan(function ($process) {
             $cmd = is_array($process->command)
                 ? implode(' ', $process->command)
                 : $process->command;
+
             return ! str_contains($cmd, '--json');
         });
     }
@@ -351,11 +356,11 @@ class VirtualminCliServiceTest extends TestCase
     public static function writeCommandsProvider(): array
     {
         return [
-            'create-domain'  => ['createDomain',  ['x.test', 'pw'],            'create-domain'],
-            'delete-domain'  => ['deleteDomain',  ['x.test'],                  'delete-domain'],
+            'create-domain' => ['createDomain',  ['x.test', 'pw'],            'create-domain'],
+            'delete-domain' => ['deleteDomain',  ['x.test'],                  'delete-domain'],
             'disable-domain' => ['disableDomain', ['x.test', 'why'],           'disable-domain'],
-            'enable-domain'  => ['enableDomain',  ['x.test'],                  'enable-domain'],
-            'modify-domain'  => ['modifyDomain',  ['x.test', ['desc' => 'x']], 'modify-domain'],
+            'enable-domain' => ['enableDomain',  ['x.test'],                  'enable-domain'],
+            'modify-domain' => ['modifyDomain',  ['x.test', ['desc' => 'x']], 'modify-domain'],
         ];
     }
 }

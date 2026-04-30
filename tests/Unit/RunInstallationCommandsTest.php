@@ -38,11 +38,11 @@ class RunInstallationCommandsTest extends TestCase
         // Lay down a temp install dir with the marker files the job
         // guards against (artisan + composer.json). The job's Process
         // calls are all faked so nothing actually executes in here.
-        $this->installPath = sys_get_temp_dir() . '/mw-run-cmd-' . bin2hex(random_bytes(4));
-        mkdir($this->installPath . '/storage', 0755, true);
-        mkdir($this->installPath . '/public/storage', 0755, true);
-        file_put_contents($this->installPath . '/artisan',       "#!/usr/bin/env php\n");
-        file_put_contents($this->installPath . '/composer.json', "{}\n");
+        $this->installPath = sys_get_temp_dir().'/mw-run-cmd-'.bin2hex(random_bytes(4));
+        mkdir($this->installPath.'/storage', 0755, true);
+        mkdir($this->installPath.'/public/storage', 0755, true);
+        file_put_contents($this->installPath.'/artisan', "#!/usr/bin/env php\n");
+        file_put_contents($this->installPath.'/composer.json', "{}\n");
     }
 
     protected function tearDown(): void
@@ -64,12 +64,12 @@ class RunInstallationCommandsTest extends TestCase
     protected function makeInstallation(array $overrides = []): MicroweberInstallation
     {
         return MicroweberInstallation::create(array_merge([
-            'domain_name'       => 'example.com',
-            'system_username'   => 'example',
-            'home_directory'    => dirname($this->installPath),
+            'domain_name' => 'example.com',
+            'system_username' => 'example',
+            'home_directory' => dirname($this->installPath),
             'installation_path' => $this->installPath,
             'installation_type' => MicroweberInstallation::TYPE_SYMLINK,
-            'language'          => 'en',
+            'language' => 'en',
         ], $overrides));
     }
 
@@ -91,13 +91,14 @@ class RunInstallationCommandsTest extends TestCase
 
         Process::assertRan(function ($process) use ($installation) {
             $cmd = $process->command;
+
             return is_array($cmd)
                 && ($cmd[0] ?? null) === 'sudo'
                 && ($cmd[1] ?? null) === '-u'
                 && ($cmd[2] ?? null) === $installation->system_username
                 && ($cmd[3] ?? null) === '-H'
                 && ($cmd[4] ?? null) === 'php'
-                && ($cmd[5] ?? null) === $this->installPath . '/artisan'
+                && ($cmd[5] ?? null) === $this->installPath.'/artisan'
                 && ($cmd[6] ?? null) === 'cache:clear';
         });
     }
@@ -110,6 +111,7 @@ class RunInstallationCommandsTest extends TestCase
 
         Process::assertRan(function ($process) {
             $cmd = $process->command;
+
             return is_array($cmd)
                 && in_array('php', $cmd, true)
                 && in_array('microweber:vendor-assets-symlink', $cmd, true);
@@ -124,6 +126,7 @@ class RunInstallationCommandsTest extends TestCase
 
         Process::assertRan(function ($process) {
             $cmd = $process->command;
+
             return is_array($cmd)
                 && ($cmd[4] ?? null) === 'composer'
                 && ($cmd[5] ?? null) === 'dump-autoload';
@@ -138,6 +141,7 @@ class RunInstallationCommandsTest extends TestCase
 
         Process::assertRan(function ($process) {
             $cmd = $process->command;
+
             return is_array($cmd)
                 && ($cmd[4] ?? null) === 'composer'
                 && ($cmd[5] ?? null) === 'publish-assets';
@@ -153,11 +157,13 @@ class RunInstallationCommandsTest extends TestCase
         // Default branch → artisan, not composer.
         Process::assertRan(function ($process) {
             $cmd = $process->command;
+
             return is_array($cmd) && in_array('php', $cmd, true)
                 && in_array('config:cache', $cmd, true);
         });
         Process::assertNotRan(function ($process) {
             $cmd = $process->command;
+
             return is_array($cmd) && ($cmd[4] ?? null) === 'composer';
         });
     }
@@ -177,8 +183,10 @@ class RunInstallationCommandsTest extends TestCase
             $cmd = $process->command;
             if (is_array($cmd) && in_array('cache:clear', $cmd, true)) {
                 $artisanRuns++;
+
                 return true;
             }
+
             return false;
         });
         $this->assertSame(1, $artisanRuns,
@@ -220,6 +228,7 @@ class RunInstallationCommandsTest extends TestCase
         // chown -R example:example <installPath>
         Process::assertRan(function ($process) {
             $cmd = $process->command;
+
             return is_array($cmd)
                 && $cmd[0] === 'chown'
                 && $cmd[1] === '-R'
@@ -229,13 +238,15 @@ class RunInstallationCommandsTest extends TestCase
         // chmod -R 775 on both storage + public/storage
         Process::assertRan(function ($process) {
             $cmd = $process->command;
+
             return is_array($cmd) && $cmd[0] === 'chmod' && $cmd[1] === '-R'
-                && $cmd[2] === '775' && $cmd[3] === $this->installPath . '/storage';
+                && $cmd[2] === '775' && $cmd[3] === $this->installPath.'/storage';
         });
         Process::assertRan(function ($process) {
             $cmd = $process->command;
+
             return is_array($cmd) && $cmd[0] === 'chmod' && $cmd[1] === '-R'
-                && $cmd[2] === '775' && $cmd[3] === $this->installPath . '/public/storage';
+                && $cmd[2] === '775' && $cmd[3] === $this->installPath.'/public/storage';
         });
     }
 

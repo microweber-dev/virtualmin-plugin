@@ -6,6 +6,7 @@ namespace Tests\Feature;
 
 use App\Services\MicroweberInstallationService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Testing\TestResponse;
 use Mockery;
 use Mockery\MockInterface;
 use Tests\TestCase;
@@ -32,34 +33,34 @@ class VirtualminWebhookTest extends TestCase
         parent::setUp();
 
         config([
-            'virtualmin.webhook_path'        => '/api/virtualmin/webhook',
-            'virtualmin.webhook_key'         => self::SECRET,
+            'virtualmin.webhook_path' => '/api/virtualmin/webhook',
+            'virtualmin.webhook_key' => self::SECRET,
             'virtualmin.webhook_allowed_ips' => ['127.0.0.1', '::1'],
-            'virtualmin.webhook_max_skew'    => 300,
+            'virtualmin.webhook_max_skew' => 300,
         ]);
     }
 
     /**
      * Build a valid body + headers combo for the given event payload.
      *
-     * @param array<string, mixed> $payload
+     * @param  array<string, mixed>  $payload
      * @return array{body: string, headers: array<string, string>}
      */
     protected function signedRequest(array $payload, ?int $timestamp = null, ?string $secret = null): array
     {
         $timestamp ??= time();
-        $secret    ??= self::SECRET;
+        $secret ??= self::SECRET;
 
         $body = json_encode($payload, JSON_THROW_ON_ERROR);
-        $sig  = hash_hmac('sha256', $timestamp . '.' . $body, $secret);
+        $sig = hash_hmac('sha256', $timestamp.'.'.$body, $secret);
 
         return [
-            'body'    => $body,
+            'body' => $body,
             'headers' => [
-                'Content-Type'        => 'application/json',
+                'Content-Type' => 'application/json',
                 'X-Webhook-Timestamp' => (string) $timestamp,
-                'X-Webhook-Signature' => 'sha256=' . $sig,
-                'X-Webhook-Key'       => $secret,
+                'X-Webhook-Signature' => 'sha256='.$sig,
+                'X-Webhook-Key' => $secret,
             ],
         ];
     }
@@ -69,12 +70,12 @@ class VirtualminWebhookTest extends TestCase
         return $this->mock(MicroweberInstallationService::class);
     }
 
-    protected function postWebhook(array $headers, string $body): \Illuminate\Testing\TestResponse
+    protected function postWebhook(array $headers, string $body): TestResponse
     {
         return $this->call(
-            method:  'POST',
-            uri:     '/api/virtualmin/webhook',
-            server:  $this->transformHeadersToServerVars($headers),
+            method: 'POST',
+            uri: '/api/virtualmin/webhook',
+            server: $this->transformHeadersToServerVars($headers),
             content: $body,
         );
     }
@@ -195,10 +196,10 @@ class VirtualminWebhookTest extends TestCase
             ->with('a.test', 'alice', '/home/alice', Mockery::any());
 
         $signed = $this->signedRequest([
-            'event'  => 'installed',
+            'event' => 'installed',
             'domain' => 'a.test',
-            'user'   => 'alice',
-            'home'   => '/home/alice',
+            'user' => 'alice',
+            'home' => '/home/alice',
         ]);
 
         $this->postWebhook($signed['headers'], $signed['body'])
@@ -225,13 +226,13 @@ class VirtualminWebhookTest extends TestCase
             );
 
         $signed = $this->signedRequest([
-            'event'        => 'installed',
-            'domain'       => 'extras.test',
-            'user'         => 'ex',
-            'home'         => '/home/ex',
+            'event' => 'installed',
+            'domain' => 'extras.test',
+            'user' => 'ex',
+            'home' => '/home/ex',
             'install_type' => 'standalone',
-            'db_driver'    => 'mysql',
-            'language'     => 'bg',
+            'db_driver' => 'mysql',
+            'language' => 'bg',
         ]);
 
         $this->postWebhook($signed['headers'], $signed['body'])->assertStatus(200);
@@ -245,7 +246,7 @@ class VirtualminWebhookTest extends TestCase
             ->with('bye.test');
 
         $signed = $this->signedRequest([
-            'event'  => 'deleted',
+            'event' => 'deleted',
             'domain' => 'bye.test',
         ]);
 
@@ -260,10 +261,10 @@ class VirtualminWebhookTest extends TestCase
 
         foreach (['modified', 'enabled', 'disabled'] as $event) {
             $signed = $this->signedRequest([
-                'event'  => $event,
+                'event' => $event,
                 'domain' => 'm.test',
-                'user'   => 'm',
-                'home'   => '/home/m',
+                'user' => 'm',
+                'home' => '/home/m',
             ]);
 
             $this->postWebhook($signed['headers'], $signed['body'])
@@ -281,7 +282,7 @@ class VirtualminWebhookTest extends TestCase
         $service->shouldNotReceive('onDomainModified');
 
         $signed = $this->signedRequest([
-            'event'  => 'totally-new-event-type',
+            'event' => 'totally-new-event-type',
             'domain' => 'future.test',
         ]);
 

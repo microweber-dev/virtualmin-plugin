@@ -45,22 +45,23 @@ class InstallationEnvFile
     public static function read(MicroweberInstallation $installation): string
     {
         $path = self::path($installation);
-        if (!is_file($path)) {
+        if (! is_file($path)) {
             return '';
         }
         // is_readable check: we run as www-data and the file is
         // typically `chmod 644` so this works, but bail with a
         // clear error if the operator tightened it manually.
-        if (!is_readable($path)) {
+        if (! is_readable($path)) {
             throw new RuntimeException("Cannot read {$path} (permission denied — file is "
-                . (function_exists('posix_getpwuid') && file_exists($path)
+                .(function_exists('posix_getpwuid') && file_exists($path)
                     ? posix_getpwuid(fileowner($path))['name'] ?? 'unknown'
-                    : 'unknown') . '-owned)');
+                    : 'unknown').'-owned)');
         }
         $contents = @file_get_contents($path);
         if ($contents === false) {
             throw new RuntimeException("Failed to read {$path}");
         }
+
         return $contents;
     }
 
@@ -72,10 +73,10 @@ class InstallationEnvFile
     public static function write(MicroweberInstallation $installation, string $contents): void
     {
         $path = self::path($installation);
-        $dir  = dirname($path);
+        $dir = dirname($path);
         $user = $installation->system_username;
 
-        if (!is_dir($dir)) {
+        if (! is_dir($dir)) {
             throw new RuntimeException("Install directory missing: {$dir}");
         }
         if ($user === '' || $user === null) {
@@ -83,7 +84,7 @@ class InstallationEnvFile
         }
 
         // Same dir so rename(2) stays atomic (on the same filesystem).
-        $tmp = $path . '.tmp.' . bin2hex(random_bytes(4));
+        $tmp = $path.'.tmp.'.bin2hex(random_bytes(4));
 
         // Step 1: write the temp file as the dashboard user.
         if (@file_put_contents($tmp, $contents) === false) {
@@ -107,10 +108,10 @@ class InstallationEnvFile
         $proc->setTimeout(30);
         $proc->run();
 
-        if (!$proc->isSuccessful()) {
+        if (! $proc->isSuccessful()) {
             @unlink($tmp);
             throw new RuntimeException(
-                "Failed to install .env (chown/mv): " . trim($proc->getErrorOutput() ?: $proc->getOutput())
+                'Failed to install .env (chown/mv): '.trim($proc->getErrorOutput() ?: $proc->getOutput())
             );
         }
     }
@@ -123,7 +124,8 @@ class InstallationEnvFile
     public static function path(MicroweberInstallation $installation): string
     {
         $base = (string) ($installation->installation_path
-            ?: rtrim((string) $installation->home_directory, '/') . '/microweber');
-        return $base . '/.env';
+            ?: rtrim((string) $installation->home_directory, '/').'/microweber');
+
+        return $base.'/.env';
     }
 }

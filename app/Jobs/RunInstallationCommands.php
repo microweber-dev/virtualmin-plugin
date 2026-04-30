@@ -50,8 +50,7 @@ class RunInstallationCommands implements ShouldQueue
     public function __construct(
         protected string $command,
         protected ?int $installationId = null,
-    ) {
-    }
+    ) {}
 
     public function handle(): void
     {
@@ -65,6 +64,7 @@ class RunInstallationCommands implements ShouldQueue
 
         if ($installations->isEmpty()) {
             Log::info("RunInstallationCommands: no installations matched for '{$this->command}'");
+
             return;
         }
 
@@ -74,7 +74,7 @@ class RunInstallationCommands implements ShouldQueue
             } catch (Throwable $e) {
                 Log::error(
                     "RunInstallationCommands: '{$this->command}' failed for "
-                    . "{$installation->domain_name}: {$e->getMessage()}"
+                    ."{$installation->domain_name}: {$e->getMessage()}"
                 );
             }
         }
@@ -82,27 +82,28 @@ class RunInstallationCommands implements ShouldQueue
 
     protected function runForInstallation(MicroweberInstallation $installation): void
     {
-        $username     = $installation->system_username;
-        $installPath  = $installation->installation_path;
+        $username = $installation->system_username;
+        $installPath = $installation->installation_path;
 
         if ($username === null || $username === '') {
             Log::warning("Skipping {$installation->domain_name}: no system_username on record");
+
             return;
         }
 
-        if (!is_dir($installPath)) {
+        if (! is_dir($installPath)) {
             Log::warning("Skipping {$installation->domain_name}: install path missing {$installPath}");
+
             return;
         }
 
         match ($this->command) {
             'cache:clear',
             'microweber:vendor-assets-symlink',
-            'microweber:reload-database' =>
-                $this->runArtisanCommand($installPath, $this->command, $username),
+            'microweber:reload-database' => $this->runArtisanCommand($installPath, $this->command, $username),
 
-            'composer:dump'            => $this->runComposerCommand($installPath, 'dump-autoload', $username),
-            'composer:publish-assets'  => $this->runComposerCommand($installPath, 'publish-assets', $username),
+            'composer:dump' => $this->runComposerCommand($installPath, 'dump-autoload', $username),
+            'composer:publish-assets' => $this->runComposerCommand($installPath, 'publish-assets', $username),
 
             default => $this->runArtisanCommand($installPath, $this->command, $username),
         };
@@ -112,8 +113,8 @@ class RunInstallationCommands implements ShouldQueue
 
     protected function runArtisanCommand(string $installPath, string $command, string $username): void
     {
-        $artisan = $installPath . '/artisan';
-        if (!is_file($artisan)) {
+        $artisan = $installPath.'/artisan';
+        if (! is_file($artisan)) {
             throw new \RuntimeException("artisan not found at {$artisan}");
         }
 
@@ -134,7 +135,7 @@ class RunInstallationCommands implements ShouldQueue
 
     protected function runComposerCommand(string $installPath, string $command, string $username): void
     {
-        if (!is_file($installPath . '/composer.json')) {
+        if (! is_file($installPath.'/composer.json')) {
             throw new \RuntimeException("composer.json missing under {$installPath}");
         }
 
@@ -155,7 +156,7 @@ class RunInstallationCommands implements ShouldQueue
     {
         Process::timeout(120)->run(['chown', '-R', "{$username}:{$username}", $installPath]);
 
-        foreach ([$installPath . '/storage', $installPath . '/public/storage'] as $storage) {
+        foreach ([$installPath.'/storage', $installPath.'/public/storage'] as $storage) {
             if (is_dir($storage)) {
                 Process::timeout(60)->run(['chmod', '-R', '775', $storage]);
             }

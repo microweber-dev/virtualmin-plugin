@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Console\Commands;
 
 use App\Jobs\DeleteVirtualminDomainJob;
+use App\Services\VirtualminCliService;
 use Illuminate\Console\Command;
 
 /**
@@ -32,11 +33,12 @@ class DeleteDomain extends Command
     public function handle(): int
     {
         $domain = (string) $this->argument('domain');
-        $force  = (bool) $this->option('force');
-        $queue  = filter_var($this->option('queue'), FILTER_VALIDATE_BOOLEAN);
+        $force = (bool) $this->option('force');
+        $queue = filter_var($this->option('queue'), FILTER_VALIDATE_BOOLEAN);
 
-        if (!$force && !$this->confirm("Delete {$domain}? This removes the Virtualmin server, its /home dir, and the dashboard row.")) {
+        if (! $force && ! $this->confirm("Delete {$domain}? This removes the Virtualmin server, its /home dir, and the dashboard row.")) {
             $this->info('Aborted.');
+
             return self::SUCCESS;
         }
 
@@ -44,12 +46,13 @@ class DeleteDomain extends Command
             DeleteVirtualminDomainJob::dispatch($domain);
             $this->info("Dispatched DeleteVirtualminDomainJob for {$domain} to the queue.");
             $this->line('  The dashboard row will disappear once the deleted webhook fires (~30-60s).');
+
             return self::SUCCESS;
         }
 
         $this->warn('Running inline — same fpm-restart caveat as microweber:create-domain.');
         (new DeleteVirtualminDomainJob($domain))
-            ->handle(app(\App\Services\VirtualminCliService::class));
+            ->handle(app(VirtualminCliService::class));
         $this->info("Done. {$domain} deleted.");
 
         return self::SUCCESS;

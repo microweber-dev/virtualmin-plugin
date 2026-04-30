@@ -22,9 +22,9 @@ use UnitEnum;
  */
 class Utilities extends Page
 {
-    protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-wrench-screwdriver';
+    protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-wrench-screwdriver';
 
-    protected static string | UnitEnum | null $navigationGroup = 'Microweber Management';
+    protected static string|UnitEnum|null $navigationGroup = 'Microweber Management';
 
     protected static ?string $navigationLabel = 'Utilities';
 
@@ -38,15 +38,15 @@ class Utilities extends Page
     {
         return [
             $this->bulkAction('cache:clear',
-                'Clear cache',  'success',  'heroicon-o-trash'),
+                'Clear cache', 'success', 'heroicon-o-trash'),
             $this->bulkAction('microweber:vendor-assets-symlink',
-                'Re-symlink vendor assets',  'info',    'heroicon-o-link'),
+                'Re-symlink vendor assets', 'info', 'heroicon-o-link'),
             $this->bulkAction('microweber:reload-database',
                 'Reload database', 'warning', 'heroicon-o-arrow-path'),
             $this->bulkAction('composer:dump',
-                'Composer dump-autoload', 'gray',  'heroicon-o-archive-box'),
+                'Composer dump-autoload', 'gray', 'heroicon-o-archive-box'),
             $this->bulkAction('composer:publish-assets',
-                'Composer publish-assets', 'gray',  'heroicon-o-paper-airplane'),
+                'Composer publish-assets', 'gray', 'heroicon-o-paper-airplane'),
         ];
     }
 
@@ -60,7 +60,7 @@ class Utilities extends Page
             ->action(function () use ($command, $label) {
                 RunInstallationCommands::dispatch($command);
                 Notification::make()
-                    ->title($label . ' dispatched')
+                    ->title($label.' dispatched')
                     ->body('Watch storage/logs/queue-worker.log for per-install progress.')
                     ->success()
                     ->send();

@@ -35,9 +35,9 @@ class Versions extends Page implements HasForms
 {
     use InteractsWithForms;
 
-    protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-arrow-down-tray';
+    protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-arrow-down-tray';
 
-    protected static string | UnitEnum | null $navigationGroup = 'Microweber Management';
+    protected static string|UnitEnum|null $navigationGroup = 'Microweber Management';
 
     protected static ?string $navigationLabel = 'Versions';
 
@@ -47,14 +47,15 @@ class Versions extends Page implements HasForms
 
     protected string $view = 'filament.clusters.microweber.pages.versions';
 
-    public ?string $sharedPath    = null;
+    public ?string $sharedPath = null;
+
     public ?string $sharedVersion = null;
 
     public ?array $data = [];
 
     public const RELEASE_OPTIONS = [
         DownloadMicroweber::RELEASE_STABLE => 'Stable (recommended for production)',
-        DownloadMicroweber::RELEASE_DEV    => 'Dev (latest pre-release — for testing)',
+        DownloadMicroweber::RELEASE_DEV => 'Dev (latest pre-release — for testing)',
     ];
 
     public function mount(): void
@@ -62,7 +63,7 @@ class Versions extends Page implements HasForms
         $this->sharedPath = (string) config('virtualmin.shared_mw_path', '/usr/share/microweber/latest');
 
         foreach (['version.txt', 'VERSION', 'src/version.txt'] as $candidate) {
-            $f = rtrim($this->sharedPath, '/') . '/' . $candidate;
+            $f = rtrim($this->sharedPath, '/').'/'.$candidate;
             if (is_file($f)) {
                 $this->sharedVersion = trim((string) @file_get_contents($f));
                 break;
@@ -95,12 +96,13 @@ class Versions extends Page implements HasForms
         $state = $this->form->getState();
         $value = (string) ($state['release_source'] ?? DownloadMicroweber::RELEASE_STABLE);
 
-        if (!array_key_exists($value, self::RELEASE_OPTIONS)) {
+        if (! array_key_exists($value, self::RELEASE_OPTIONS)) {
             Notification::make()
                 ->title('Invalid release source')
                 ->body("Expected 'stable' or 'dev', got: {$value}")
                 ->danger()
                 ->send();
+
             return;
         }
 
@@ -126,7 +128,7 @@ class Versions extends Page implements HasForms
                 ->color('primary')
                 ->icon('heroicon-o-arrow-down-tray')
                 ->requiresConfirmation()
-                ->modalDescription(fn () => 'Will download the ' . Setting::get('microweber.release_source', DownloadMicroweber::RELEASE_STABLE) . ' channel into ' . $this->sharedPath . '. Existing files are overwritten.')
+                ->modalDescription(fn () => 'Will download the '.Setting::get('microweber.release_source', DownloadMicroweber::RELEASE_STABLE).' channel into '.$this->sharedPath.'. Existing files are overwritten.')
                 ->action(function () {
                     DownloadMicroweber::dispatch();
                     Notification::make()

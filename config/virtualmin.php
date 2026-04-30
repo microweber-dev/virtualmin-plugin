@@ -15,7 +15,7 @@ return [
     */
 
     'dashboard_port' => (int) env('MW_DASHBOARD_PORT', 8443),
-    'dashboard_url'  => env('MW_DASHBOARD_URL', 'https://localhost:8443'),
+    'dashboard_url' => env('MW_DASHBOARD_URL', 'https://localhost:8443'),
 
     /*
     |--------------------------------------------------------------------------
@@ -28,7 +28,7 @@ return [
     |
     */
 
-    'cli_path'    => env('VIRTUALMIN_CLI_PATH', 'virtualmin'),
+    'cli_path' => env('VIRTUALMIN_CLI_PATH', 'virtualmin'),
     // 300s default — `modify-domain` (web reconfig + Apache reload),
     // `disable-domain`, and `enable-domain` routinely take 30-120s on
     // a busy host with multiple plugins. The old 120s default would
@@ -47,8 +47,9 @@ return [
     |
     */
 
-    'app_path'       => env('MW_APP_PATH', '/usr/share/microweber/virtualmin-plugin'),
+    'app_path' => env('MW_APP_PATH', '/usr/share/microweber/virtualmin-plugin'),
     'shared_mw_path' => env('MW_SHARED_APP', '/usr/share/microweber/latest'),
+    'api_override_dir' => env('MW_VIRTUALMIN_OVERRIDE_DIR', '/tmp/mw-virtualmin-overrides'),
 
     /*
     |--------------------------------------------------------------------------
@@ -64,13 +65,13 @@ return [
     |
     */
 
-    'webhook_path'        => env('VIRTUALMIN_WEBHOOK_PATH', '/api/virtualmin/webhook'),
-    'webhook_key'         => env('VIRTUALMIN_WEBHOOK_KEY', ''),
+    'webhook_path' => env('VIRTUALMIN_WEBHOOK_PATH', '/api/virtualmin/webhook'),
+    'webhook_key' => env('VIRTUALMIN_WEBHOOK_KEY', ''),
     'webhook_allowed_ips' => array_values(array_filter(array_map(
         'trim',
         explode(',', env('VIRTUALMIN_WEBHOOK_ALLOWED_IPS', '127.0.0.1,::1'))
     ))),
-    'webhook_max_skew'    => (int) env('VIRTUALMIN_WEBHOOK_MAX_SKEW', 300),
+    'webhook_max_skew' => (int) env('VIRTUALMIN_WEBHOOK_MAX_SKEW', 300),
 
     /*
     |--------------------------------------------------------------------------
@@ -83,7 +84,7 @@ return [
     */
 
     'default_install_type' => env('MW_DEFAULT_INSTALL_TYPE', 'symlink'),
-    'default_db_driver'    => env('MW_DEFAULT_DB_DRIVER', 'sqlite'),
-    'default_language'     => env('MW_DEFAULT_LANGUAGE', 'en'),
+    'default_db_driver' => env('MW_DEFAULT_DB_DRIVER', 'sqlite'),
+    'default_language' => env('MW_DEFAULT_LANGUAGE', 'en'),
 
 ];

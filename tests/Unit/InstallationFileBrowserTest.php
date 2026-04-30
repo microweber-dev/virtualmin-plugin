@@ -17,10 +17,10 @@ class InstallationFileBrowserTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->sandboxRoot = sys_get_temp_dir() . '/mw-fb-test-' . bin2hex(random_bytes(4));
-        @mkdir($this->sandboxRoot . '/sub', 0755, true);
-        file_put_contents($this->sandboxRoot . '/hello.txt', "hello world\n");
-        file_put_contents($this->sandboxRoot . '/sub/inner.txt', "inner\n");
+        $this->sandboxRoot = sys_get_temp_dir().'/mw-fb-test-'.bin2hex(random_bytes(4));
+        @mkdir($this->sandboxRoot.'/sub', 0755, true);
+        file_put_contents($this->sandboxRoot.'/hello.txt', "hello world\n");
+        file_put_contents($this->sandboxRoot.'/sub/inner.txt', "inner\n");
     }
 
     protected function tearDown(): void
@@ -31,7 +31,7 @@ class InstallationFileBrowserTest extends TestCase
             \RecursiveIteratorIterator::CHILD_FIRST,
         );
         foreach ($rii as $f) {
-            $f->isDir() && !$f->isLink() ? @rmdir($f->getRealPath()) : @unlink($f->getPathname());
+            $f->isDir() && ! $f->isLink() ? @rmdir($f->getRealPath()) : @unlink($f->getPathname());
         }
         @rmdir($this->sandboxRoot);
         parent::tearDown();
@@ -39,10 +39,11 @@ class InstallationFileBrowserTest extends TestCase
 
     private function install(): MicroweberInstallation
     {
-        $i = new MicroweberInstallation();
+        $i = new MicroweberInstallation;
         $i->installation_path = $this->sandboxRoot;
-        $i->home_directory    = $this->sandboxRoot;
-        $i->system_username   = 'someuser';
+        $i->home_directory = $this->sandboxRoot;
+        $i->system_username = 'someuser';
+
         return $i;
     }
 
@@ -59,7 +60,7 @@ class InstallationFileBrowserTest extends TestCase
     public function test_resolves_simple_subpath(): void
     {
         $abs = InstallationFileBrowser::resolveSandboxed($this->install(), 'sub/inner.txt');
-        $this->assertSame(realpath($this->sandboxRoot . '/sub/inner.txt'), $abs);
+        $this->assertSame(realpath($this->sandboxRoot.'/sub/inner.txt'), $abs);
     }
 
     public function test_rejects_dotdot_escape_attempt(): void
@@ -126,7 +127,7 @@ class InstallationFileBrowserTest extends TestCase
 
     public function test_read_file_refuses_oversized_file(): void
     {
-        $big = $this->sandboxRoot . '/big.txt';
+        $big = $this->sandboxRoot.'/big.txt';
         file_put_contents($big, str_repeat('x', InstallationFileBrowser::MAX_READ_BYTES + 1));
 
         $this->expectException(RuntimeException::class);
@@ -138,7 +139,7 @@ class InstallationFileBrowserTest extends TestCase
     {
         // NUL bytes in the first 8 KiB → flagged as binary by the
         // sniff fallback (and finfo, if present).
-        file_put_contents($this->sandboxRoot . '/bin', "\x00\x01\x02binary\x00data");
+        file_put_contents($this->sandboxRoot.'/bin', "\x00\x01\x02binary\x00data");
 
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage('not a text file');

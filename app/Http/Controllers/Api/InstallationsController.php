@@ -38,11 +38,11 @@ class InstallationsController extends ApiController
 
         return $this->ok('Installations found', [
             'installations' => $rows->items(),
-            'pagination'    => [
-                'total'        => $rows->total(),
-                'per_page'     => $rows->perPage(),
+            'pagination' => [
+                'total' => $rows->total(),
+                'per_page' => $rows->perPage(),
                 'current_page' => $rows->currentPage(),
-                'last_page'    => $rows->lastPage(),
+                'last_page' => $rows->lastPage(),
             ],
         ]);
     }
@@ -50,7 +50,7 @@ class InstallationsController extends ApiController
     public function show(int $id): JsonResponse
     {
         $row = MicroweberInstallation::find($id);
-        if (!$row) {
+        if (! $row) {
             return $this->error('Installation not found', 404);
         }
 

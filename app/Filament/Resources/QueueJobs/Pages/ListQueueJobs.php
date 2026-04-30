@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Filament\Resources\QueueJobs\Pages;
 
 use App\Filament\Resources\QueueJobs\QueueJobResource;
+use App\Models\QueueJob;
 use Filament\Resources\Pages\ListRecords;
 use Filament\Tables\Columns\BadgeColumn;
 use Filament\Tables\Columns\TextColumn;
@@ -33,7 +34,7 @@ class ListQueueJobs extends ListRecords
                 BadgeColumn::make('status')
                     ->colors([
                         'warning' => 'in_flight',
-                        'gray'    => 'delayed',
+                        'gray' => 'delayed',
                         'success' => 'pending',
                     ]),
                 TextColumn::make('attempts')
@@ -48,7 +49,7 @@ class ListQueueJobs extends ListRecords
             ])
             ->filters([
                 SelectFilter::make('queue')
-                    ->options(fn () => \App\Models\QueueJob::query()
+                    ->options(fn () => QueueJob::query()
                         ->select('queue')
                         ->distinct()
                         ->pluck('queue', 'queue')

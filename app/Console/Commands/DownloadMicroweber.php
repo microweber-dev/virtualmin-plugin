@@ -40,11 +40,12 @@ class DownloadMicroweber extends Command
         if ($queue) {
             DownloadMicroweberJob::dispatch();
             $this->info('microweber:download dispatched to queue');
+
             return self::SUCCESS;
         }
 
         $this->info('Running microweber:download inline (this may take several minutes)');
-        (new DownloadMicroweberJob())->handle();
+        (new DownloadMicroweberJob)->handle();
         $this->info('microweber:download finished');
 
         return self::SUCCESS;

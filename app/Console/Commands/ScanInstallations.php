@@ -50,15 +50,16 @@ class ScanInstallations extends Command
     public function handle(): int
     {
         $homeRoot = (string) $this->option('home-root');
-        $dryRun   = (bool) $this->option('dry-run');
-        $prune    = (bool) $this->option('prune');
+        $dryRun = (bool) $this->option('dry-run');
+        $prune = (bool) $this->option('prune');
 
-        if (!is_dir($homeRoot)) {
+        if (! is_dir($homeRoot)) {
             $this->error("home-root is not a directory: {$homeRoot}");
+
             return self::FAILURE;
         }
 
-        $found  = $this->scanDisk($homeRoot);
+        $found = $this->scanDisk($homeRoot);
         $byPath = array_column($found, null, 'install_path');
 
         $this->info(sprintf('Found %d Microweber install(s) under %s', count($found), $homeRoot));
@@ -71,7 +72,7 @@ class ScanInstallations extends Command
             match ($op) {
                 'create' => $created++,
                 'update' => $updated++,
-                default  => null,
+                default => null,
             };
 
             $this->line(sprintf(
@@ -94,7 +95,7 @@ class ScanInstallations extends Command
                 continue; // already flagged
             }
 
-            if ($prune && !$dryRun) {
+            if ($prune && ! $dryRun) {
                 $installation->update(['status' => MicroweberInstallation::STATUS_ERROR]);
                 $flagged++;
             }
@@ -127,23 +128,23 @@ class ScanInstallations extends Command
      */
     protected function scanDisk(string $homeRoot): array
     {
-        $entries = glob(rtrim($homeRoot, '/') . '/*', GLOB_ONLYDIR) ?: [];
+        $entries = glob(rtrim($homeRoot, '/').'/*', GLOB_ONLYDIR) ?: [];
         $results = [];
 
         foreach ($entries as $home) {
-            $installPath = $home . '/microweber';
-            if (!is_file($installPath . '/config/microweber.php')) {
+            $installPath = $home.'/microweber';
+            if (! is_file($installPath.'/config/microweber.php')) {
                 continue;
             }
 
             $results[] = [
-                'home'            => $home,
+                'home' => $home,
                 'system_username' => basename($home),
-                'install_path'    => $installPath,
-                'version'         => $this->readVersion($installPath),
+                'install_path' => $installPath,
+                'version' => $this->readVersion($installPath),
                 // domain_name is enriched against the DB below if we
                 // already know this install by path.
-                'domain_name'     => null,
+                'domain_name' => null,
             ];
         }
 
@@ -172,7 +173,7 @@ class ScanInstallations extends Command
     protected function readVersion(string $installPath): ?string
     {
         foreach (['version.txt', 'VERSION', 'src/version.txt'] as $candidate) {
-            $path = $installPath . '/' . $candidate;
+            $path = $installPath.'/'.$candidate;
             if (is_readable($path)) {
                 $raw = @file_get_contents($path);
                 if (is_string($raw)) {
@@ -183,13 +184,14 @@ class ScanInstallations extends Command
                 }
             }
         }
+
         return null;
     }
 
     /**
      * Upsert a MicroweberInstallation row for a scanned install.
      *
-     * @param array<string, string|null> $row
+     * @param  array<string, string|null>  $row
      * @return array{0: string, 1: ?MicroweberInstallation}
      */
     protected function reconcileFoundRow(array $row, bool $dryRun): array
@@ -205,29 +207,32 @@ class ScanInstallations extends Command
                 ->first();
 
             $attrs = [
-                'domain_name'       => $domain,
-                'system_username'   => $row['system_username'] ?? '',
-                'home_directory'    => $row['home'] ?? '',
+                'domain_name' => $domain,
+                'system_username' => $row['system_username'] ?? '',
+                'home_directory' => $row['home'] ?? '',
                 'installation_path' => $row['install_path'],
-                'app_version'       => $row['version'],
-                'status'            => MicroweberInstallation::STATUS_ACTIVE,
+                'app_version' => $row['version'],
+                'status' => MicroweberInstallation::STATUS_ACTIVE,
             ];
 
             if ($existing !== null) {
-                if (!$dryRun) {
+                if (! $dryRun) {
                     $existing->update($attrs);
                 }
+
                 return ['update', $existing];
             }
 
-            if (!$dryRun) {
+            if (! $dryRun) {
                 $created = MicroweberInstallation::create($attrs);
+
                 return ['create', $created];
             }
 
             return ['create', null];
         } catch (Throwable $e) {
-            Log::warning("scan-installations: reconcile failed for {$row['install_path']}: " . $e->getMessage());
+            Log::warning("scan-installations: reconcile failed for {$row['install_path']}: ".$e->getMessage());
+
             return ['skip', null];
         }
     }

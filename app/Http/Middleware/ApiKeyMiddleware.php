@@ -25,21 +25,21 @@ class ApiKeyMiddleware
 {
     public function handle(Request $request, Closure $next): Response
     {
-        $key    = (string) $request->header('X-Api-Key', '');
+        $key = (string) $request->header('X-Api-Key', '');
         $secret = (string) $request->header('X-Api-Secret', '');
-        $ip     = $request->ip();
+        $ip = $request->ip();
 
         $row = $key !== '' && $secret !== ''
             ? ApiKey::where('api_key', $key)->where('api_secret', $secret)->first()
             : null;
 
-        if (!$row) {
+        if (! $row) {
             return response()->json(['error' => 'Unauthorized'], 401);
         }
 
         if ($row->enable_whitelisted_ips) {
             $allowed = array_filter(array_map('trim', explode(',', (string) $row->whitelisted_ips)));
-            if (!in_array($ip, $allowed, true)) {
+            if (! in_array($ip, $allowed, true)) {
                 return response()->json(['error' => 'Unauthorized'], 401);
             }
         }

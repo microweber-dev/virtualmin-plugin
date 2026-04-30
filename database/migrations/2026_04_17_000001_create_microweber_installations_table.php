@@ -18,7 +18,8 @@ use Illuminate\Support\Facades\Schema;
  * metadata that the MicroweberInstallationService and the Filament
  * installation resource both depend on.
  */
-return new class extends Migration {
+return new class extends Migration
+{
     public function up(): void
     {
         Schema::create('microweber_installations', function (Blueprint $table): void {

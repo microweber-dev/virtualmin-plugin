@@ -35,7 +35,7 @@ class DomainsController extends ApiController
         try {
             $domains = $this->virtualmin->listDomains();
         } catch (\Throwable $e) {
-            return $this->error('Virtualmin CLI failed: ' . $e->getMessage(), 502);
+            return $this->error('Virtualmin CLI failed: '.$e->getMessage(), 502);
         }
 
         if ($filter = trim((string) $request->query('domain', ''))) {
@@ -47,7 +47,7 @@ class DomainsController extends ApiController
 
         return $this->ok('Domains found', [
             'domains' => $domains,
-            'count'   => count($domains),
+            'count' => count($domains),
         ]);
     }
 
@@ -56,10 +56,10 @@ class DomainsController extends ApiController
         try {
             $info = $this->virtualmin->getDomain($domain);
         } catch (\Throwable $e) {
-            return $this->error('Virtualmin CLI failed: ' . $e->getMessage(), 502);
+            return $this->error('Virtualmin CLI failed: '.$e->getMessage(), 502);
         }
 
-        if (!$info) {
+        if (! $info) {
             return $this->error('Domain not found', 404);
         }
 
@@ -69,26 +69,26 @@ class DomainsController extends ApiController
     public function store(Request $request): JsonResponse
     {
         $v = Validator::make($request->all(), [
-            'domain'           => ['required', 'string', 'regex:/^[a-z0-9]([a-z0-9\-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9\-]*[a-z0-9])?)+$/i', 'max:253'],
-            'password'         => ['required', 'string', 'min:8', 'max:255'],
-            'plan'             => ['nullable', 'string', 'max:128'],
-            'description'      => ['nullable', 'string', 'max:255'],
-            'with_microweber'  => ['nullable', 'boolean'],
-            'mail'             => ['nullable', 'boolean'],
-            'mysql'            => ['nullable', 'boolean'],
-            'dns'              => ['nullable', 'boolean'],
-            'web'              => ['nullable', 'boolean'],
-            'unix'             => ['nullable', 'boolean'],
-            'dir'              => ['nullable', 'boolean'],
+            'domain' => ['required', 'string', 'regex:/^[a-z0-9]([a-z0-9\-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9\-]*[a-z0-9])?)+$/i', 'max:253'],
+            'password' => ['required', 'string', 'min:8', 'max:255'],
+            'plan' => ['nullable', 'string', 'max:128'],
+            'description' => ['nullable', 'string', 'max:255'],
+            'with_microweber' => ['nullable', 'boolean'],
+            'mail' => ['nullable', 'boolean'],
+            'mysql' => ['nullable', 'boolean'],
+            'dns' => ['nullable', 'boolean'],
+            'web' => ['nullable', 'boolean'],
+            'unix' => ['nullable', 'boolean'],
+            'dir' => ['nullable', 'boolean'],
             'default_features' => ['nullable', 'boolean'],
             // Per-call MW overrides. Forwarded via Virtualmin's
             // --field-<name> mechanism so the plugin's plan_setting()
             // picks them up as the topmost priority (above per-plan
             // defaults + module config).
-            'template'         => ['nullable', 'string', 'max:64', 'regex:/^[a-z0-9_\-]+$/i'],
-            'language'         => ['nullable', 'string', 'max:8',  'regex:/^[a-z]{2}(_[A-Z]{2})?$/'],
-            'install_type'     => ['nullable', 'in:symlink,standalone'],
-            'db_driver'        => ['nullable', 'in:sqlite,mysql'],
+            'template' => ['nullable', 'string', 'max:64', 'regex:/^[a-z0-9_\-]+$/i'],
+            'language' => ['nullable', 'string', 'max:8',  'regex:/^[a-z]{2}(_[A-Z]{2})?$/'],
+            'install_type' => ['nullable', 'in:symlink,standalone'],
+            'db_driver' => ['nullable', 'in:sqlite,mysql'],
         ]);
 
         if ($v->fails()) {
@@ -96,12 +96,12 @@ class DomainsController extends ApiController
         }
 
         $extra = [
-            'mail'             => $request->boolean('mail', true),
-            'mysql'            => $request->boolean('mysql', true),
-            'dns'              => $request->boolean('dns', true),
-            'web'              => $request->boolean('web', true),
-            'unix'             => $request->boolean('unix', true),
-            'dir'              => $request->boolean('dir', true),
+            'mail' => $request->boolean('mail', true),
+            'mysql' => $request->boolean('mysql', true),
+            'dns' => $request->boolean('dns', true),
+            'web' => $request->boolean('web', true),
+            'unix' => $request->boolean('unix', true),
+            'dir' => $request->boolean('dir', true),
             'default-features' => $request->boolean('default_features', true),
         ];
 
@@ -130,7 +130,11 @@ class DomainsController extends ApiController
         }
         $domain = $request->string('domain')->toString();
         if ($overrides !== []) {
-            $this->writeOverrideFile($domain, $overrides);
+            try {
+                $this->writeOverrideFile($domain, $overrides);
+            } catch (\RuntimeException $e) {
+                return $this->error($e->getMessage(), 500);
+            }
         }
 
         // Dispatch via the queue worker (php-cli) instead of running
@@ -143,10 +147,10 @@ class DomainsController extends ApiController
         return $this->ok(
             'Domain create queued',
             [
-                'domain'         => $domain,
-                'status'         => 'accepted',
+                'domain' => $domain,
+                'status' => 'accepted',
                 'check_progress' => route('api.installations.index', ['domain' => $domain]),
-                'note'           => 'Poll the check_progress URL; the dashboard records a microweber_installations row once the plugin webhook fires (typically 30-60s after dispatch).',
+                'note' => 'Poll the check_progress URL; the dashboard records a microweber_installations row once the plugin webhook fires (typically 30-60s after dispatch).',
             ],
             202,
         );
@@ -158,33 +162,33 @@ class DomainsController extends ApiController
      * keys to install_type|db_driver|language|template so bogus keys
      * can't be injected.
      *
-     * @param array<string, string> $overrides
+     * @param  array<string, string>  $overrides
      */
     protected function writeOverrideFile(string $domain, array $overrides): void
     {
-        $dir = '/tmp/mw-virtualmin-overrides';
-        if (!is_dir($dir)) {
-            @mkdir($dir, 0755, true);
+        $dir = (string) config('virtualmin.api_override_dir', '/tmp/mw-virtualmin-overrides');
+        if (! is_dir($dir) && ! mkdir($dir, 0755, true) && ! is_dir($dir)) {
+            throw new \RuntimeException("Failed to create Virtualmin override directory: {$dir}");
         }
         // Escape $domain defensively — validator already restricts it
         // to [a-z0-9.\-]+ but belt-and-braces.
         $safe = preg_replace('/[^a-z0-9.\-]/i', '', $domain);
         $lines = [];
         foreach ($overrides as $k => $v) {
-            $lines[] = $k . '=' . $v;
+            $lines[] = $k.'='.$v;
         }
-        @file_put_contents(
-            $dir . '/' . $safe . '.txt',
-            implode("\n", $lines) . "\n",
-        );
+        $bytes = file_put_contents($dir.'/'.$safe.'.txt', implode("\n", $lines)."\n");
+        if ($bytes === false) {
+            throw new \RuntimeException("Failed to write Virtualmin override file for {$domain}");
+        }
     }
 
     public function update(Request $request, string $domain): JsonResponse
     {
         $v = Validator::make($request->all(), [
             'description' => ['nullable', 'string', 'max:255'],
-            'plan'        => ['nullable', 'string', 'max:128'],
-            'password'    => ['nullable', 'string', 'min:8', 'max:255'],
+            'plan' => ['nullable', 'string', 'max:128'],
+            'password' => ['nullable', 'string', 'min:8', 'max:255'],
         ]);
         if ($v->fails()) {
             return $this->error('Validation failed', 422, ['errors' => $v->errors()->toArray()]);
@@ -193,16 +197,22 @@ class DomainsController extends ApiController
         try {
             $existing = $this->virtualmin->getDomain($domain);
         } catch (\Throwable $e) {
-            return $this->error('Virtualmin CLI failed: ' . $e->getMessage(), 502);
+            return $this->error('Virtualmin CLI failed: '.$e->getMessage(), 502);
         }
-        if (!$existing) {
+        if (! $existing) {
             return $this->error('Domain not found', 404);
         }
 
         $changes = [];
-        if ($desc = $request->input('description')) { $changes['desc']  = $desc; }
-        if ($plan = $request->input('plan'))        { $changes['plan']  = $plan; }
-        if ($pass = $request->input('password'))    { $changes['pass']  = $pass; }
+        if ($desc = $request->input('description')) {
+            $changes['desc'] = $desc;
+        }
+        if ($plan = $request->input('plan')) {
+            $changes['plan'] = $plan;
+        }
+        if ($pass = $request->input('password')) {
+            $changes['pass'] = $pass;
+        }
 
         if ($changes === []) {
             return $this->error('No changes provided (allowed: description, plan, password)', 400);
@@ -211,7 +221,7 @@ class DomainsController extends ApiController
         try {
             $result = $this->virtualmin->modifyDomain($domain, $changes);
         } catch (\Throwable $e) {
-            return $this->error('Virtualmin CLI failed: ' . $e->getMessage(), 502);
+            return $this->error('Virtualmin CLI failed: '.$e->getMessage(), 502);
         }
 
         if (($result['status'] ?? 'error') !== 'success') {
@@ -220,13 +230,18 @@ class DomainsController extends ApiController
             // empty. Empty-string ?? returns the empty string, not the
             // fallback — so coalesce on truthiness instead of null-ish.
             $msg = trim((string) ($result['error'] ?? ''));
-            if ($msg === '') { $msg = trim((string) ($result['output'] ?? '')); }
-            if ($msg === '') { $msg = 'unknown'; }
-            return $this->error('Domain modify failed: ' . $msg, 502, ['result' => $result]);
+            if ($msg === '') {
+                $msg = trim((string) ($result['output'] ?? ''));
+            }
+            if ($msg === '') {
+                $msg = 'unknown';
+            }
+
+            return $this->error('Domain modify failed: '.$msg, 502, ['result' => $result]);
         }
 
         return $this->ok('Domain modified', [
-            'domain'  => $domain,
+            'domain' => $domain,
             'changed' => array_keys($changes),
         ]);
     }
@@ -250,9 +265,9 @@ class DomainsController extends ApiController
         try {
             $existing = $this->virtualmin->getDomain($domain);
         } catch (\Throwable $e) {
-            return $this->error('Virtualmin CLI failed: ' . $e->getMessage(), 502);
+            return $this->error('Virtualmin CLI failed: '.$e->getMessage(), 502);
         }
-        if (!$existing) {
+        if (! $existing) {
             return $this->error('Domain not found', 404);
         }
 
@@ -261,12 +276,12 @@ class DomainsController extends ApiController
                 ? $this->virtualmin->disableDomain($domain, $why)
                 : $this->virtualmin->enableDomain($domain);
         } catch (\Throwable $e) {
-            return $this->error('Virtualmin CLI failed: ' . $e->getMessage(), 502);
+            return $this->error('Virtualmin CLI failed: '.$e->getMessage(), 502);
         }
 
         if (($result['status'] ?? 'error') !== 'success') {
             return $this->error(
-                "Domain {$action} failed: " . (string) ($result['error'] ?? $result['output'] ?? 'unknown'),
+                "Domain {$action} failed: ".(string) ($result['error'] ?? $result['output'] ?? 'unknown'),
                 502,
                 ['result' => $result],
             );
@@ -282,7 +297,7 @@ class DomainsController extends ApiController
     protected function removeOverrideFile(string $domain): void
     {
         $safe = preg_replace('/[^a-z0-9.\-]/i', '', $domain);
-        $path = '/tmp/mw-virtualmin-overrides/' . $safe . '.txt';
+        $path = (string) config('virtualmin.api_override_dir', '/tmp/mw-virtualmin-overrides').'/'.$safe.'.txt';
         if (is_file($path)) {
             @unlink($path);
         }
@@ -293,23 +308,23 @@ class DomainsController extends ApiController
         try {
             $existing = $this->virtualmin->getDomain($domain);
         } catch (\Throwable $e) {
-            return $this->error('Virtualmin CLI failed: ' . $e->getMessage(), 502);
+            return $this->error('Virtualmin CLI failed: '.$e->getMessage(), 502);
         }
 
-        if (!$existing) {
+        if (! $existing) {
             return $this->error('Domain not found', 404);
         }
 
         try {
             $result = $this->virtualmin->deleteDomain($domain);
         } catch (\Throwable $e) {
-            return $this->error('Virtualmin CLI failed: ' . $e->getMessage(), 502);
+            return $this->error('Virtualmin CLI failed: '.$e->getMessage(), 502);
         }
 
         $status = (string) ($result['status'] ?? 'error');
         if ($status !== 'success') {
             return $this->error(
-                'Domain delete failed: ' . (string) ($result['error'] ?? $result['output'] ?? 'unknown'),
+                'Domain delete failed: '.(string) ($result['error'] ?? $result['output'] ?? 'unknown'),
                 502,
                 ['result' => $result],
             );

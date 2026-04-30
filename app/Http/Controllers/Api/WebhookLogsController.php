@@ -37,12 +37,12 @@ class WebhookLogsController extends ApiController
         $rows = $query->paginate($perPage);
 
         return $this->ok('Webhook logs', [
-            'logs'       => $rows->items(),
+            'logs' => $rows->items(),
             'pagination' => [
-                'total'        => $rows->total(),
-                'per_page'     => $rows->perPage(),
+                'total' => $rows->total(),
+                'per_page' => $rows->perPage(),
                 'current_page' => $rows->currentPage(),
-                'last_page'    => $rows->lastPage(),
+                'last_page' => $rows->lastPage(),
             ],
         ]);
     }

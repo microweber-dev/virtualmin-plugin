@@ -7,6 +7,7 @@ namespace Tests\Feature;
 use App\Models\VirtualminWebhookLog;
 use App\Services\MicroweberInstallationService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Testing\TestResponse;
 use Mockery;
 use Mockery\MockInterface;
 use RuntimeException;
@@ -39,10 +40,10 @@ class VirtualminWebhookAuditLogTest extends TestCase
         parent::setUp();
 
         config([
-            'virtualmin.webhook_path'        => '/api/virtualmin/webhook',
-            'virtualmin.webhook_key'         => self::SECRET,
+            'virtualmin.webhook_path' => '/api/virtualmin/webhook',
+            'virtualmin.webhook_key' => self::SECRET,
             'virtualmin.webhook_allowed_ips' => ['127.0.0.1', '::1'],
-            'virtualmin.webhook_max_skew'    => 300,
+            'virtualmin.webhook_max_skew' => 300,
         ]);
     }
 
@@ -50,16 +51,16 @@ class VirtualminWebhookAuditLogTest extends TestCase
     protected function signedRequest(array $payload): array
     {
         $timestamp = time();
-        $body      = json_encode($payload, JSON_THROW_ON_ERROR);
-        $sig       = hash_hmac('sha256', $timestamp . '.' . $body, self::SECRET);
+        $body = json_encode($payload, JSON_THROW_ON_ERROR);
+        $sig = hash_hmac('sha256', $timestamp.'.'.$body, self::SECRET);
 
         return [
-            'body'    => $body,
+            'body' => $body,
             'headers' => [
-                'Content-Type'        => 'application/json',
+                'Content-Type' => 'application/json',
                 'X-Webhook-Timestamp' => (string) $timestamp,
-                'X-Webhook-Signature' => 'sha256=' . $sig,
-                'X-Webhook-Key'       => self::SECRET,
+                'X-Webhook-Signature' => 'sha256='.$sig,
+                'X-Webhook-Key' => self::SECRET,
             ],
         ];
     }
@@ -69,12 +70,12 @@ class VirtualminWebhookAuditLogTest extends TestCase
         return $this->mock(MicroweberInstallationService::class);
     }
 
-    protected function postWebhook(array $headers, string $body): \Illuminate\Testing\TestResponse
+    protected function postWebhook(array $headers, string $body): TestResponse
     {
         return $this->call(
-            method:  'POST',
-            uri:     '/api/virtualmin/webhook',
-            server:  $this->transformHeadersToServerVars($headers),
+            method: 'POST',
+            uri: '/api/virtualmin/webhook',
+            server: $this->transformHeadersToServerVars($headers),
             content: $body,
         );
     }
@@ -106,7 +107,7 @@ class VirtualminWebhookAuditLogTest extends TestCase
 
         $row = VirtualminWebhookLog::first();
         $this->assertSame(VirtualminWebhookLog::STATUS_REJECTED, $row->status);
-        $this->assertSame('signature_mismatch',                 $row->error);
+        $this->assertSame('signature_mismatch', $row->error);
     }
 
     public function test_missing_required_fields_writes_a_rejected_row(): void
@@ -117,8 +118,8 @@ class VirtualminWebhookAuditLogTest extends TestCase
         $this->postWebhook($signed['headers'], $signed['body'])->assertStatus(422);
 
         $row = VirtualminWebhookLog::first();
-        $this->assertSame(VirtualminWebhookLog::STATUS_REJECTED,  $row->status);
-        $this->assertSame('missing_required_fields',              $row->error);
+        $this->assertSame(VirtualminWebhookLog::STATUS_REJECTED, $row->status);
+        $this->assertSame('missing_required_fields', $row->error);
     }
 
     public function test_happy_path_transitions_received_to_processed_in_one_row(): void
@@ -127,10 +128,10 @@ class VirtualminWebhookAuditLogTest extends TestCase
             ->with('a.test', 'auser', '/home/auser', Mockery::any());
 
         $signed = $this->signedRequest([
-            'event'  => 'installed',
+            'event' => 'installed',
             'domain' => 'a.test',
-            'user'   => 'auser',
-            'home'   => '/home/auser',
+            'user' => 'auser',
+            'home' => '/home/auser',
         ]);
 
         $this->postWebhook($signed['headers'], $signed['body'])->assertOk();
@@ -140,8 +141,8 @@ class VirtualminWebhookAuditLogTest extends TestCase
         $row = VirtualminWebhookLog::first();
         $this->assertSame(VirtualminWebhookLog::STATUS_PROCESSED, $row->status);
         $this->assertNull($row->error);
-        $this->assertSame('auser',         $row->user);
-        $this->assertSame('/home/auser',   $row->home);
+        $this->assertSame('auser', $row->user);
+        $this->assertSame('/home/auser', $row->home);
     }
 
     public function test_handler_exception_transitions_received_to_failed_with_message(): void

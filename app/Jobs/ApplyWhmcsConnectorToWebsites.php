@@ -40,7 +40,8 @@ class ApplyWhmcsConnectorToWebsites implements ShouldQueue
     use Queueable;
     use SerializesModels;
 
-    public int $tries   = 1;
+    public int $tries = 1;
+
     public int $timeout = 600;
 
     public const SETTING_KEY = 'microweber.whmcs_url';
@@ -50,6 +51,7 @@ class ApplyWhmcsConnectorToWebsites implements ShouldQueue
         $url = trim((string) (Setting::get(self::SETTING_KEY, '') ?? ''));
         if ($url === '') {
             Log::info('ApplyWhmcsConnectorToWebsites: no WHMCS URL set; nothing to apply');
+
             return;
         }
 
@@ -59,13 +61,14 @@ class ApplyWhmcsConnectorToWebsites implements ShouldQueue
 
         $applied = 0;
         $skipped = 0;
-        $failed  = 0;
+        $failed = 0;
 
         foreach ($installs as $install) {
             $installPath = (string) $install->installation_path;
-            if (!is_dir($installPath)) {
+            if (! is_dir($installPath)) {
                 Log::warning("ApplyWhmcsConnectorToWebsites: skipping {$install->domain_name} — install path missing: {$installPath}");
                 $skipped++;
+
                 continue;
             }
 
@@ -77,7 +80,7 @@ class ApplyWhmcsConnectorToWebsites implements ShouldQueue
                 $connector->applySettingsToPath();
                 $applied++;
             } catch (Throwable $e) {
-                Log::warning("ApplyWhmcsConnectorToWebsites: {$install->domain_name} failed: " . $e->getMessage());
+                Log::warning("ApplyWhmcsConnectorToWebsites: {$install->domain_name} failed: ".$e->getMessage());
                 $failed++;
             }
         }
@@ -88,6 +91,6 @@ class ApplyWhmcsConnectorToWebsites implements ShouldQueue
     /** Factory seam — subclass and override in tests. */
     protected function makeConnector(): MicroweberWhmcsConnector
     {
-        return new MicroweberWhmcsConnector();
+        return new MicroweberWhmcsConnector;
     }
 }

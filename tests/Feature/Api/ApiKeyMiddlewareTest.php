@@ -57,7 +57,7 @@ class ApiKeyMiddlewareTest extends TestCase
         ApiKey::create([
             'name' => 'strict', 'api_key' => 'k', 'api_secret' => 's',
             'enable_whitelisted_ips' => true,
-            'whitelisted_ips'        => '203.0.113.10, 203.0.113.11',
+            'whitelisted_ips' => '203.0.113.10, 203.0.113.11',
         ]);
 
         // TestCase::getJson uses 127.0.0.1 by default — not in the list.
@@ -71,7 +71,7 @@ class ApiKeyMiddlewareTest extends TestCase
         ApiKey::create([
             'name' => 'strict', 'api_key' => 'k', 'api_secret' => 's',
             'enable_whitelisted_ips' => true,
-            'whitelisted_ips'        => '127.0.0.1',
+            'whitelisted_ips' => '127.0.0.1',
         ]);
 
         $this->withHeaders(['X-Api-Key' => 'k', 'X-Api-Secret' => 's'])

@@ -55,24 +55,24 @@ Route::get('/health', [HealthController::class, 'index'])->name('api.health');
 Route::middleware(ApiKeyMiddleware::class)->group(function () {
     // Microweber installations — read-only reflection of the local DB.
     // Writes belong to the Virtualmin plugin, not this API.
-    Route::get('/installations',       [InstallationsController::class, 'index'])->name('api.installations.index');
-    Route::get('/installations/{id}',  [InstallationsController::class, 'show'])->whereNumber('id')->name('api.installations.show');
+    Route::get('/installations', [InstallationsController::class, 'index'])->name('api.installations.index');
+    Route::get('/installations/{id}', [InstallationsController::class, 'show'])->whereNumber('id')->name('api.installations.show');
 
     // Virtualmin domains — read + write via the CLI service. Mirrors
     // PhyrePanel's hosting-subscription CRUD surface so external
     // tooling can provision MW sites over HTTP. POST defaults to
     // `with_microweber=true` so the plugin's `feature_setup` runs
     // install-microweber.sh + auto-fcgid + dashboard webhook in turn.
-    Route::get   ('/domains',                  [DomainsController::class, 'index'  ])->name('api.domains.index');
-    Route::post  ('/domains',                  [DomainsController::class, 'store'  ])->name('api.domains.store');
-    Route::get   ('/domains/{domain}',         [DomainsController::class, 'show'   ])->where('domain', '[A-Za-z0-9.\-]+')->name('api.domains.show');
-    Route::patch ('/domains/{domain}',         [DomainsController::class, 'update' ])->where('domain', '[A-Za-z0-9.\-]+')->name('api.domains.update');
-    Route::post  ('/domains/{domain}/disable', [DomainsController::class, 'disable'])->where('domain', '[A-Za-z0-9.\-]+')->name('api.domains.disable');
-    Route::post  ('/domains/{domain}/enable',  [DomainsController::class, 'enable' ])->where('domain', '[A-Za-z0-9.\-]+')->name('api.domains.enable');
-    Route::delete('/domains/{domain}',         [DomainsController::class, 'destroy'])->where('domain', '[A-Za-z0-9.\-]+')->name('api.domains.destroy');
+    Route::get('/domains', [DomainsController::class, 'index'])->name('api.domains.index');
+    Route::post('/domains', [DomainsController::class, 'store'])->name('api.domains.store');
+    Route::get('/domains/{domain}', [DomainsController::class, 'show'])->where('domain', '[A-Za-z0-9.\-]+')->name('api.domains.show');
+    Route::patch('/domains/{domain}', [DomainsController::class, 'update'])->where('domain', '[A-Za-z0-9.\-]+')->name('api.domains.update');
+    Route::post('/domains/{domain}/disable', [DomainsController::class, 'disable'])->where('domain', '[A-Za-z0-9.\-]+')->name('api.domains.disable');
+    Route::post('/domains/{domain}/enable', [DomainsController::class, 'enable'])->where('domain', '[A-Za-z0-9.\-]+')->name('api.domains.enable');
+    Route::delete('/domains/{domain}', [DomainsController::class, 'destroy'])->where('domain', '[A-Za-z0-9.\-]+')->name('api.domains.destroy');
 
     // Webhook audit log tail — for ops tooling.
-    Route::get('/webhook-logs',        [WebhookLogsController::class, 'index'])->name('api.webhook-logs.index');
+    Route::get('/webhook-logs', [WebhookLogsController::class, 'index'])->name('api.webhook-logs.index');
 
     // Microweber operator-facing config — same source of truth as the
     // Filament pages added in phy01 / phy02 / phy03 / 0431a4. POSTing
@@ -80,12 +80,12 @@ Route::middleware(ApiKeyMiddleware::class)->group(function () {
     // for whitelabel) AND dispatches the relevant fan-out job, so an
     // external CI/CD or customer-portal can drive the cluster without
     // going through Filament.
-    Route::get ('/microweber/settings',   [MicroweberSettingsController::class, 'showSettings'  ])->name('api.microweber.settings.show');
-    Route::post('/microweber/settings',   [MicroweberSettingsController::class, 'updateSettings'])->name('api.microweber.settings.update');
-    Route::get ('/microweber/whitelabel', [MicroweberSettingsController::class, 'showWhitelabel'])->name('api.microweber.whitelabel.show');
+    Route::get('/microweber/settings', [MicroweberSettingsController::class, 'showSettings'])->name('api.microweber.settings.show');
+    Route::post('/microweber/settings', [MicroweberSettingsController::class, 'updateSettings'])->name('api.microweber.settings.update');
+    Route::get('/microweber/whitelabel', [MicroweberSettingsController::class, 'showWhitelabel'])->name('api.microweber.whitelabel.show');
     Route::post('/microweber/whitelabel', [MicroweberSettingsController::class, 'updateWhitelabel'])->name('api.microweber.whitelabel.update');
-    Route::get ('/microweber/env-vars',   [MicroweberSettingsController::class, 'showEnvVars'  ])->name('api.microweber.env-vars.show');
-    Route::post('/microweber/env-vars',   [MicroweberSettingsController::class, 'updateEnvVars'])->name('api.microweber.env-vars.update');
-    Route::get ('/microweber/whmcs-connector', [MicroweberSettingsController::class, 'showWhmcsConnector'  ])->name('api.microweber.whmcs-connector.show');
+    Route::get('/microweber/env-vars', [MicroweberSettingsController::class, 'showEnvVars'])->name('api.microweber.env-vars.show');
+    Route::post('/microweber/env-vars', [MicroweberSettingsController::class, 'updateEnvVars'])->name('api.microweber.env-vars.update');
+    Route::get('/microweber/whmcs-connector', [MicroweberSettingsController::class, 'showWhmcsConnector'])->name('api.microweber.whmcs-connector.show');
     Route::post('/microweber/whmcs-connector', [MicroweberSettingsController::class, 'updateWhmcsConnector'])->name('api.microweber.whmcs-connector.update');
 });

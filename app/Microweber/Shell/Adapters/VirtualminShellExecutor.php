@@ -43,7 +43,7 @@ class VirtualminShellExecutor implements IShellExecutor
     /**
      * Run `$file` directly with the provided positional arguments.
      *
-     * @param array<int, string> $args
+     * @param  array<int, string>  $args
      * @return array{output: string, error: string, exit_code: int}
      */
     public function executeFile(string $file, array $args): mixed
@@ -59,8 +59,8 @@ class VirtualminShellExecutor implements IShellExecutor
      * shared-server-scripts contract but is typically empty — callers
      * already embed every argument into `$command`.
      *
-     * @param array<int, string> $command
-     * @param array<int, string> $args
+     * @param  array<int, string>  $command
+     * @param  array<int, string>  $args
      * @return array{output: string, error: string, exit_code: int}
      */
     public function executeCommand(array $command, $path, $args): mixed
@@ -78,7 +78,7 @@ class VirtualminShellExecutor implements IShellExecutor
      * Process facade with an argv array so values with spaces and
      * shell metacharacters are safe — no escapeshellarg round-tripping.
      *
-     * @param array<int, string> $argv
+     * @param  array<int, string>  $argv
      * @return array{output: string, error: string, exit_code: int}
      */
     protected function run(array $argv, ?string $cwd = null): array
@@ -96,16 +96,16 @@ class VirtualminShellExecutor implements IShellExecutor
 
         if ($result->failed()) {
             Log::warning('VirtualminShellExecutor non-zero exit', [
-                'argv'      => $argv,
-                'cwd'       => $cwd,
+                'argv' => $argv,
+                'cwd' => $cwd,
                 'exit_code' => $result->exitCode(),
-                'stderr'    => $result->errorOutput(),
+                'stderr' => $result->errorOutput(),
             ]);
         }
 
         return [
-            'output'    => $result->output(),
-            'error'     => $result->errorOutput(),
+            'output' => $result->output(),
+            'error' => $result->errorOutput(),
             'exit_code' => $result->exitCode() ?? -1,
         ];
     }

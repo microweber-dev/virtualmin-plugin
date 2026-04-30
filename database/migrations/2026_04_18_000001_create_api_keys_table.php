@@ -12,7 +12,8 @@ use Illuminate\Support\Facades\Schema;
  * optional comma-separated IP allowlist. Consumed by
  * `App\Http\Middleware\ApiKeyMiddleware`.
  */
-return new class extends Migration {
+return new class extends Migration
+{
     public function up(): void
     {
         Schema::create('api_keys', function (Blueprint $table) {

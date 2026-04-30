@@ -85,7 +85,7 @@ class AdminPanelProviderTest extends TestCase
         $user = User::factory()->create();
 
         $this->actingAs($user)
-             ->get('/admin')
-             ->assertSuccessful();   // Filament Dashboard page
+            ->get('/admin')
+            ->assertSuccessful();   // Filament Dashboard page
     }
 }

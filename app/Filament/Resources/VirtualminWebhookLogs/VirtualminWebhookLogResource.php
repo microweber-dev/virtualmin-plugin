@@ -23,9 +23,9 @@ class VirtualminWebhookLogResource extends Resource
 {
     protected static ?string $model = VirtualminWebhookLog::class;
 
-    protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-bell-alert';
+    protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-bell-alert';
 
-    protected static string | UnitEnum | null $navigationGroup = 'Microweber Management';
+    protected static string|UnitEnum|null $navigationGroup = 'Microweber Management';
 
     protected static ?string $navigationLabel = 'Webhook Log';
 

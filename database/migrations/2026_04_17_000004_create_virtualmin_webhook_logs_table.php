@@ -20,7 +20,8 @@ use Illuminate\Support\Facades\Schema;
  * observability. Dropping it would lose audit history but not break
  * any functional path.
  */
-return new class extends Migration {
+return new class extends Migration
+{
     public function up(): void
     {
         Schema::create('virtualmin_webhook_logs', function (Blueprint $table): void {

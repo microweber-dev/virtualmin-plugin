@@ -128,12 +128,12 @@ class MigrationTest extends TestCase
         // Insert a row with no status and verify the DB-side default
         // landed it in 'active' — the model relies on this.
         DB::table('microweber_installations')->insert([
-            'domain_name'       => 'defaultcheck.test',
-            'system_username'   => 'defaultcheck',
-            'home_directory'    => '/home/defaultcheck',
+            'domain_name' => 'defaultcheck.test',
+            'system_username' => 'defaultcheck',
+            'home_directory' => '/home/defaultcheck',
             'installation_path' => '/home/defaultcheck/microweber',
-            'created_at'        => now(),
-            'updated_at'        => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
         ]);
 
         $row = DB::table('microweber_installations')

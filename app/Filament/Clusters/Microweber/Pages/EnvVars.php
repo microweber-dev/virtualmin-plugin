@@ -44,9 +44,9 @@ class EnvVars extends Page implements HasForms
 {
     use InteractsWithForms;
 
-    protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-key';
+    protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-key';
 
-    protected static string | UnitEnum | null $navigationGroup = 'Microweber Management';
+    protected static string|UnitEnum|null $navigationGroup = 'Microweber Management';
 
     protected static ?string $navigationLabel = 'Global Env Vars';
 
@@ -96,6 +96,7 @@ class EnvVars extends Page implements HasForms
                 ->body('No KEY=VALUE pairs detected — installs will not be touched.')
                 ->warning()
                 ->send();
+
             return;
         }
 
@@ -103,7 +104,7 @@ class EnvVars extends Page implements HasForms
 
         Notification::make()
             ->title('Env vars saved')
-            ->body(count($parsed) . ' var(s) queued for apply across every install. Watch under Microweber → Queue Jobs.')
+            ->body(count($parsed).' var(s) queued for apply across every install. Watch under Microweber → Queue Jobs.')
             ->success()
             ->send();
     }

@@ -14,10 +14,10 @@ use Illuminate\Support\Facades\Route;
  * request without a build step.
  */
 Route::get('/', function () {
-    $sharedPath    = (string) config('virtualmin.shared_mw_path', '/usr/share/microweber/latest');
+    $sharedPath = (string) config('virtualmin.shared_mw_path', '/usr/share/microweber/latest');
     $sharedVersion = null;
     foreach (['version.txt', 'VERSION', 'src/version.txt'] as $candidate) {
-        $f = rtrim($sharedPath, '/') . '/' . $candidate;
+        $f = rtrim($sharedPath, '/').'/'.$candidate;
         if (is_file($f)) {
             $sharedVersion = trim((string) @file_get_contents($f));
             break;
@@ -33,14 +33,14 @@ Route::get('/', function () {
         $installCount = MicroweberInstallation::query()
             ->where('status', MicroweberInstallation::STATUS_ACTIVE)
             ->count();
-    } catch (\Throwable $e) {
+    } catch (Throwable $e) {
         // swallow — the landing page must never 500
     }
 
     return view('welcome', [
-        'installCount'  => $installCount,
-        'sharedPath'    => $sharedPath,
+        'installCount' => $installCount,
+        'sharedPath' => $sharedPath,
         'sharedVersion' => $sharedVersion,
-        'dashboardUrl'  => (string) config('virtualmin.dashboard_url', ''),
+        'dashboardUrl' => (string) config('virtualmin.dashboard_url', ''),
     ]);
 });

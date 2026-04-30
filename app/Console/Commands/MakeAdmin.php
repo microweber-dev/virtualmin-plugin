@@ -52,6 +52,7 @@ class MakeAdmin extends Command
         if ($email === '') {
             if (! $interactive) {
                 $this->error('--email is required in non-interactive mode');
+
                 return self::FAILURE;
             }
             $email = promptText('Email', required: true, validate: fn ($v) => filter_var($v, FILTER_VALIDATE_EMAIL) ? null : 'Must be a valid email');
@@ -74,7 +75,7 @@ class MakeAdmin extends Command
             ['name' => $name, 'password' => Hash::make($password)],
         );
 
-        $this->info(($user->wasRecentlyCreated ? 'Created' : 'Updated') . " admin: {$user->email} (id={$user->id})");
+        $this->info(($user->wasRecentlyCreated ? 'Created' : 'Updated')." admin: {$user->email} (id={$user->id})");
         if ($generated) {
             $this->line('');
             $this->warn("Generated password: {$password}");

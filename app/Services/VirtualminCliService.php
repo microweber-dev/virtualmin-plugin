@@ -46,7 +46,7 @@ class VirtualminCliService
      * stderr if the output is not valid JSON — some virtualmin versions
      * still emit plain text even with --json for certain operations.
      *
-     * @param array<string, string|bool|int|float> $params
+     * @param  array<string, string|bool|int|float>  $params
      * @return array<string, mixed>
      */
     protected function run(string $program, array $params = []): array
@@ -62,9 +62,9 @@ class VirtualminCliService
         }
 
         return [
-            'status'    => $result->successful() ? 'success' : 'error',
-            'output'    => $result->output(),
-            'error'     => $result->errorOutput(),
+            'status' => $result->successful() ? 'success' : 'error',
+            'output' => $result->output(),
+            'error' => $result->errorOutput(),
             'exit_code' => $result->exitCode(),
         ];
     }
@@ -75,7 +75,7 @@ class VirtualminCliService
      * `--home-only`) or whose JSON shape adds no value over the raw
      * text.
      *
-     * @param array<string, string|bool|int|float> $params
+     * @param  array<string, string|bool|int|float>  $params
      */
     protected function runRaw(string $program, array $params = []): string
     {
@@ -88,7 +88,7 @@ class VirtualminCliService
      * Actually invoke the CLI. Extracted so tests can mock the Process
      * facade on a single surface.
      *
-     * @param array<int, string> $args
+     * @param  array<int, string>  $args
      */
     protected function execute(array $args): ProcessResult
     {
@@ -96,13 +96,13 @@ class VirtualminCliService
         Log::debug("Virtualmin CLI: {$commandLine}");
 
         $timeout = (int) config('virtualmin.cli_timeout', 120);
-        $result  = Process::timeout($timeout)->run($commandLine);
+        $result = Process::timeout($timeout)->run($commandLine);
 
         if ($result->failed()) {
             Log::error("Virtualmin CLI failed: {$commandLine}", [
                 'exit_code' => $result->exitCode(),
-                'stderr'    => $result->errorOutput(),
-                'stdout'    => $result->output(),
+                'stderr' => $result->errorOutput(),
+                'stdout' => $result->output(),
             ]);
         }
 
@@ -115,12 +115,12 @@ class VirtualminCliService
      * value is passed through as a separate argv entry so Process
      * escapes it correctly.
      *
-     * @param array<string, string|bool|int|float> $params
+     * @param  array<string, string|bool|int|float>  $params
      * @return array<int, string>
      */
     protected function buildArgs(string $program, array $params): array
     {
-        $cli  = (string) config('virtualmin.cli_path', 'virtualmin');
+        $cli = (string) config('virtualmin.cli_path', 'virtualmin');
         $args = [$cli, $program];
 
         foreach ($params as $key => $value) {
@@ -132,10 +132,12 @@ class VirtualminCliService
                     $args[] = "--{$key}";
                     $args[] = (string) $v;
                 }
+
                 continue;
             }
             if ($value === '' || $value === true) {
                 $args[] = "--{$key}";
+
                 continue;
             }
             if ($value === false || $value === null) {
@@ -159,7 +161,7 @@ class VirtualminCliService
      */
     public function listDomains(): array
     {
-        $output  = $this->runRaw('list-domains', ['name-only' => true]);
+        $output = $this->runRaw('list-domains', ['name-only' => true]);
         $domains = array_filter(array_map('trim', explode("\n", $output)));
 
         return array_values($domains);
@@ -174,7 +176,7 @@ class VirtualminCliService
     public function getDomain(string $domain): ?array
     {
         $result = $this->run('list-domains', [
-            'domain'    => $domain,
+            'domain' => $domain,
             'multiline' => true,
         ]);
 
@@ -193,7 +195,7 @@ class VirtualminCliService
     public function getDomainUser(string $domain): ?string
     {
         $output = trim($this->runRaw('list-domains', [
-            'domain'    => $domain,
+            'domain' => $domain,
             'user-only' => true,
         ]));
 
@@ -203,7 +205,7 @@ class VirtualminCliService
     public function getDomainHome(string $domain): ?string
     {
         $output = trim($this->runRaw('list-domains', [
-            'domain'    => $domain,
+            'domain' => $domain,
             'home-only' => true,
         ]));
 
@@ -211,7 +213,7 @@ class VirtualminCliService
     }
 
     /**
-     * @param array<string, string|bool|int|float> $extra
+     * @param  array<string, string|bool|int|float>  $extra
      * @return array<string, mixed>
      */
     public function createDomain(string $domain, string $password, array $extra = []): array
@@ -223,10 +225,10 @@ class VirtualminCliService
         // the caller's audit log.
         $params = array_merge([
             'domain' => $domain,
-            'pass'   => $password,
-            'web'    => true,
-            'dns'    => true,
-            'unix'   => true,
+            'pass' => $password,
+            'web' => true,
+            'dns' => true,
+            'unix' => true,
         ], $extra);
 
         return $this->executeRawAsArray('create-domain', $params);
@@ -253,6 +255,7 @@ class VirtualminCliService
         if ($why !== null && $why !== '') {
             $params['why'] = $why;
         }
+
         return $this->executeRawAsArray('disable-domain', $params);
     }
 
@@ -271,12 +274,13 @@ class VirtualminCliService
      * a flat map of Virtualmin CLI flag names → values, e.g.
      * ['desc' => 'New description', 'pass' => 'NewPw!'].
      *
-     * @param array<string, string|bool|int|float> $changes
+     * @param  array<string, string|bool|int|float>  $changes
      * @return array<string, mixed>
      */
     public function modifyDomain(string $domain, array $changes): array
     {
         $params = array_merge(['domain' => $domain], $changes);
+
         return $this->executeRawAsArray('modify-domain', $params);
     }
 
@@ -286,16 +290,17 @@ class VirtualminCliService
      * uniform envelope instead of raw stdout. Status is success/error
      * based on exit code.
      *
-     * @param array<string, string|bool|int|float> $params
+     * @param  array<string, string|bool|int|float>  $params
      * @return array<string, mixed>
      */
     protected function executeRawAsArray(string $program, array $params): array
     {
         $result = $this->execute($this->buildArgs($program, $params));
+
         return [
-            'status'    => $result->successful() ? 'success' : 'error',
-            'output'    => $result->output(),
-            'error'     => $result->errorOutput(),
+            'status' => $result->successful() ? 'success' : 'error',
+            'output' => $result->output(),
+            'error' => $result->errorOutput(),
             'exit_code' => $result->exitCode(),
         ];
     }
@@ -311,8 +316,8 @@ class VirtualminCliService
     {
         return $this->run('create-database', [
             'domain' => $domain,
-            'name'   => $dbName,
-            'type'   => $type,
+            'name' => $dbName,
+            'type' => $type,
         ]);
     }
 
@@ -323,8 +328,8 @@ class VirtualminCliService
     {
         return $this->run('delete-database', [
             'domain' => $domain,
-            'name'   => $dbName,
-            'type'   => $type,
+            'name' => $dbName,
+            'type' => $type,
         ]);
     }
 
@@ -357,7 +362,7 @@ class VirtualminCliService
     public function getPhpVersion(string $domain): ?string
     {
         $info = $this->getDomain($domain);
-        if (!is_array($info)) {
+        if (! is_array($info)) {
             return null;
         }
         // list-domains --json returns { data: [ { values: {…} } ] }.
@@ -365,10 +370,11 @@ class VirtualminCliService
         // depending on caller patterns — handle both `data[0].values`
         // and a directly-passed `values` object.
         $values = $info['data'][0]['values'] ?? $info['values'] ?? $info;
-        $value  = $values['php_version'] ?? null;
+        $value = $values['php_version'] ?? null;
         if (is_array($value)) {
             $value = $value[0] ?? null;
         }
+
         return is_string($value) ? trim($value) : null;
     }
 
@@ -385,8 +391,8 @@ class VirtualminCliService
     public function setPhpVersion(string $domain, string $version, string $dir = '.'): array
     {
         return $this->executeRawAsArray('set-php-directory', [
-            'domain'  => $domain,
-            'dir'     => $dir,
+            'domain' => $domain,
+            'dir' => $dir,
             'version' => $version,
         ]);
     }
@@ -429,6 +435,7 @@ class VirtualminCliService
                 $versions[] = $m[1];
             }
         }
+
         return $versions;
     }
 
@@ -451,8 +458,8 @@ class VirtualminCliService
     public function generateDkimKey(string $domain): array
     {
         return $this->executeRawAsArray('modify-mail', [
-            'domain'             => $domain,
-            'generate-dkim-key'  => true,
+            'domain' => $domain,
+            'generate-dkim-key' => true,
         ]);
     }
 
@@ -469,6 +476,7 @@ class VirtualminCliService
         if ($sizeBits !== null) {
             $params['size'] = $sizeBits;
         }
+
         return $this->executeRawAsArray('set-dkim', $params);
     }
 
@@ -484,7 +492,7 @@ class VirtualminCliService
     {
         return $this->executeRawAsArray('modify-web', [
             'domain' => $domain,
-            'mode'   => $mode,
+            'mode' => $mode,
         ]);
     }
 
@@ -501,7 +509,7 @@ class VirtualminCliService
      *
      * Returns [] on parse failure or when `$names` is empty.
      *
-     * @param array<int, string> $names
+     * @param  array<int, string>  $names
      * @return array<string, string>
      */
     public function listPhpIni(string $domain, array $names, ?string $phpVersion = null): array
@@ -511,9 +519,9 @@ class VirtualminCliService
         }
 
         $params = [
-            'domain'    => $domain,
+            'domain' => $domain,
             'multiline' => true,
-            'ini-name'  => array_values($names),
+            'ini-name' => array_values($names),
         ];
         if ($phpVersion !== null) {
             $params['php-version'] = $phpVersion;
@@ -541,6 +549,7 @@ class VirtualminCliService
                 $out[$key] = $val;
             }
         }
+
         return $out;
     }
 
@@ -554,7 +563,7 @@ class VirtualminCliService
      * the values array is empty so callers get a fast fail before
      * the CLI runs.
      *
-     * @param array<string, string> $values  ini key → value
+     * @param  array<string, string>  $values  ini key → value
      * @return array<string, mixed>
      */
     public function setPhpIni(string $domain, array $values, ?string $phpVersion = null): array
@@ -564,8 +573,8 @@ class VirtualminCliService
         }
 
         $params = [
-            'domain'    => $domain,
-            'ini-name'  => array_keys($values),
+            'domain' => $domain,
+            'ini-name' => array_keys($values),
             'ini-value' => array_values($values),
         ];
         if ($phpVersion !== null) {
@@ -586,8 +595,8 @@ class VirtualminCliService
     {
         return $this->run('generate-letsencrypt-cert', [
             'domain' => $domain,
-            'renew'  => '2',
-            'web'    => true,
+            'renew' => '2',
+            'web' => true,
         ]);
     }
 
@@ -601,8 +610,8 @@ class VirtualminCliService
     public function backupDomain(string $domain, string $dest): array
     {
         return $this->run('backup-domain', [
-            'domain'       => $domain,
-            'dest'         => $dest,
+            'domain' => $domain,
+            'dest' => $dest,
             'all-features' => true,
         ]);
     }
@@ -613,8 +622,8 @@ class VirtualminCliService
     public function restoreDomain(string $domain, string $source): array
     {
         return $this->run('restore-domain', [
-            'domain'       => $domain,
-            'source'       => $source,
+            'domain' => $domain,
+            'source' => $source,
             'all-features' => true,
         ]);
     }
@@ -649,8 +658,8 @@ class VirtualminCliService
     public function enableFeature(string $domain, string $feature): array
     {
         return $this->run('enable-feature', [
-            'domain'  => $domain,
-            $feature  => true,
+            'domain' => $domain,
+            $feature => true,
         ]);
     }
 
@@ -660,8 +669,8 @@ class VirtualminCliService
     public function disableFeature(string $domain, string $feature): array
     {
         return $this->run('disable-feature', [
-            'domain'  => $domain,
-            $feature  => true,
+            'domain' => $domain,
+            $feature => true,
         ]);
     }
 }

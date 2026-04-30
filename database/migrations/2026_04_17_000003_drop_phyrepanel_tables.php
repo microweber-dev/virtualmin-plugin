@@ -17,7 +17,8 @@ use Illuminate\Support\Facades\Schema;
  * Each DROP is guarded by Schema::hasTable so the migration is safe
  * to re-run and safe on any subset of legacy state.
  */
-return new class extends Migration {
+return new class extends Migration
+{
     public function up(): void
     {
         // Ordered so FK-holding children are dropped before their parents.

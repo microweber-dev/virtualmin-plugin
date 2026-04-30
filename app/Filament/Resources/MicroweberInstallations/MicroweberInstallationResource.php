@@ -31,9 +31,9 @@ class MicroweberInstallationResource extends Resource
 {
     protected static ?string $model = MicroweberInstallation::class;
 
-    protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-server-stack';
+    protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-server-stack';
 
-    protected static string | UnitEnum | null $navigationGroup = 'Microweber Management';
+    protected static string|UnitEnum|null $navigationGroup = 'Microweber Management';
 
     protected static ?string $navigationLabel = 'Installations';
 

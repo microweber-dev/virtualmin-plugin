@@ -50,18 +50,18 @@ class ApiEndpointsTest extends TestCase
     public function test_installations_index_lists_rows(): void
     {
         MicroweberInstallation::create([
-            'domain_name'       => 'a.example.com',
-            'system_username'   => 'a',
-            'home_directory'    => '/home/a',
+            'domain_name' => 'a.example.com',
+            'system_username' => 'a',
+            'home_directory' => '/home/a',
             'installation_path' => '/home/a/microweber',
-            'status'            => 'active',
+            'status' => 'active',
         ]);
         MicroweberInstallation::create([
-            'domain_name'       => 'b.example.com',
-            'system_username'   => 'b',
-            'home_directory'    => '/home/b',
+            'domain_name' => 'b.example.com',
+            'system_username' => 'b',
+            'home_directory' => '/home/b',
             'installation_path' => '/home/b/microweber',
-            'status'            => 'active',
+            'status' => 'active',
         ]);
 
         $this->withHeaders($this->authHeaders)
@@ -178,26 +178,26 @@ class ApiEndpointsTest extends TestCase
             return $job->domain === 'new.example.com'
                 && $job->password === 'Strong123!'
                 && ($job->extra['virtualmin-microweber'] ?? null) === true
-                && ($job->extra['default-features']     ?? null) === true
-                && ($job->extra['mail']                 ?? null) === true
-                && ($job->extra['mysql']                ?? null) === true;
+                && ($job->extra['default-features'] ?? null) === true
+                && ($job->extra['mail'] ?? null) === true
+                && ($job->extra['mysql'] ?? null) === true;
         });
     }
 
     public function test_domains_store_writes_per_call_override_file(): void
     {
         Queue::fake();
-        $path = '/tmp/mw-virtualmin-overrides/tpl.example.com.txt';
+        $path = (string) config('virtualmin.api_override_dir').'/tpl.example.com.txt';
         @unlink($path);
 
         $this->withHeaders($this->authHeaders)
             ->postJson(route('api.domains.store'), [
-                'domain'       => 'tpl.example.com',
-                'password'     => 'Strong123!',
-                'template'     => 'business',
-                'language'     => 'bg',
+                'domain' => 'tpl.example.com',
+                'password' => 'Strong123!',
+                'template' => 'business',
+                'language' => 'bg',
                 'install_type' => 'standalone',
-                'db_driver'    => 'mysql',
+                'db_driver' => 'mysql',
             ])
             ->assertStatus(202);
 
@@ -273,8 +273,8 @@ class ApiEndpointsTest extends TestCase
             ->once()
             ->withArgs(function (string $d, array $changes) {
                 return $d === 'mod.example.com'
-                    && ($changes['desc']  ?? null) === 'New desc'
-                    && ($changes['plan']  ?? null) === 'microweber';
+                    && ($changes['desc'] ?? null) === 'New desc'
+                    && ($changes['plan'] ?? null) === 'microweber';
             })
             ->andReturn(['status' => 'success', 'output' => 'modified']);
         $this->app->instance(VirtualminCliService::class, $cli);
@@ -282,7 +282,7 @@ class ApiEndpointsTest extends TestCase
         $this->withHeaders($this->authHeaders)
             ->patchJson(route('api.domains.update', ['domain' => 'mod.example.com']), [
                 'description' => 'New desc',
-                'plan'        => 'microweber',
+                'plan' => 'microweber',
             ])
             ->assertOk()
             ->assertJsonPath('data.changed.0', 'desc')
@@ -299,9 +299,9 @@ class ApiEndpointsTest extends TestCase
         $cli = Mockery::mock(VirtualminCliService::class);
         $cli->shouldReceive('getDomain')->once()->andReturn(['domain' => 'mod.example.com']);
         $cli->shouldReceive('modifyDomain')->once()->andReturn([
-            'status'    => 'error',
-            'error'     => '',
-            'output'    => 'Description cannot contain the : character',
+            'status' => 'error',
+            'error' => '',
+            'output' => 'Description cannot contain the : character',
             'exit_code' => 1,
         ]);
         $this->app->instance(VirtualminCliService::class, $cli);
@@ -374,9 +374,9 @@ class ApiEndpointsTest extends TestCase
 
     public function test_domains_lifecycle_endpoints_require_auth(): void
     {
-        $this->patchJson(route('api.domains.update',  ['domain' => 'x.com']), ['description' => 'x'])->assertStatus(401);
-        $this->postJson( route('api.domains.disable', ['domain' => 'x.com']))->assertStatus(401);
-        $this->postJson( route('api.domains.enable',  ['domain' => 'x.com']))->assertStatus(401);
+        $this->patchJson(route('api.domains.update', ['domain' => 'x.com']), ['description' => 'x'])->assertStatus(401);
+        $this->postJson(route('api.domains.disable', ['domain' => 'x.com']))->assertStatus(401);
+        $this->postJson(route('api.domains.enable', ['domain' => 'x.com']))->assertStatus(401);
     }
 
     public function test_domains_destroy_calls_cli_and_returns_ok(): void
@@ -396,8 +396,9 @@ class ApiEndpointsTest extends TestCase
     public function test_domains_destroy_cleans_up_override_scratch_file(): void
     {
         $domain = 'cleanup.example.com';
-        $path   = '/tmp/mw-virtualmin-overrides/' . $domain . '.txt';
-        @mkdir('/tmp/mw-virtualmin-overrides', 0755, true);
+        $dir = (string) config('virtualmin.api_override_dir');
+        $path = $dir.'/'.$domain.'.txt';
+        @mkdir($dir, 0755, true);
         file_put_contents($path, "template=business\nlanguage=bg\n");
         $this->assertFileExists($path);
 

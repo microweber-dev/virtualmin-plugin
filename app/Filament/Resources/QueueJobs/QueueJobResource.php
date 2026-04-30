@@ -22,9 +22,9 @@ class QueueJobResource extends Resource
 {
     protected static ?string $model = QueueJob::class;
 
-    protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-queue-list';
+    protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-queue-list';
 
-    protected static string | UnitEnum | null $navigationGroup = 'Microweber Management';
+    protected static string|UnitEnum|null $navigationGroup = 'Microweber Management';
 
     protected static ?string $navigationLabel = 'Queue';
 
@@ -35,6 +35,7 @@ class QueueJobResource extends Resource
     public static function getNavigationBadge(): ?string
     {
         $count = QueueJob::count();
+
         return $count > 0 ? (string) $count : null;
     }
 

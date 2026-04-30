@@ -6,6 +6,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Carbon;
 
 /**
  * Eloquent model for the microweber_installations table.
@@ -23,12 +24,12 @@ use Illuminate\Database\Eloquent\Model;
  *   error    — installation attempt failed; the row is retained so
  *              the Filament list surface can flag it for a retry
  *
- * @property int         $id
- * @property string      $domain_name
- * @property string      $system_username
- * @property string      $home_directory
- * @property string      $status
- * @property string      $installation_path
+ * @property int $id
+ * @property string $domain_name
+ * @property string $system_username
+ * @property string $home_directory
+ * @property string $status
+ * @property string $installation_path
  * @property string|null $installation_type
  * @property string|null $app_version
  * @property string|null $template
@@ -43,8 +44,8 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $admin_username
  * @property string|null $admin_first_name
  * @property string|null $admin_last_name
- * @property \Illuminate\Support\Carbon|null $created_at
- * @property \Illuminate\Support\Carbon|null $updated_at
+ * @property Carbon|null $created_at
+ * @property Carbon|null $updated_at
  * @property-read string $public_path
  * @property-read string $storage_path
  * @property-read string $admin_url
@@ -53,11 +54,14 @@ use Illuminate\Database\Eloquent\Model;
  */
 class MicroweberInstallation extends Model
 {
-    public const STATUS_ACTIVE   = 'active';
-    public const STATUS_DISABLED = 'disabled';
-    public const STATUS_ERROR    = 'error';
+    public const STATUS_ACTIVE = 'active';
 
-    public const TYPE_SYMLINK    = 'symlink';
+    public const STATUS_DISABLED = 'disabled';
+
+    public const STATUS_ERROR = 'error';
+
+    public const TYPE_SYMLINK = 'symlink';
+
     public const TYPE_STANDALONE = 'standalone';
 
     protected $fillable = [
@@ -130,12 +134,12 @@ class MicroweberInstallation extends Model
 
     public function getPublicPathAttribute(): string
     {
-        return rtrim($this->installation_path ?? '', '/') . '/public';
+        return rtrim($this->installation_path ?? '', '/').'/public';
     }
 
     public function getStoragePathAttribute(): string
     {
-        return rtrim($this->installation_path ?? '', '/') . '/storage';
+        return rtrim($this->installation_path ?? '', '/').'/storage';
     }
 
     public function getAdminUrlAttribute(): string

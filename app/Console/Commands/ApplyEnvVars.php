@@ -45,17 +45,19 @@ class ApplyEnvVars extends Command
             $this->warn('Setting `microweber.env_vars` is empty — nothing to apply.');
             $this->line('Set vars via Microweber → Global Env Vars in the dashboard, or:');
             $this->line('  php artisan tinker --execute="App\\Models\\Setting::set(\'microweber.env_vars\', \"FOO=bar\")"');
+
             return self::SUCCESS;
         }
 
         if ($queue) {
             ApplyEnvVarsToWebsites::dispatch();
             $this->info('Dispatched ApplyEnvVarsToWebsites to the queue.');
+
             return self::SUCCESS;
         }
 
         $this->info('Applying env vars to every Microweber install (inline)…');
-        (new ApplyEnvVarsToWebsites())->handle();
+        (new ApplyEnvVarsToWebsites)->handle();
         $this->info('Done. Per-install outcomes + applied/skipped/failed totals are in the Laravel log.');
 
         return self::SUCCESS;

@@ -38,15 +38,16 @@ class CreateVirtualminDomainJob implements ShouldQueue
     use SerializesModels;
 
     public int $tries = 1;
+
     public int $timeout = 600;
 
     /**
-     * @param array<string, string|bool|int|float> $extra
+     * @param  array<string, string|bool|int|float>  $extra
      */
     public function __construct(
         public string $domain,
         public string $password,
-        public array  $extra = [],
+        public array $extra = [],
     ) {}
 
     public function handle(VirtualminCliService $virtualmin): void
@@ -58,7 +59,7 @@ class CreateVirtualminDomainJob implements ShouldQueue
         try {
             $result = $virtualmin->createDomain($this->domain, $this->password, $this->extra);
         } catch (Throwable $e) {
-            Log::error("CreateVirtualminDomainJob: virtualmin CLI threw for {$this->domain}: " . $e->getMessage());
+            Log::error("CreateVirtualminDomainJob: virtualmin CLI threw for {$this->domain}: ".$e->getMessage());
             throw $e;
         }
 
@@ -90,7 +91,7 @@ class CreateVirtualminDomainJob implements ShouldQueue
                 Log::warning("CreateVirtualminDomainJob: DKIM generate failed for {$this->domain}: {$dkimMsg}");
             }
         } catch (Throwable $e) {
-            Log::warning("CreateVirtualminDomainJob: DKIM generate threw for {$this->domain}: " . $e->getMessage());
+            Log::warning("CreateVirtualminDomainJob: DKIM generate threw for {$this->domain}: ".$e->getMessage());
         }
     }
 }

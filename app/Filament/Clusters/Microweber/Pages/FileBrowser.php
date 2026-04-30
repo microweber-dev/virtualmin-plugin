@@ -9,8 +9,8 @@ use App\Services\InstallationFileBrowser;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
-use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
 use Filament\Forms\Concerns\InteractsWithForms;
 use Filament\Forms\Contracts\HasForms;
 use Filament\Notifications\Notification;
@@ -46,9 +46,9 @@ class FileBrowser extends Page implements HasForms
 {
     use InteractsWithForms;
 
-    protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-folder-open';
+    protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-folder-open';
 
-    protected static string | UnitEnum | null $navigationGroup = 'Microweber Management';
+    protected static string|UnitEnum|null $navigationGroup = 'Microweber Management';
 
     protected static ?string $navigationLabel = 'File Browser';
 
@@ -93,9 +93,9 @@ class FileBrowser extends Page implements HasForms
         $this->refreshListing();
         $this->form->fill([
             'installation_id' => $this->installationId,
-            'current_dir'     => $this->currentDir,
-            'editing_file'    => $this->editingFile,
-            'contents'        => '',
+            'current_dir' => $this->currentDir,
+            'editing_file' => $this->editingFile,
+            'contents' => '',
         ]);
     }
 
@@ -104,6 +104,7 @@ class FileBrowser extends Page implements HasForms
         if ($this->installationId === null) {
             return null;
         }
+
         return MicroweberInstallation::find($this->installationId);
     }
 
@@ -113,6 +114,7 @@ class FileBrowser extends Page implements HasForms
         $install = $this->selectedInstallation();
         if ($install === null) {
             $this->rows = [];
+
             return;
         }
         try {
@@ -139,14 +141,14 @@ class FileBrowser extends Page implements HasForms
                     ->live()
                     ->afterStateUpdated(function ($state): void {
                         $this->installationId = $state === null ? null : (int) $state;
-                        $this->currentDir    = '';
-                        $this->editingFile   = null;
+                        $this->currentDir = '';
+                        $this->editingFile = null;
                         $this->refreshListing();
                         $this->form->fill([
                             'installation_id' => $this->installationId,
-                            'current_dir'     => $this->currentDir,
-                            'editing_file'    => null,
-                            'contents'        => '',
+                            'current_dir' => $this->currentDir,
+                            'editing_file' => null,
+                            'contents' => '',
                         ]);
                     }),
 
@@ -186,9 +188,9 @@ class FileBrowser extends Page implements HasForms
         $this->refreshListing();
         $this->form->fill([
             'installation_id' => $this->installationId,
-            'current_dir'     => $this->currentDir,
-            'editing_file'    => null,
-            'contents'        => '',
+            'current_dir' => $this->currentDir,
+            'editing_file' => null,
+            'contents' => '',
         ]);
     }
 
@@ -207,14 +209,15 @@ class FileBrowser extends Page implements HasForms
                 ->body($e->getMessage())
                 ->danger()
                 ->send();
+
             return;
         }
         $this->editingFile = $relativePath;
         $this->form->fill([
             'installation_id' => $this->installationId,
-            'current_dir'     => $this->currentDir,
-            'editing_file'    => $this->editingFile,
-            'contents'        => $contents,
+            'current_dir' => $this->currentDir,
+            'editing_file' => $this->editingFile,
+            'contents' => $contents,
         ]);
     }
 
@@ -223,9 +226,9 @@ class FileBrowser extends Page implements HasForms
         $this->editingFile = null;
         $this->form->fill([
             'installation_id' => $this->installationId,
-            'current_dir'     => $this->currentDir,
-            'editing_file'    => null,
-            'contents'        => '',
+            'current_dir' => $this->currentDir,
+            'editing_file' => null,
+            'contents' => '',
         ]);
     }
 
@@ -259,6 +262,7 @@ class FileBrowser extends Page implements HasForms
                             ->body($e->getMessage())
                             ->danger()
                             ->send();
+
                         return;
                     }
                     Notification::make()
@@ -289,7 +293,8 @@ class FileBrowser extends Page implements HasForms
         if ($segment === '') {
             return $base;
         }
-        return $base . '/' . $segment;
+
+        return $base.'/'.$segment;
     }
 
     /** Resolve the parent of a sandbox-relative path. '' for root. */
@@ -300,6 +305,7 @@ class FileBrowser extends Page implements HasForms
             return '';
         }
         $slash = strrpos($path, '/');
+
         return $slash === false ? '' : substr($path, 0, $slash);
     }
 }

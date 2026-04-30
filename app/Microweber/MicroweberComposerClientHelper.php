@@ -34,17 +34,19 @@ class MicroweberComposerClientHelper
     public function getComposerClientInstance(): ComposerClient
     {
         if ($this->composerClient === null) {
-            $this->composerClient = new ComposerClient();
+            $this->composerClient = new ComposerClient;
         }
+
         return $this->composerClient;
     }
 
     public function getMicroweberDownloaderInstance(): MicroweberDownloader
     {
         if ($this->downloader === null) {
-            $this->downloader = new MicroweberDownloader();
+            $this->downloader = new MicroweberDownloader;
             $this->downloader->setComposerClient($this->getComposerClientInstance());
         }
+
         return $this->downloader;
     }
 }

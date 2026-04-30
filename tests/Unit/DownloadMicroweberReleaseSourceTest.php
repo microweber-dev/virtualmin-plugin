@@ -38,14 +38,14 @@ class DownloadMicroweberReleaseSourceTest extends TestCase
     {
         Setting::set('microweber.release_source', DownloadMicroweber::RELEASE_DEV);
 
-        $job = new DownloadMicroweber();
+        $job = new DownloadMicroweber;
 
         $this->assertSame(DownloadMicroweber::RELEASE_DEV, $job->resolveReleaseSource());
     }
 
     public function test_falls_back_to_stable_when_setting_missing(): void
     {
-        $job = new DownloadMicroweber();
+        $job = new DownloadMicroweber;
 
         $this->assertSame(DownloadMicroweber::RELEASE_STABLE, $job->resolveReleaseSource());
     }
@@ -61,7 +61,7 @@ class DownloadMicroweberReleaseSourceTest extends TestCase
     {
         Setting::set('microweber.release_source', 'rogue-channel');
 
-        $job = new DownloadMicroweber();
+        $job = new DownloadMicroweber;
 
         $this->assertSame(DownloadMicroweber::RELEASE_STABLE, $job->resolveReleaseSource());
     }

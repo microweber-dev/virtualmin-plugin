@@ -39,8 +39,8 @@ class DomainsPageTest extends TestCase
 
         // Filament pages need an authenticated admin to render.
         $admin = User::create([
-            'name'     => 'admin',
-            'email'    => 'admin@test',
+            'name' => 'admin',
+            'email' => 'admin@test',
             'password' => bcrypt('secret'),
         ]);
         $this->actingAs($admin);
@@ -59,11 +59,11 @@ class DomainsPageTest extends TestCase
         $this->app->instance(VirtualminCliService::class, $cli);
 
         MicroweberInstallation::create([
-            'domain_name'       => 'a.test',
-            'system_username'   => 'a',
-            'home_directory'    => '/home/a',
+            'domain_name' => 'a.test',
+            'system_username' => 'a',
+            'home_directory' => '/home/a',
             'installation_path' => '/home/a/microweber',
-            'status'            => MicroweberInstallation::STATUS_ACTIVE,
+            'status' => MicroweberInstallation::STATUS_ACTIVE,
         ]);
 
         Livewire::test(Domains::class)
@@ -170,8 +170,8 @@ class DomainsPageTest extends TestCase
             ->set('editingDomain', 'edit.test')
             ->callAction('change', [
                 'description' => 'New description',
-                'plan'        => '',
-                'password'    => 'newpass123',
+                'plan' => '',
+                'password' => 'newpass123',
             ]);
 
         $this->addToAssertionCount(1);
@@ -190,8 +190,8 @@ class DomainsPageTest extends TestCase
             ->set('editingDomain', 'edit.test')
             ->callAction('change', [
                 'description' => '',
-                'plan'        => '',
-                'password'    => '',
+                'plan' => '',
+                'password' => '',
             ]);
 
         $this->addToAssertionCount(1);
@@ -206,7 +206,7 @@ class DomainsPageTest extends TestCase
             ->once()
             ->andReturn([
                 'status' => 'error',
-                'error'  => '',
+                'error' => '',
                 'output' => 'Description cannot contain the : character',
                 'exit_code' => 1,
             ]);
@@ -216,8 +216,8 @@ class DomainsPageTest extends TestCase
             ->set('editingDomain', 'edit.test')
             ->callAction('change', [
                 'description' => 'has: a colon',
-                'plan'        => '',
-                'password'    => '',
+                'plan' => '',
+                'password' => '',
             ]);
 
         $this->addToAssertionCount(1);
@@ -237,8 +237,8 @@ class DomainsPageTest extends TestCase
 
         Livewire::test(Domains::class)
             ->callAction('create', [
-                'domain'      => 'new.test',
-                'password'    => 'sekret123',
+                'domain' => 'new.test',
+                'password' => 'sekret123',
                 'description' => 'New customer',
             ]);
 

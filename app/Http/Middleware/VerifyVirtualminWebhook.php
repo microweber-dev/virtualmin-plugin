@@ -45,8 +45,8 @@ class VerifyVirtualminWebhook
     {
         // 1. IP allowlist
         $allowed = (array) config('virtualmin.webhook_allowed_ips', []);
-        $ip      = $request->ip();
-        if ($allowed !== [] && $ip !== null && !in_array($ip, $allowed, true)) {
+        $ip = $request->ip();
+        if ($allowed !== [] && $ip !== null && ! in_array($ip, $allowed, true)) {
             return $this->reject($request, 'ip_not_allowed', ['ip' => $ip]);
         }
 
@@ -62,21 +62,21 @@ class VerifyVirtualminWebhook
         // 2. Shared-secret header (kept for compatibility with older
         //    plugin builds before the HMAC header shipped).
         $providedKey = (string) $request->header('X-Webhook-Key', '');
-        if ($providedKey !== '' && !hash_equals($secret, $providedKey)) {
+        if ($providedKey !== '' && ! hash_equals($secret, $providedKey)) {
             return $this->reject($request, 'webhook_key_mismatch');
         }
 
         // 3. Timestamp skew
         $timestamp = (string) $request->header('X-Webhook-Timestamp', '');
-        if ($timestamp === '' || !ctype_digit($timestamp)) {
+        if ($timestamp === '' || ! ctype_digit($timestamp)) {
             return $this->reject($request, 'timestamp_missing_or_invalid');
         }
 
         $maxSkew = (int) config('virtualmin.webhook_max_skew', 300);
-        $skew    = abs(time() - (int) $timestamp);
+        $skew = abs(time() - (int) $timestamp);
         if ($skew > $maxSkew) {
             return $this->reject($request, 'timestamp_skew_exceeded', [
-                'skew'     => $skew,
+                'skew' => $skew,
                 'max_skew' => $maxSkew,
             ]);
         }
@@ -87,14 +87,14 @@ class VerifyVirtualminWebhook
             return $this->reject($request, 'signature_missing');
         }
 
-        if (!str_starts_with($signatureHeader, 'sha256=')) {
+        if (! str_starts_with($signatureHeader, 'sha256=')) {
             return $this->reject($request, 'signature_algorithm_unsupported');
         }
 
         $provided = substr($signatureHeader, strlen('sha256='));
-        $expected = hash_hmac('sha256', $timestamp . '.' . $request->getContent(), $secret);
+        $expected = hash_hmac('sha256', $timestamp.'.'.$request->getContent(), $secret);
 
-        if (!hash_equals($expected, $provided)) {
+        if (! hash_equals($expected, $provided)) {
             return $this->reject($request, 'signature_mismatch');
         }
 
@@ -102,13 +102,13 @@ class VerifyVirtualminWebhook
     }
 
     /**
-     * @param array<string, mixed> $extra
+     * @param  array<string, mixed>  $extra
      */
     protected function reject(Request $request, string $reason, array $extra = []): JsonResponse
     {
         Log::warning("Virtualmin webhook rejected: {$reason}", array_merge([
-            'ip'    => $request->ip(),
-            'path'  => $request->path(),
+            'ip' => $request->ip(),
+            'path' => $request->path(),
             'event' => $request->input('event'),
         ], $extra));
 
@@ -119,19 +119,19 @@ class VerifyVirtualminWebhook
         try {
             $payload = $request->json()->all() ?: $request->all();
             VirtualminWebhookLog::create([
-                'event'     => (string) ($request->input('event') ?? ''),
-                'domain'    => (string) ($request->input('domain') ?? ''),
-                'user'      => $request->input('user'),
-                'home'      => $request->input('home'),
+                'event' => (string) ($request->input('event') ?? ''),
+                'domain' => (string) ($request->input('domain') ?? ''),
+                'user' => $request->input('user'),
+                'home' => $request->input('home'),
                 'source_ip' => $request->ip(),
-                'payload'   => $payload,
-                'status'    => VirtualminWebhookLog::STATUS_REJECTED,
-                'error'     => $reason,
+                'payload' => $payload,
+                'status' => VirtualminWebhookLog::STATUS_REJECTED,
+                'error' => $reason,
             ]);
         } catch (Throwable $e) {
             // Audit logging is best-effort — never let it mask the real
             // rejection. The Log::warning above is the source of truth.
-            Log::warning('Failed to persist webhook rejection to audit log: ' . $e->getMessage());
+            Log::warning('Failed to persist webhook rejection to audit log: '.$e->getMessage());
         }
 
         return response()->json(

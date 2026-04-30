@@ -28,10 +28,13 @@ use Illuminate\Database\Eloquent\Model;
  */
 class VirtualminWebhookLog extends Model
 {
-    public const STATUS_RECEIVED  = 'received';
+    public const STATUS_RECEIVED = 'received';
+
     public const STATUS_PROCESSED = 'processed';
-    public const STATUS_REJECTED  = 'rejected';
-    public const STATUS_FAILED    = 'failed';
+
+    public const STATUS_REJECTED = 'rejected';
+
+    public const STATUS_FAILED = 'failed';
 
     protected $fillable = [
         'event',

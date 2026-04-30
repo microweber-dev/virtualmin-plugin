@@ -16,7 +16,7 @@ declare(strict_types=1);
  */
 
 namespace MicroweberPackages\SharedServerScripts\Shell\Adapters {
-    if (!interface_exists(IShellExecutor::class)) {
+    if (! interface_exists(IShellExecutor::class)) {
         interface IShellExecutor
         {
             public function executeFile(string $file, array $args): mixed;
@@ -37,10 +37,11 @@ namespace {
      * Tests control the return value via
      * $GLOBALS['__mw_setting_store'][$key].
      */
-    if (!function_exists('setting')) {
+    if (! function_exists('setting')) {
         function setting(string $key, $default = null)
         {
             $store = $GLOBALS['__mw_setting_store'] ?? [];
+
             return $store[$key] ?? $default;
         }
     }

@@ -33,13 +33,14 @@ class SetSetting extends Command
 
     public function handle(): int
     {
-        $key    = (string) $this->argument('key');
-        $value  = $this->argument('value');
+        $key = (string) $this->argument('key');
+        $value = $this->argument('value');
         $delete = (bool) $this->option('delete');
 
         if ($delete) {
             $deleted = Setting::query()->where('key', $key)->delete();
             $this->info("Deleted {$deleted} row(s) for key '{$key}'.");
+
             return self::SUCCESS;
         }
 
@@ -50,6 +51,7 @@ class SetSetting extends Command
             } else {
                 $this->line($current);
             }
+
             return self::SUCCESS;
         }
 

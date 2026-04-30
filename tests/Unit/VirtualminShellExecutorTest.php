@@ -31,7 +31,7 @@ class VirtualminShellExecutorTest extends TestCase
 
     public function test_executor_implements_shared_server_scripts_interface(): void
     {
-        $this->assertInstanceOf(IShellExecutor::class, new VirtualminShellExecutor());
+        $this->assertInstanceOf(IShellExecutor::class, new VirtualminShellExecutor);
     }
 
     public function test_execute_file_runs_argv_and_returns_envelope(): void
@@ -44,7 +44,7 @@ class VirtualminShellExecutorTest extends TestCase
             ),
         ]);
 
-        $result = (new VirtualminShellExecutor())->executeFile('/usr/bin/echo', ['hello']);
+        $result = (new VirtualminShellExecutor)->executeFile('/usr/bin/echo', ['hello']);
 
         $this->assertSame(0, $result['exit_code']);
         $this->assertStringContainsString('hello', $result['output']);
@@ -54,6 +54,7 @@ class VirtualminShellExecutorTest extends TestCase
             $cmd = is_array($process->command)
                 ? implode(' ', $process->command)
                 : (string) $process->command;
+
             return str_contains($cmd, '/usr/bin/echo') && str_contains($cmd, 'hello');
         });
     }
@@ -62,12 +63,13 @@ class VirtualminShellExecutorTest extends TestCase
     {
         Process::fake(['*' => Process::result(output: '', exitCode: 0)]);
 
-        (new VirtualminShellExecutor())->executeFile('/bin/true', [42, 3.14]);
+        (new VirtualminShellExecutor)->executeFile('/bin/true', [42, 3.14]);
 
         Process::assertRan(function ($process) {
             $cmd = is_array($process->command)
                 ? implode(' ', $process->command)
                 : (string) $process->command;
+
             return str_contains($cmd, '/bin/true')
                 && str_contains($cmd, '42')
                 && str_contains($cmd, '3.14');
@@ -78,16 +80,17 @@ class VirtualminShellExecutorTest extends TestCase
     {
         Process::fake(['*' => Process::result(output: '', exitCode: 0)]);
 
-        (new VirtualminShellExecutor())->executeCommand(
+        (new VirtualminShellExecutor)->executeCommand(
             ['php', '/app/artisan', 'cache:clear'],
             '/app',
             [],
         );
 
         Process::assertRan(function ($process) {
-            if (!is_array($process->command)) {
+            if (! is_array($process->command)) {
                 return false;
             }
+
             return $process->command === ['php', '/app/artisan', 'cache:clear'];
         });
     }
@@ -96,16 +99,17 @@ class VirtualminShellExecutorTest extends TestCase
     {
         Process::fake(['*' => Process::result(output: '', exitCode: 0)]);
 
-        (new VirtualminShellExecutor())->executeCommand(
+        (new VirtualminShellExecutor)->executeCommand(
             ['composer'],
             '/app',
             ['install', '--no-dev'],
         );
 
         Process::assertRan(function ($process) {
-            if (!is_array($process->command)) {
+            if (! is_array($process->command)) {
                 return false;
             }
+
             return $process->command === ['composer', 'install', '--no-dev'];
         });
     }
@@ -120,7 +124,7 @@ class VirtualminShellExecutorTest extends TestCase
             ),
         ]);
 
-        $result = (new VirtualminShellExecutor())->executeFile('/bin/false', []);
+        $result = (new VirtualminShellExecutor)->executeFile('/bin/false', []);
 
         $this->assertSame(1, $result['exit_code']);
         $this->assertStringContainsString('something broke', $result['error']);
@@ -131,7 +135,7 @@ class VirtualminShellExecutorTest extends TestCase
         config(['virtualmin.cli_timeout' => 42]);
         Process::fake(['*' => Process::result(output: '', exitCode: 0)]);
 
-        (new VirtualminShellExecutor())->executeFile('/bin/true', []);
+        (new VirtualminShellExecutor)->executeFile('/bin/true', []);
 
         Process::assertRan(function ($process) {
             // Process\PendingProcess exposes `timeout` as a public prop on

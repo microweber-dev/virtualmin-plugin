@@ -22,8 +22,9 @@ class DeleteVirtualminDomainJobTest extends TestCase
     public function test_handle_calls_delete_domain_and_clears_scratch_file(): void
     {
         $domain = 'job-delete.test';
-        $path   = '/tmp/mw-virtualmin-overrides/' . $domain . '.txt';
-        @mkdir('/tmp/mw-virtualmin-overrides', 0755, true);
+        $dir = (string) config('virtualmin.api_override_dir');
+        $path = $dir.'/'.$domain.'.txt';
+        @mkdir($dir, 0755, true);
         file_put_contents($path, "template=x\n");
         $this->assertFileExists($path);
 

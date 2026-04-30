@@ -21,6 +21,7 @@ abstract class ApiController extends Controller
         if ($data !== []) {
             $payload['data'] = $data;
         }
+
         return response()->json($payload, $status);
     }
 

@@ -32,11 +32,11 @@ class WhitelabelStructuredFieldsTest extends TestCase
         // JSON-side keys (the right-hand side) are what land in
         // branding_saas.json. These names are upstream-agreed —
         // changing them silently would break MW's branding load.
-        $this->assertSame('brand_name',      $map['brand_name']);
-        $this->assertSame('license_key',     $map['license_key']);
-        $this->assertSame('favicon',         $map['favicon_url']);   // form vs JSON key intentionally differ
-        $this->assertSame('logo',            $map['logo_url']);      // ditto
-        $this->assertSame('support_url',     $map['support_url']);
+        $this->assertSame('brand_name', $map['brand_name']);
+        $this->assertSame('license_key', $map['license_key']);
+        $this->assertSame('favicon', $map['favicon_url']);   // form vs JSON key intentionally differ
+        $this->assertSame('logo', $map['logo_url']);      // ditto
+        $this->assertSame('support_url', $map['support_url']);
         $this->assertSame('marketplace_url', $map['marketplace_url']);
     }
 
@@ -75,13 +75,13 @@ class WhitelabelStructuredFieldsTest extends TestCase
 
     public function test_read_returns_empty_object_when_file_missing(): void
     {
-        config(['virtualmin.shared_mw_path' => '/tmp/never-exists-' . bin2hex(random_bytes(4))]);
+        config(['virtualmin.shared_mw_path' => '/tmp/never-exists-'.bin2hex(random_bytes(4))]);
         $this->assertSame('{}', Whitelabel::readBrandingJson());
     }
 
     public function test_atomic_write_creates_dir_and_renames_into_place(): void
     {
-        $base = sys_get_temp_dir() . '/mw-wl-test-' . bin2hex(random_bytes(4));
+        $base = sys_get_temp_dir().'/mw-wl-test-'.bin2hex(random_bytes(4));
         config(['virtualmin.shared_mw_path' => $base]);
 
         Whitelabel::writeBrandingJsonAtomic('{"brand_name":"Test"}');
@@ -91,7 +91,7 @@ class WhitelabelStructuredFieldsTest extends TestCase
         $this->assertSame('{"brand_name":"Test"}', file_get_contents($path));
 
         // No leftover tmp files
-        $tmps = glob(dirname($path) . '/*.tmp.*');
+        $tmps = glob(dirname($path).'/*.tmp.*');
         $this->assertSame([], $tmps);
 
         @unlink($path);

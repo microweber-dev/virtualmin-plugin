@@ -37,20 +37,22 @@ class ApplyWhmcsConnector extends Command
 
         $url = trim((string) (Setting::get(ApplyWhmcsConnectorToWebsites::SETTING_KEY, '') ?? ''));
         if ($url === '') {
-            $this->warn('Setting `' . ApplyWhmcsConnectorToWebsites::SETTING_KEY . '` is empty — nothing to apply.');
+            $this->warn('Setting `'.ApplyWhmcsConnectorToWebsites::SETTING_KEY.'` is empty — nothing to apply.');
             $this->line('Set the WHMCS URL via Microweber → Whitelabel in the dashboard, or:');
             $this->line('  php artisan tinker --execute="App\\Models\\Setting::set(\'microweber.whmcs_url\', \'https://billing.example.com\')"');
+
             return self::SUCCESS;
         }
 
         if ($queue) {
             ApplyWhmcsConnectorToWebsites::dispatch();
             $this->info('Dispatched ApplyWhmcsConnectorToWebsites to the queue.');
+
             return self::SUCCESS;
         }
 
         $this->info("Applying WHMCS connector ({$url}) to every Microweber install (inline)…");
-        (new ApplyWhmcsConnectorToWebsites())->handle();
+        (new ApplyWhmcsConnectorToWebsites)->handle();
         $this->info('Done. Per-install outcomes + applied/skipped/failed totals are in the Laravel log.');
 
         return self::SUCCESS;

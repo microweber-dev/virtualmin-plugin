@@ -37,7 +37,7 @@ class RunVendorAssetsSymlink extends Command
     {
         $installationId = $this->option('installation-id');
         $installationId = $installationId !== null ? (int) $installationId : null;
-        $queue          = filter_var($this->option('queue'), FILTER_VALIDATE_BOOLEAN);
+        $queue = filter_var($this->option('queue'), FILTER_VALIDATE_BOOLEAN);
 
         $target = $installationId !== null
             ? "installation #{$installationId}"
@@ -45,11 +45,12 @@ class RunVendorAssetsSymlink extends Command
 
         if ($queue) {
             RunInstallationCommands::dispatch(self::TARGET_COMMAND, $installationId);
-            $this->info("Dispatched '" . self::TARGET_COMMAND . "' to queue for {$target}");
+            $this->info("Dispatched '".self::TARGET_COMMAND."' to queue for {$target}");
+
             return self::SUCCESS;
         }
 
-        $this->info("Running '" . self::TARGET_COMMAND . "' inline for {$target}");
+        $this->info("Running '".self::TARGET_COMMAND."' inline for {$target}");
         (new RunInstallationCommands(self::TARGET_COMMAND, $installationId))->handle();
         $this->info('Done. Per-installation outcomes are in the Laravel log.');
 

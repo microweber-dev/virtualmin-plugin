@@ -43,8 +43,7 @@ class MicroweberInstallationService
 {
     public function __construct(
         protected VirtualminCliService $virtualmin,
-    ) {
-    }
+    ) {}
 
     /**
      * Called on `installed` webhook events. The Virtualmin plugin
@@ -52,31 +51,31 @@ class MicroweberInstallationService
      * corresponding dashboard row and apply whitelabel + env
      * customizations.
      *
-     * @param array<string, mixed> $extras Caller-supplied fields
-     *   (install_path, install_type, db_driver, language, template,
-     *   php_binary). Everything else in the webhook JSON is ignored.
+     * @param  array<string, mixed>  $extras  Caller-supplied fields
+     *                                        (install_path, install_type, db_driver, language, template,
+     *                                        php_binary). Everything else in the webhook JSON is ignored.
      */
     public function onDomainCreated(string $domain, string $user, string $home, array $extras = []): void
     {
-        $installPath = (string) ($extras['install_path'] ?? ($home . '/microweber'));
+        $installPath = (string) ($extras['install_path'] ?? ($home.'/microweber'));
         $installType = (string) ($extras['install_type']
             ?? config('virtualmin.default_install_type', 'symlink'));
-        $dbDriver    = (string) ($extras['db_driver']
+        $dbDriver = (string) ($extras['db_driver']
             ?? config('virtualmin.default_db_driver', 'sqlite'));
-        $language    = (string) ($extras['language']
+        $language = (string) ($extras['language']
             ?? config('virtualmin.default_language', 'en'));
-        $appVersion  = (string) ($extras['app_version'] ?? 'latest');
-        $template    = isset($extras['template']) && $extras['template'] !== ''
+        $appVersion = (string) ($extras['app_version'] ?? 'latest');
+        $template = isset($extras['template']) && $extras['template'] !== ''
             ? (string) $extras['template']
             : null;
 
         $attributes = [
-            'system_username'   => $user,
-            'home_directory'    => $home,
+            'system_username' => $user,
+            'home_directory' => $home,
             'installation_path' => $installPath,
-            'app_version'       => $appVersion,
+            'app_version' => $appVersion,
             'installation_type' => $installType,
-            'status'            => MicroweberInstallation::STATUS_ACTIVE,
+            'status' => MicroweberInstallation::STATUS_ACTIVE,
         ];
         if ($template !== null) {
             $attributes['template'] = $template;
@@ -96,13 +95,13 @@ class MicroweberInstallationService
         $this->applyEnvVars($installation);
 
         Log::info("Microweber installation recorded for {$domain}", [
-            'install_path'  => $installPath,
-            'install_type'  => $installType,
-            'db_driver'     => $dbDriver,
-            'language'      => $language,
-            'template'      => $template,
-            'installation'  => $installation->id,
-            'was_recently'  => $installation->wasRecentlyCreated ? 'created' : 'updated',
+            'install_path' => $installPath,
+            'install_type' => $installType,
+            'db_driver' => $dbDriver,
+            'language' => $language,
+            'template' => $template,
+            'installation' => $installation->id,
+            'was_recently' => $installation->wasRecentlyCreated ? 'created' : 'updated',
         ]);
     }
 
@@ -136,9 +135,10 @@ class MicroweberInstallationService
             return;
         }
 
-        $artisan = $installation->installation_path . '/artisan';
-        if (!is_file($artisan)) {
+        $artisan = $installation->installation_path.'/artisan';
+        if (! is_file($artisan)) {
             Log::warning("Cache clear skipped for {$domain} — {$artisan} not found");
+
             return;
         }
 
@@ -148,9 +148,10 @@ class MicroweberInstallationService
 
         if ($result->failed()) {
             Log::warning("Cache clear failed for {$domain}", [
-                'exit'   => $result->exitCode(),
+                'exit' => $result->exitCode(),
                 'stderr' => $result->errorOutput(),
             ]);
+
             return;
         }
 
@@ -169,7 +170,7 @@ class MicroweberInstallationService
             $apply->setSharedPath($sharedPath);
             $apply->apply();
         } catch (Throwable $e) {
-            Log::warning('Whitelabel apply failed: ' . $e->getMessage());
+            Log::warning('Whitelabel apply failed: '.$e->getMessage());
         }
     }
 
@@ -185,7 +186,7 @@ class MicroweberInstallationService
             $textarea = Setting::get('microweber.env_vars', '') ?? '';
             if ($textarea === '' && function_exists('setting')) {
                 $legacy = setting('microweber.env_vars');
-                if (is_array($legacy) && !empty($legacy['custom_env'])) {
+                if (is_array($legacy) && ! empty($legacy['custom_env'])) {
                     $textarea = (string) $legacy['custom_env'];
                 }
             }
@@ -199,7 +200,7 @@ class MicroweberInstallationService
             $envApply->setWebPath($installation->installation_path);
             $envApply->applyEnvVars($envVars);
         } catch (Throwable $e) {
-            Log::warning('Env vars apply failed: ' . $e->getMessage());
+            Log::warning('Env vars apply failed: '.$e->getMessage());
         }
     }
 
@@ -211,12 +212,12 @@ class MicroweberInstallationService
      */
     protected function makeWhitelabelApplier(): MicroweberWhitelabelWebsiteApply
     {
-        return new MicroweberWhitelabelWebsiteApply();
+        return new MicroweberWhitelabelWebsiteApply;
     }
 
     /** Same factory seam for the env-file applier. */
     protected function makeEnvFileApplier(): MicroweberEnvFileWebsiteApply
     {
-        return new MicroweberEnvFileWebsiteApply();
+        return new MicroweberEnvFileWebsiteApply;
     }
 }

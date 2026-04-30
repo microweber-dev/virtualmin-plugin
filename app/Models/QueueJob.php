@@ -36,6 +36,7 @@ class QueueJob extends Model
     public function getDisplayNameAttribute(): string
     {
         $decoded = json_decode((string) $this->payload, true);
+
         return is_array($decoded) && isset($decoded['displayName'])
             ? (string) $decoded['displayName']
             : '(unknown)';
@@ -59,6 +60,7 @@ class QueueJob extends Model
         if ($this->available_at && $this->available_at > time()) {
             return 'delayed';
         }
+
         return 'pending';
     }
 }

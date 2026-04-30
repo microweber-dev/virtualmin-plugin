@@ -40,10 +40,10 @@ class RunCommand extends Command
 
     public function handle(): int
     {
-        $command        = (string) $this->argument('command');
+        $command = (string) $this->argument('command');
         $installationId = $this->option('installation-id');
         $installationId = $installationId !== null ? (int) $installationId : null;
-        $queue          = filter_var($this->option('queue'), FILTER_VALIDATE_BOOLEAN);
+        $queue = filter_var($this->option('queue'), FILTER_VALIDATE_BOOLEAN);
 
         $target = $installationId !== null
             ? "installation #{$installationId}"
@@ -52,6 +52,7 @@ class RunCommand extends Command
         if ($queue) {
             RunInstallationCommands::dispatch($command, $installationId);
             $this->info("Dispatched '{$command}' to queue for {$target}");
+
             return self::SUCCESS;
         }
 

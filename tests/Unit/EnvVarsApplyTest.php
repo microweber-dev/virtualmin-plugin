@@ -59,10 +59,8 @@ class EnvVarsApplyTest extends TestCase
         $applier = $applier ?? Mockery::mock(MicroweberEnvFileWebsiteApply::class)
             ->shouldIgnoreMissing();
 
-        return new class (
-            Mockery::mock(VirtualminCliService::class),
-            $applier,
-        ) extends MicroweberInstallationService {
+        return new class(Mockery::mock(VirtualminCliService::class), $applier) extends MicroweberInstallationService
+        {
             public function __construct(VirtualminCliService $virtualmin, private MockInterface $applier)
             {
                 parent::__construct($virtualmin);
@@ -72,6 +70,7 @@ class EnvVarsApplyTest extends TestCase
             {
                 /** @var MicroweberEnvFileWebsiteApply $a */
                 $a = $this->applier;
+
                 return $a;
             }
         };
@@ -80,12 +79,12 @@ class EnvVarsApplyTest extends TestCase
     protected function installation(string $installPath = '/home/example/microweber'): MicroweberInstallation
     {
         return MicroweberInstallation::create([
-            'domain_name'        => 'example.com',
-            'system_username'    => 'example',
-            'home_directory'     => '/home/example',
-            'installation_path'  => $installPath,
-            'installation_type'  => MicroweberInstallation::TYPE_SYMLINK,
-            'language'           => 'en',
+            'domain_name' => 'example.com',
+            'system_username' => 'example',
+            'home_directory' => '/home/example',
+            'installation_path' => $installPath,
+            'installation_type' => MicroweberInstallation::TYPE_SYMLINK,
+            'language' => 'en',
         ]);
     }
 
@@ -130,7 +129,7 @@ class EnvVarsApplyTest extends TestCase
     public function test_parses_custom_env_and_invokes_shared_package(): void
     {
         $GLOBALS['__mw_setting_store']['microweber.env_vars'] = [
-            'custom_env' => <<<ENV
+            'custom_env' => <<<'ENV'
 APP_DEBUG=false
 MAIL_DRIVER=smtp
    MAIL_HOST = smtp.example.com
@@ -143,9 +142,9 @@ ENV,
         $applier = Mockery::mock(MicroweberEnvFileWebsiteApply::class);
         $applier->shouldReceive('setWebPath')->once()->with('/home/example/microweber');
         $applier->shouldReceive('applyEnvVars')->once()->with([
-            'APP_DEBUG'   => 'false',
+            'APP_DEBUG' => 'false',
             'MAIL_DRIVER' => 'smtp',
-            'MAIL_HOST'   => 'smtp.example.com',
+            'MAIL_HOST' => 'smtp.example.com',
         ]);
 
         $this->invokeApply($this->serviceWithApplier($applier), $this->installation('/home/example/microweber'));

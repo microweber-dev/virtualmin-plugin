@@ -43,10 +43,10 @@ class ServerStatusWidget extends StatsOverviewWidget
     {
         $virtualmin = app(VirtualminCliService::class);
 
-        $domains       = $this->countDomains($virtualmin);
-        $active        = MicroweberInstallation::active()->count();
-        $disabled      = MicroweberInstallation::disabled()->count();
-        $errored       = MicroweberInstallation::errored()->count();
+        $domains = $this->countDomains($virtualmin);
+        $active = MicroweberInstallation::active()->count();
+        $disabled = MicroweberInstallation::disabled()->count();
+        $errored = MicroweberInstallation::errored()->count();
         $sharedVersion = $this->resolveSharedMicroweberVersion();
 
         $unhealthy = $disabled + $errored;
@@ -97,7 +97,7 @@ class ServerStatusWidget extends StatsOverviewWidget
         $sharedPath = (string) config('virtualmin.shared_mw_path', '/usr/share/microweber/latest');
 
         foreach (['version.txt', 'VERSION', 'src/version.txt'] as $candidate) {
-            $path = $sharedPath . '/' . $candidate;
+            $path = $sharedPath.'/'.$candidate;
             if (is_readable($path)) {
                 $raw = @file_get_contents($path);
                 if (is_string($raw)) {
@@ -120,10 +120,10 @@ class ServerStatusWidget extends StatsOverviewWidget
 
         $parts = [];
         if ($errored > 0) {
-            $parts[] = $errored . ' errored';
+            $parts[] = $errored.' errored';
         }
         if ($disabled > 0) {
-            $parts[] = $disabled . ' disabled';
+            $parts[] = $disabled.' disabled';
         }
 
         return implode(', ', $parts);

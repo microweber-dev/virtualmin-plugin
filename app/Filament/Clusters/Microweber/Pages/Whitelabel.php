@@ -10,8 +10,8 @@ use App\Models\Setting;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Section;
-use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
 use Filament\Forms\Concerns\InteractsWithForms;
 use Filament\Forms\Contracts\HasForms;
 use Filament\Notifications\Notification;
@@ -55,9 +55,9 @@ class Whitelabel extends Page implements HasForms
 {
     use InteractsWithForms;
 
-    protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-paint-brush';
+    protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-paint-brush';
 
-    protected static string | UnitEnum | null $navigationGroup = 'Microweber Management';
+    protected static string|UnitEnum|null $navigationGroup = 'Microweber Management';
 
     protected static ?string $navigationLabel = 'Whitelabel';
 
@@ -76,17 +76,17 @@ class Whitelabel extends Page implements HasForms
      * both `mount()` (decode → form) and `save()` (form → encode).
      */
     public const STRUCTURED_FIELDS = [
-        'brand_name'      => 'brand_name',
-        'license_key'     => 'license_key',
-        'favicon_url'     => 'favicon',
-        'logo_url'        => 'logo',
-        'support_url'     => 'support_url',
+        'brand_name' => 'brand_name',
+        'license_key' => 'license_key',
+        'favicon_url' => 'favicon',
+        'logo_url' => 'logo',
+        'support_url' => 'support_url',
         'marketplace_url' => 'marketplace_url',
     ];
 
     public function mount(): void
     {
-        $raw     = self::readBrandingJson();
+        $raw = self::readBrandingJson();
         $decoded = self::tryDecode($raw) ?? [];
 
         $fill = ['branding_json' => $raw];
@@ -144,7 +144,7 @@ class Whitelabel extends Page implements HasForms
                     ->columns(2),
 
                 Section::make('SaaS / WHMCS connector')
-                    ->description('Sets the URL of your WHMCS billing / Microweber-SaaS instance. On Save, writes <install>/userfiles/modules/whmcs-connector/settings.json into every install via the vendor MicroweberWhmcsConnector. Stored in the microweber_settings table under key `' . ApplyWhmcsConnectorToWebsites::SETTING_KEY . '`.')
+                    ->description('Sets the URL of your WHMCS billing / Microweber-SaaS instance. On Save, writes <install>/userfiles/modules/whmcs-connector/settings.json into every install via the vendor MicroweberWhmcsConnector. Stored in the microweber_settings table under key `'.ApplyWhmcsConnectorToWebsites::SETTING_KEY.'`.')
                     ->schema([
                         TextInput::make('whmcs_url')
                             ->label('WHMCS / SaaS URL')
@@ -154,7 +154,7 @@ class Whitelabel extends Page implements HasForms
                     ]),
 
                 Section::make('Raw branding_saas.json')
-                    ->description('Advanced. Anything you put here is parsed first; structured fields above are then merged on top (structured wins on conflict). Saved to ' . self::brandingPath() . ' and symlinked into every install on Save.')
+                    ->description('Advanced. Anything you put here is parsed first; structured fields above are then merged on top (structured wins on conflict). Saved to '.self::brandingPath().' and symlinked into every install on Save.')
                     ->collapsed()
                     ->schema([
                         Textarea::make('branding_json')
@@ -176,9 +176,10 @@ class Whitelabel extends Page implements HasForms
         if ($decoded === null) {
             Notification::make()
                 ->title('Invalid raw JSON')
-                ->body('Save aborted: ' . json_last_error_msg())
+                ->body('Save aborted: '.json_last_error_msg())
                 ->danger()
                 ->send();
+
             return;
         }
 
@@ -197,6 +198,7 @@ class Whitelabel extends Page implements HasForms
                 ->body(json_last_error_msg())
                 ->danger()
                 ->send();
+
             return;
         }
 
@@ -208,6 +210,7 @@ class Whitelabel extends Page implements HasForms
                 ->body($e->getMessage())
                 ->danger()
                 ->send();
+
             return;
         }
 
@@ -227,7 +230,7 @@ class Whitelabel extends Page implements HasForms
 
         Notification::make()
             ->title('Branding saved')
-            ->body('Apply job queued — branding_saas.json will be symlinked into every install' . ($whmcsApplied ? ' AND the WHMCS connector settings.json will be written' : '') . ' on the next worker cycle. Watch under Microweber → Queue Jobs.')
+            ->body('Apply job queued — branding_saas.json will be symlinked into every install'.($whmcsApplied ? ' AND the WHMCS connector settings.json will be written' : '').' on the next worker cycle. Watch under Microweber → Queue Jobs.')
             ->success()
             ->send();
     }
@@ -272,16 +275,18 @@ class Whitelabel extends Page implements HasForms
         if ($shared === '') {
             $shared = '/usr/share/microweber/latest';
         }
-        return rtrim($shared, '/') . '/storage/branding_saas.json';
+
+        return rtrim($shared, '/').'/storage/branding_saas.json';
     }
 
     public static function readBrandingJson(): string
     {
         $path = self::brandingPath();
-        if (!is_file($path)) {
+        if (! is_file($path)) {
             return '{}';
         }
         $contents = @file_get_contents($path);
+
         return $contents === false ? '{}' : $contents;
     }
 
@@ -296,9 +301,10 @@ class Whitelabel extends Page implements HasForms
     public static function tryDecode(string $raw): ?array
     {
         $decoded = json_decode($raw, true);
-        if (!is_array($decoded)) {
+        if (! is_array($decoded)) {
             return null;
         }
+
         return $decoded;
     }
 
@@ -310,17 +316,17 @@ class Whitelabel extends Page implements HasForms
     public static function writeBrandingJsonAtomic(string $contents): void
     {
         $path = self::brandingPath();
-        $dir  = dirname($path);
-        if (!is_dir($dir)) {
-            if (!@mkdir($dir, 0755, true) && !is_dir($dir)) {
+        $dir = dirname($path);
+        if (! is_dir($dir)) {
+            if (! @mkdir($dir, 0755, true) && ! is_dir($dir)) {
                 throw new \RuntimeException("Could not create dir: {$dir}");
             }
         }
-        $tmp = $path . '.tmp.' . bin2hex(random_bytes(4));
+        $tmp = $path.'.tmp.'.bin2hex(random_bytes(4));
         if (@file_put_contents($tmp, $contents) === false) {
             throw new \RuntimeException("Failed to write {$tmp}");
         }
-        if (!@rename($tmp, $path)) {
+        if (! @rename($tmp, $path)) {
             @unlink($tmp);
             throw new \RuntimeException("Failed to rename {$tmp} → {$path}");
         }

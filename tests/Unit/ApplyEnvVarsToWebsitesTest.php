@@ -76,12 +76,15 @@ class ApplyEnvVarsToWebsitesTest extends TestCase
     public function test_handle_returns_early_when_no_env_vars_set(): void
     {
         // No Setting row → no apply → no applier construction.
-        $job = new class extends ApplyEnvVarsToWebsites {
+        $job = new class extends ApplyEnvVarsToWebsites
+        {
             public bool $applierCalled = false;
+
             protected function makeApplier(): MicroweberEnvFileWebsiteApply
             {
                 $this->applierCalled = true;
-                return new MicroweberEnvFileWebsiteApply();
+
+                return new MicroweberEnvFileWebsiteApply;
             }
         };
         $job->handle();
@@ -90,34 +93,36 @@ class ApplyEnvVarsToWebsitesTest extends TestCase
 
     public function test_handle_walks_every_install_and_applies(): void
     {
-        Setting::set('microweber.env_vars', "FOO=bar");
+        Setting::set('microweber.env_vars', 'FOO=bar');
 
-        $tmpA = sys_get_temp_dir() . '/mw-test-' . bin2hex(random_bytes(4));
-        $tmpB = sys_get_temp_dir() . '/mw-test-' . bin2hex(random_bytes(4));
+        $tmpA = sys_get_temp_dir().'/mw-test-'.bin2hex(random_bytes(4));
+        $tmpB = sys_get_temp_dir().'/mw-test-'.bin2hex(random_bytes(4));
         @mkdir($tmpA);
         @mkdir($tmpB);
 
         MicroweberInstallation::create([
-            'domain_name'       => 'a.test',
-            'system_username'   => 'a',
-            'home_directory'    => $tmpA,
+            'domain_name' => 'a.test',
+            'system_username' => 'a',
+            'home_directory' => $tmpA,
             'installation_path' => $tmpA,
-            'status'            => MicroweberInstallation::STATUS_ACTIVE,
+            'status' => MicroweberInstallation::STATUS_ACTIVE,
         ]);
         MicroweberInstallation::create([
-            'domain_name'       => 'b.test',
-            'system_username'   => 'b',
-            'home_directory'    => $tmpB,
+            'domain_name' => 'b.test',
+            'system_username' => 'b',
+            'home_directory' => $tmpB,
             'installation_path' => $tmpB,
-            'status'            => MicroweberInstallation::STATUS_ACTIVE,
+            'status' => MicroweberInstallation::STATUS_ACTIVE,
         ]);
 
         $applier = Mockery::mock(MicroweberEnvFileWebsiteApply::class);
         $applier->shouldReceive('setWebPath')->twice();
         $applier->shouldReceive('applyEnvVars')->twice()->with(['FOO' => 'bar']);
 
-        $job = new class ($applier) extends ApplyEnvVarsToWebsites {
+        $job = new class($applier) extends ApplyEnvVarsToWebsites
+        {
             public function __construct(private MicroweberEnvFileWebsiteApply $injectedApplier) {}
+
             protected function makeApplier(): MicroweberEnvFileWebsiteApply
             {
                 return $this->injectedApplier;

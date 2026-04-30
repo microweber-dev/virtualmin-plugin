@@ -82,9 +82,9 @@ class MicroweberSettingsController extends ApiController
     public function updateSettings(Request $request): JsonResponse
     {
         $v = Validator::make($request->all(), [
-            'default_install_type' => ['nullable', 'string', 'in:' . implode(',', SettingsPage::INSTALL_TYPES)],
-            'default_db_driver'    => ['nullable', 'string', 'in:' . implode(',', SettingsPage::DB_DRIVERS)],
-            'default_language'     => ['nullable', 'string', 'in:' . implode(',', SettingsPage::LANGUAGES)],
+            'default_install_type' => ['nullable', 'string', 'in:'.implode(',', SettingsPage::INSTALL_TYPES)],
+            'default_db_driver' => ['nullable', 'string', 'in:'.implode(',', SettingsPage::DB_DRIVERS)],
+            'default_language' => ['nullable', 'string', 'in:'.implode(',', SettingsPage::LANGUAGES)],
         ]);
         if ($v->fails()) {
             return $this->error('Validation failed', 422, ['errors' => $v->errors()->toArray()]);
@@ -112,13 +112,13 @@ class MicroweberSettingsController extends ApiController
 
     public function showWhitelabel(): JsonResponse
     {
-        $raw     = Whitelabel::readBrandingJson();
+        $raw = Whitelabel::readBrandingJson();
         $decoded = Whitelabel::tryDecode($raw) ?? [];
 
         return $this->ok('Whitelabel found', [
-            'path'     => Whitelabel::brandingPath(),
+            'path' => Whitelabel::brandingPath(),
             'branding' => $decoded,
-            'raw'      => $raw,
+            'raw' => $raw,
         ]);
     }
 
@@ -131,7 +131,7 @@ class MicroweberSettingsController extends ApiController
         // Filament page's structured-fields-over-textarea behaviour.
         $v = Validator::make($request->all(), [
             'branding' => ['nullable', 'array'],
-            'raw'      => ['nullable', 'string'],
+            'raw' => ['nullable', 'string'],
         ]);
         if ($v->fails()) {
             return $this->error('Validation failed', 422, ['errors' => $v->errors()->toArray()]);
@@ -141,7 +141,7 @@ class MicroweberSettingsController extends ApiController
         if ($request->filled('raw')) {
             $decoded = Whitelabel::tryDecode((string) $request->input('raw'));
             if ($decoded === null) {
-                return $this->error('Invalid raw JSON: ' . json_last_error_msg(), 422);
+                return $this->error('Invalid raw JSON: '.json_last_error_msg(), 422);
             }
             $merged = $decoded;
         }
@@ -149,25 +149,25 @@ class MicroweberSettingsController extends ApiController
             $merged = array_merge($merged, $request->input('branding'));
         }
 
-        if ($merged === [] && !$request->has('branding') && !$request->has('raw')) {
+        if ($merged === [] && ! $request->has('branding') && ! $request->has('raw')) {
             return $this->error('No branding supplied (provide `branding` object or `raw` JSON string)', 400);
         }
 
         $encoded = json_encode($merged, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
         if ($encoded === false) {
-            return $this->error('Failed to encode JSON: ' . json_last_error_msg(), 500);
+            return $this->error('Failed to encode JSON: '.json_last_error_msg(), 500);
         }
 
         try {
             Whitelabel::writeBrandingJsonAtomic($encoded);
         } catch (Throwable $e) {
-            return $this->error('Failed to write branding_saas.json: ' . $e->getMessage(), 500);
+            return $this->error('Failed to write branding_saas.json: '.$e->getMessage(), 500);
         }
 
         ApplyWhitelabelToWebsites::dispatch();
 
         return $this->ok('Whitelabel updated and apply queued', [
-            'path'     => Whitelabel::brandingPath(),
+            'path' => Whitelabel::brandingPath(),
             'branding' => $merged,
         ]);
     }
@@ -178,11 +178,11 @@ class MicroweberSettingsController extends ApiController
 
     public function showEnvVars(): JsonResponse
     {
-        $raw    = Setting::get('microweber.env_vars', '') ?? '';
+        $raw = Setting::get('microweber.env_vars', '') ?? '';
         $parsed = ApplyEnvVarsToWebsites::parseTextarea($raw);
 
         return $this->ok('Env vars found', [
-            'raw'    => $raw,
+            'raw' => $raw,
             'parsed' => $parsed,
         ]);
     }
@@ -190,9 +190,9 @@ class MicroweberSettingsController extends ApiController
     public function updateEnvVars(Request $request): JsonResponse
     {
         $v = Validator::make($request->all(), [
-            'env_vars'      => ['nullable', 'array'],
-            'env_vars_raw'  => ['nullable', 'string'],
-            'apply'         => ['nullable', 'boolean'],
+            'env_vars' => ['nullable', 'array'],
+            'env_vars_raw' => ['nullable', 'string'],
+            'apply' => ['nullable', 'boolean'],
         ]);
         if ($v->fails()) {
             return $this->error('Validation failed', 422, ['errors' => $v->errors()->toArray()]);
@@ -203,7 +203,7 @@ class MicroweberSettingsController extends ApiController
         if (is_array($request->input('env_vars'))) {
             $lines = [];
             foreach ($request->input('env_vars') as $k => $v2) {
-                $lines[] = trim((string) $k) . '=' . trim((string) $v2);
+                $lines[] = trim((string) $k).'='.trim((string) $v2);
             }
             $textarea = implode("\n", $lines);
         } elseif ($request->filled('env_vars_raw')) {
@@ -221,8 +221,8 @@ class MicroweberSettingsController extends ApiController
             ApplyEnvVarsToWebsites::dispatch();
         }
 
-        return $this->ok('Env vars updated' . ($apply && $parsed !== [] ? ' and apply queued' : ''), [
-            'parsed'      => $parsed,
+        return $this->ok('Env vars updated'.($apply && $parsed !== [] ? ' and apply queued' : ''), [
+            'parsed' => $parsed,
             'apply_queued' => $apply && $parsed !== [],
         ]);
     }
@@ -243,7 +243,7 @@ class MicroweberSettingsController extends ApiController
     {
         $v = Validator::make($request->all(), [
             'whmcs_url' => ['required', 'string', 'max:500', 'url'],
-            'apply'     => ['nullable', 'boolean'],
+            'apply' => ['nullable', 'boolean'],
         ]);
         if ($v->fails()) {
             return $this->error('Validation failed', 422, ['errors' => $v->errors()->toArray()]);
@@ -257,8 +257,8 @@ class MicroweberSettingsController extends ApiController
             ApplyWhmcsConnectorToWebsites::dispatch();
         }
 
-        return $this->ok('WHMCS connector updated' . ($apply ? ' and apply queued' : ''), [
-            'whmcs_url'    => $url,
+        return $this->ok('WHMCS connector updated'.($apply ? ' and apply queued' : ''), [
+            'whmcs_url' => $url,
             'apply_queued' => $apply,
         ]);
     }

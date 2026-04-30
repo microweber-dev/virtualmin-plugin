@@ -12,8 +12,8 @@ use App\Services\InstallationEnvFile;
 use App\Services\InstallationVersion;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
-use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ListRecords;
 use Filament\Tables\Columns\BadgeColumn;
@@ -41,7 +41,7 @@ class ListMicroweberInstallations extends ListRecords
                     ->colors([
                         'success' => MicroweberInstallation::STATUS_ACTIVE,
                         'warning' => MicroweberInstallation::STATUS_DISABLED,
-                        'danger'  => MicroweberInstallation::STATUS_ERROR,
+                        'danger' => MicroweberInstallation::STATUS_ERROR,
                     ]),
                 TextColumn::make('installation_type')
                     ->label('Type')
@@ -50,16 +50,14 @@ class ListMicroweberInstallations extends ListRecords
                     ->label('Lang'),
                 TextColumn::make('app_version')
                     ->label('Version')
-                    ->state(static fn (MicroweberInstallation $record): string =>
-                        InstallationVersion::read($record) ?? '—',
+                    ->state(static fn (MicroweberInstallation $record): string => InstallationVersion::read($record) ?? '—',
                     )
                     ->description(static function (MicroweberInstallation $record): ?string {
                         return InstallationVersion::hasUpdateAvailable($record)
-                            ? 'update available → ' . (InstallationVersion::readShared() ?? '?')
+                            ? 'update available → '.(InstallationVersion::readShared() ?? '?')
                             : null;
                     })
-                    ->color(static fn (MicroweberInstallation $record): ?string =>
-                        InstallationVersion::hasUpdateAvailable($record) ? 'warning' : null,
+                    ->color(static fn (MicroweberInstallation $record): ?string => InstallationVersion::hasUpdateAvailable($record) ? 'warning' : null,
                     )
                     ->toggleable(),
                 TextColumn::make('created_at')
@@ -69,12 +67,12 @@ class ListMicroweberInstallations extends ListRecords
             ])
             ->filters([
                 SelectFilter::make('status')->options([
-                    MicroweberInstallation::STATUS_ACTIVE   => 'Active',
+                    MicroweberInstallation::STATUS_ACTIVE => 'Active',
                     MicroweberInstallation::STATUS_DISABLED => 'Disabled',
-                    MicroweberInstallation::STATUS_ERROR    => 'Error',
+                    MicroweberInstallation::STATUS_ERROR => 'Error',
                 ]),
                 SelectFilter::make('installation_type')->options([
-                    MicroweberInstallation::TYPE_SYMLINK    => 'Symlink',
+                    MicroweberInstallation::TYPE_SYMLINK => 'Symlink',
                     MicroweberInstallation::TYPE_STANDALONE => 'Standalone',
                 ]),
             ])
@@ -116,13 +114,11 @@ class ListMicroweberInstallations extends ListRecords
             ->icon('heroicon-o-arrow-up-circle')
             ->color('warning')
             ->requiresConfirmation()
-            ->modalHeading(fn (MicroweberInstallation $record) =>
-                'Update ' . $record->domain_name . ' to ' . (InstallationVersion::readShared() ?? '?')
+            ->modalHeading(fn (MicroweberInstallation $record) => 'Update '.$record->domain_name.' to '.(InstallationVersion::readShared() ?? '?')
             )
-            ->modalDescription(fn (MicroweberInstallation $record): string =>
-                'Re-runs the MicroweberReinstaller against this install only — refreshes its symlinks/files from /usr/share/microweber/latest. Current: ' .
-                (InstallationVersion::read($record) ?? '—') .
-                ' → Shared: ' . (InstallationVersion::readShared() ?? '?') . '.',
+            ->modalDescription(fn (MicroweberInstallation $record): string => 'Re-runs the MicroweberReinstaller against this install only — refreshes its symlinks/files from /usr/share/microweber/latest. Current: '.
+                (InstallationVersion::read($record) ?? '—').
+                ' → Shared: '.(InstallationVersion::readShared() ?? '?').'.',
             )
             ->modalSubmitActionLabel('Yes, reinstall this domain')
             ->action(function (MicroweberInstallation $record): void {
@@ -166,7 +162,7 @@ class ListMicroweberInstallations extends ListRecords
                 }
                 Notification::make()
                     ->title("Update queued for {$record->domain_name}")
-                    ->body(count(self::POST_UPDATE_COMMANDS) . ' jobs dispatched. Watch progress under Microweber → Queue Jobs.')
+                    ->body(count(self::POST_UPDATE_COMMANDS).' jobs dispatched. Watch progress under Microweber → Queue Jobs.')
                     ->success()
                     ->send();
             });
@@ -213,6 +209,7 @@ class ListMicroweberInstallations extends ListRecords
                         ->body('Pick a standard command or type a custom one.')
                         ->warning()
                         ->send();
+
                     return;
                 }
 
@@ -283,7 +280,7 @@ class ListMicroweberInstallations extends ListRecords
                         ->send();
                 } catch (\Throwable $e) {
                     Notification::make()
-                        ->title("Failed to save .env")
+                        ->title('Failed to save .env')
                         ->body($e->getMessage())
                         ->danger()
                         ->send();

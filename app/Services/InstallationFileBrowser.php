@@ -63,7 +63,7 @@ class InstallationFileBrowser
     public static function listDir(MicroweberInstallation $installation, string $relativePath = ''): array
     {
         $abs = self::resolveSandboxed($installation, $relativePath);
-        if (!is_dir($abs)) {
+        if (! is_dir($abs)) {
             throw new RuntimeException("Not a directory: {$relativePath}");
         }
 
@@ -77,12 +77,12 @@ class InstallationFileBrowser
             if ($entry === '.' || $entry === '..') {
                 continue;
             }
-            $childAbs = $abs . DIRECTORY_SEPARATOR . $entry;
+            $childAbs = $abs.DIRECTORY_SEPARATOR.$entry;
             $type = is_link($childAbs) ? 'link' : (is_dir($childAbs) ? 'dir' : 'file');
             $rows[] = [
-                'name'     => $entry,
-                'type'     => $type,
-                'size'     => $type === 'file' ? (int) @filesize($childAbs) : 0,
+                'name' => $entry,
+                'type' => $type,
+                'size' => $type === 'file' ? (int) @filesize($childAbs) : 0,
                 'modified' => (int) (@filemtime($childAbs) ?: 0),
             ];
         }
@@ -92,6 +92,7 @@ class InstallationFileBrowser
             if ($a['type'] !== $b['type']) {
                 return $a['type'] === 'dir' ? -1 : 1;
             }
+
             return strcasecmp($a['name'], $b['name']);
         });
 
@@ -110,24 +111,25 @@ class InstallationFileBrowser
         bool $forceBinary = false,
     ): string {
         $abs = self::resolveSandboxed($installation, $relativePath);
-        if (!is_file($abs)) {
+        if (! is_file($abs)) {
             throw new RuntimeException("Not a file: {$relativePath}");
         }
         $size = @filesize($abs);
         if ($size === false || $size > self::MAX_READ_BYTES) {
             throw new RuntimeException(sprintf(
-                "File too large to load (size=%s, max=%d). Edit it via SSH instead.",
+                'File too large to load (size=%s, max=%d). Edit it via SSH instead.',
                 $size === false ? 'unknown' : (string) $size,
                 self::MAX_READ_BYTES,
             ));
         }
-        if (!$forceBinary && !self::isLikelyText($abs)) {
-            throw new RuntimeException("File is not a text file (binary content detected). Refusing to load.");
+        if (! $forceBinary && ! self::isLikelyText($abs)) {
+            throw new RuntimeException('File is not a text file (binary content detected). Refusing to load.');
         }
         $contents = @file_get_contents($abs);
         if ($contents === false) {
             throw new RuntimeException("Cannot read file: {$relativePath}");
         }
+
         return $contents;
     }
 
@@ -142,14 +144,14 @@ class InstallationFileBrowser
         string $relativePath,
         string $contents,
     ): void {
-        $abs  = self::resolveSandboxed($installation, $relativePath);
-        $dir  = dirname($abs);
+        $abs = self::resolveSandboxed($installation, $relativePath);
+        $dir = dirname($abs);
         $user = $installation->system_username;
         if ($user === '' || $user === null) {
             throw new RuntimeException('Installation has no system_username on record');
         }
 
-        if (!is_dir($dir)) {
+        if (! is_dir($dir)) {
             // Use sudo mkdir so the new directory is owned by the
             // domain user, not www-data.
             $mkdir = Process::fromShellCommandline(sprintf(
@@ -161,14 +163,14 @@ class InstallationFileBrowser
             ));
             $mkdir->setTimeout(30);
             $mkdir->run();
-            if (!$mkdir->isSuccessful()) {
+            if (! $mkdir->isSuccessful()) {
                 throw new RuntimeException(
-                    "Failed to create dir {$dir}: " . trim($mkdir->getErrorOutput() ?: $mkdir->getOutput()),
+                    "Failed to create dir {$dir}: ".trim($mkdir->getErrorOutput() ?: $mkdir->getOutput()),
                 );
             }
         }
 
-        $tmp = $abs . '.tmp.' . bin2hex(random_bytes(4));
+        $tmp = $abs.'.tmp.'.bin2hex(random_bytes(4));
         if (@file_put_contents($tmp, $contents) === false) {
             throw new RuntimeException("Failed to write temp file: {$tmp}");
         }
@@ -187,10 +189,10 @@ class InstallationFileBrowser
         $proc->setTimeout(30);
         $proc->run();
 
-        if (!$proc->isSuccessful()) {
+        if (! $proc->isSuccessful()) {
             @unlink($tmp);
             throw new RuntimeException(
-                "Failed to install file (chown/mv): " . trim($proc->getErrorOutput() ?: $proc->getOutput()),
+                'Failed to install file (chown/mv): '.trim($proc->getErrorOutput() ?: $proc->getOutput()),
             );
         }
     }
@@ -217,7 +219,7 @@ class InstallationFileBrowser
         // FILES IN this install, not arbitrary system paths).
         $relativePath = ltrim($relativePath, '/');
 
-        $combined = $relativePath === '' ? $rootReal : $rootReal . DIRECTORY_SEPARATOR . $relativePath;
+        $combined = $relativePath === '' ? $rootReal : $rootReal.DIRECTORY_SEPARATOR.$relativePath;
 
         // realpath() returns false for files we want to CREATE
         // (writeFile case) — fall back to dirname-realpath +
@@ -228,10 +230,10 @@ class InstallationFileBrowser
             if ($parent === false) {
                 throw new RuntimeException("Path resolves outside the install root: {$relativePath}");
             }
-            $resolved = $parent . DIRECTORY_SEPARATOR . basename($combined);
+            $resolved = $parent.DIRECTORY_SEPARATOR.basename($combined);
         }
 
-        if ($resolved !== $rootReal && !str_starts_with($resolved . DIRECTORY_SEPARATOR, $rootReal . DIRECTORY_SEPARATOR)) {
+        if ($resolved !== $rootReal && ! str_starts_with($resolved.DIRECTORY_SEPARATOR, $rootReal.DIRECTORY_SEPARATOR)) {
             throw new RuntimeException("Path escapes the install root: {$relativePath}");
         }
 
@@ -246,6 +248,7 @@ class InstallationFileBrowser
     public static function root(MicroweberInstallation $installation): string
     {
         $path = (string) ($installation->installation_path ?: $installation->home_directory);
+
         return rtrim($path, '/');
     }
 
@@ -281,6 +284,7 @@ class InstallationFileBrowser
         }
         $head = (string) fread($fp, 8192);
         fclose($fp);
+
         return $head === '' || strpos($head, "\0") === false;
     }
 }

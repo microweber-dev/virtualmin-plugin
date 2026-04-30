@@ -38,7 +38,8 @@ class ApplyWhitelabelToWebsites implements ShouldQueue
     use Queueable;
     use SerializesModels;
 
-    public int $tries   = 1;
+    public int $tries = 1;
+
     public int $timeout = 600;
 
     public function handle(): void
@@ -51,13 +52,14 @@ class ApplyWhitelabelToWebsites implements ShouldQueue
 
         $applied = 0;
         $skipped = 0;
-        $failed  = 0;
+        $failed = 0;
 
         foreach ($installs as $install) {
             $installPath = (string) $install->installation_path;
-            if (!is_dir($installPath)) {
+            if (! is_dir($installPath)) {
                 Log::warning("ApplyWhitelabelToWebsites: skipping {$install->domain_name} — install path missing: {$installPath}");
                 $skipped++;
+
                 continue;
             }
 
@@ -68,7 +70,7 @@ class ApplyWhitelabelToWebsites implements ShouldQueue
                 $apply->apply();
                 $applied++;
             } catch (Throwable $e) {
-                Log::warning("ApplyWhitelabelToWebsites: {$install->domain_name} failed: " . $e->getMessage());
+                Log::warning("ApplyWhitelabelToWebsites: {$install->domain_name} failed: ".$e->getMessage());
                 $failed++;
             }
         }
@@ -82,6 +84,6 @@ class ApplyWhitelabelToWebsites implements ShouldQueue
      */
     protected function makeApplier(): MicroweberWhitelabelWebsiteApply
     {
-        return new MicroweberWhitelabelWebsiteApply();
+        return new MicroweberWhitelabelWebsiteApply;
     }
 }

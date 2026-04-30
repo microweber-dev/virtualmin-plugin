@@ -50,7 +50,7 @@ class MicroweberSettingsApiTest extends TestCase
         $this->withHeaders($this->authHeaders)
             ->postJson(route('api.microweber.settings.update'), [
                 'default_install_type' => 'standalone',
-                'default_db_driver'    => 'mysql',
+                'default_db_driver' => 'mysql',
             ])
             ->assertOk()
             ->assertJsonPath('data.changed.0', 'default_install_type')
@@ -85,7 +85,7 @@ class MicroweberSettingsApiTest extends TestCase
 
     public function test_show_whitelabel_reads_branding_file(): void
     {
-        $base = sys_get_temp_dir() . '/mw-api-test-' . bin2hex(random_bytes(4));
+        $base = sys_get_temp_dir().'/mw-api-test-'.bin2hex(random_bytes(4));
         config(['virtualmin.shared_mw_path' => $base]);
         @mkdir("$base/storage", 0755, true);
         file_put_contents("$base/storage/branding_saas.json", '{"brand_name":"Acme"}');
@@ -102,7 +102,7 @@ class MicroweberSettingsApiTest extends TestCase
 
     public function test_update_whitelabel_with_branding_object_writes_and_dispatches(): void
     {
-        $base = sys_get_temp_dir() . '/mw-api-test-' . bin2hex(random_bytes(4));
+        $base = sys_get_temp_dir().'/mw-api-test-'.bin2hex(random_bytes(4));
         config(['virtualmin.shared_mw_path' => $base]);
         Queue::fake();
 
@@ -126,7 +126,7 @@ class MicroweberSettingsApiTest extends TestCase
 
     public function test_update_whitelabel_with_raw_string_parses_and_writes(): void
     {
-        $base = sys_get_temp_dir() . '/mw-api-test-' . bin2hex(random_bytes(4));
+        $base = sys_get_temp_dir().'/mw-api-test-'.bin2hex(random_bytes(4));
         config(['virtualmin.shared_mw_path' => $base]);
         Queue::fake();
 
@@ -144,13 +144,13 @@ class MicroweberSettingsApiTest extends TestCase
 
     public function test_update_whitelabel_branding_object_overrides_raw(): void
     {
-        $base = sys_get_temp_dir() . '/mw-api-test-' . bin2hex(random_bytes(4));
+        $base = sys_get_temp_dir().'/mw-api-test-'.bin2hex(random_bytes(4));
         config(['virtualmin.shared_mw_path' => $base]);
         Queue::fake();
 
         $this->withHeaders($this->authHeaders)
             ->postJson(route('api.microweber.whitelabel.update'), [
-                'raw'      => '{"brand_name":"FromRaw","custom":"keep-me"}',
+                'raw' => '{"brand_name":"FromRaw","custom":"keep-me"}',
                 'branding' => ['brand_name' => 'FromObject'],
             ])
             ->assertOk()
@@ -232,7 +232,7 @@ class MicroweberSettingsApiTest extends TestCase
         $this->withHeaders($this->authHeaders)
             ->postJson(route('api.microweber.env-vars.update'), [
                 'env_vars' => ['FOO' => 'bar'],
-                'apply'    => false,
+                'apply' => false,
             ])
             ->assertOk()
             ->assertJsonPath('data.apply_queued', false);
@@ -294,7 +294,7 @@ class MicroweberSettingsApiTest extends TestCase
         $this->withHeaders($this->authHeaders)
             ->postJson(route('api.microweber.whmcs-connector.update'), [
                 'whmcs_url' => 'https://billing.test',
-                'apply'     => false,
+                'apply' => false,
             ])
             ->assertOk()
             ->assertJsonPath('data.apply_queued', false);
