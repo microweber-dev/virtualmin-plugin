@@ -9,14 +9,15 @@ use App\Jobs\ApplyWhmcsConnectorToWebsites;
 use App\Models\Setting;
 use BackedEnum;
 use Filament\Actions\Action;
-use Filament\Forms\Components\Section;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Concerns\InteractsWithForms;
 use Filament\Forms\Contracts\HasForms;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
+use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
+use Illuminate\Support\Facades\Process;
 use UnitEnum;
 
 /**
@@ -282,9 +283,6 @@ class Whitelabel extends Page implements HasForms
     public static function readBrandingJson(): string
     {
         $path = self::brandingPath();
-        if (! is_file($path)) {
-            return '{}';
-        }
         $contents = @file_get_contents($path);
 
         return $contents === false ? '{}' : $contents;
@@ -326,9 +324,17 @@ class Whitelabel extends Page implements HasForms
         if (@file_put_contents($tmp, $contents) === false) {
             throw new \RuntimeException("Failed to write {$tmp}");
         }
-        if (! @rename($tmp, $path)) {
+        if (@rename($tmp, $path)) {
+            return;
+        }
+        $remove = Process::run(['rm', '-f', $path]);
+        if (! $remove->successful()) {
             @unlink($tmp);
             throw new \RuntimeException("Failed to rename {$tmp} → {$path}");
+        }
+        if (! @rename($tmp, $path)) {
+            @unlink($tmp);
+            throw new \RuntimeException("Failed to rename {$tmp} → {$path} after removing the broken target");
         }
     }
 }

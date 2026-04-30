@@ -79,6 +79,21 @@ class WhitelabelStructuredFieldsTest extends TestCase
         $this->assertSame('{}', Whitelabel::readBrandingJson());
     }
 
+    public function test_read_returns_empty_object_when_branding_path_is_a_broken_symlink(): void
+    {
+        $base = sys_get_temp_dir().'/mw-wl-test-'.bin2hex(random_bytes(4));
+        $path = $base.'/storage/branding_saas.json';
+        @mkdir(dirname($path), 0755, true);
+        symlink($path, $path);
+        config(['virtualmin.shared_mw_path' => $base]);
+
+        $this->assertSame('{}', Whitelabel::readBrandingJson());
+
+        @unlink($path);
+        @rmdir(dirname($path));
+        @rmdir($base);
+    }
+
     public function test_atomic_write_creates_dir_and_renames_into_place(): void
     {
         $base = sys_get_temp_dir().'/mw-wl-test-'.bin2hex(random_bytes(4));
@@ -93,6 +108,25 @@ class WhitelabelStructuredFieldsTest extends TestCase
         // No leftover tmp files
         $tmps = glob(dirname($path).'/*.tmp.*');
         $this->assertSame([], $tmps);
+
+        @unlink($path);
+        @rmdir(dirname($path));
+        @rmdir($base);
+    }
+
+    public function test_atomic_write_replaces_a_broken_existing_symlink(): void
+    {
+        $base = sys_get_temp_dir().'/mw-wl-test-'.bin2hex(random_bytes(4));
+        $path = $base.'/storage/branding_saas.json';
+        @mkdir(dirname($path), 0755, true);
+        symlink($path, $path);
+        config(['virtualmin.shared_mw_path' => $base]);
+
+        Whitelabel::writeBrandingJsonAtomic('{"brand_name":"Fixed"}');
+
+        $this->assertFileExists($path);
+        $this->assertFalse(is_link($path));
+        $this->assertSame('{"brand_name":"Fixed"}', file_get_contents($path));
 
         @unlink($path);
         @rmdir(dirname($path));
