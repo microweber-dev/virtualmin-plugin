@@ -190,6 +190,7 @@ POST   /api/domains                             # creates a virtualmin domain
 PATCH  /api/domains/{domain}                    # description / plan / password
 POST   /api/domains/{domain}/{disable,enable}
 DELETE /api/domains/{domain}
+GET/POST /api/users/{id}/generate-login-token   # 1-minute one-time /admin login URL for an existing dashboard user
 GET    /api/webhook-logs
 
 # Microweber-config surfaces (all GET returns current, POST writes + dispatches apply):

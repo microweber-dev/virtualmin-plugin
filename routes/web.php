@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\DashboardLoginTokenController;
 use App\Models\MicroweberInstallation;
 use Illuminate\Support\Facades\Route;
 
@@ -44,3 +45,7 @@ Route::get('/', function () {
         'dashboardUrl' => (string) config('virtualmin.dashboard_url', ''),
     ]);
 });
+
+Route::get('/users/{user}/login-with-token', DashboardLoginTokenController::class)
+    ->whereNumber('user')
+    ->name('users.login-with-token');

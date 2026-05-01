@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\Api\DashboardLoginTokenController;
 use App\Http\Controllers\Api\DomainsController;
 use App\Http\Controllers\Api\HealthController;
 use App\Http\Controllers\Api\InstallationsController;
@@ -70,6 +71,13 @@ Route::middleware(ApiKeyMiddleware::class)->group(function () {
     Route::post('/domains/{domain}/disable', [DomainsController::class, 'disable'])->where('domain', '[A-Za-z0-9.\-]+')->name('api.domains.disable');
     Route::post('/domains/{domain}/enable', [DomainsController::class, 'enable'])->where('domain', '[A-Za-z0-9.\-]+')->name('api.domains.enable');
     Route::delete('/domains/{domain}', [DomainsController::class, 'destroy'])->where('domain', '[A-Za-z0-9.\-]+')->name('api.domains.destroy');
+
+    // External systems (for example WHMCS/SaaS) can mint a one-time
+    // dashboard login URL for an operator user, mirroring the old
+    // PhyrePanel customer token-login flow.
+    Route::match(['GET', 'POST'], '/users/{user}/generate-login-token', [DashboardLoginTokenController::class, 'store'])
+        ->whereNumber('user')
+        ->name('api.users.generate-login-token');
 
     // Webhook audit log tail — for ops tooling.
     Route::get('/webhook-logs', [WebhookLogsController::class, 'index'])->name('api.webhook-logs.index');
