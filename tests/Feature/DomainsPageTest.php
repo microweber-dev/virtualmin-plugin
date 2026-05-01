@@ -261,7 +261,15 @@ class DomainsPageTest extends TestCase
             CreateVirtualminDomainJob::class,
             fn ($job) => $job->domain === 'new.test'
                 && $job->password === 'sekret123'
-                && ($job->extra['desc'] ?? null) === 'New customer',
+                && ($job->extra['desc'] ?? null) === 'New customer'
+                && ($job->extra['mail'] ?? null) === true
+                && ($job->extra['mysql'] ?? null) === true
+                && ($job->extra['dns'] ?? null) === true
+                && ($job->extra['web'] ?? null) === true
+                && ($job->extra['unix'] ?? null) === true
+                && ($job->extra['dir'] ?? null) === true
+                && ($job->extra['default-features'] ?? null) === true
+                && ($job->extra['virtualmin-microweber'] ?? null) === true,
         );
     }
 }

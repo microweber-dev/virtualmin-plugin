@@ -228,6 +228,7 @@ class VirtualminCliService
             'pass' => $password,
             'web' => true,
             'dns' => true,
+            'dir' => true,
             'unix' => true,
         ], $extra);
 

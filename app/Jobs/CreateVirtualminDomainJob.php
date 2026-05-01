@@ -65,7 +65,13 @@ class CreateVirtualminDomainJob implements ShouldQueue
 
         $status = (string) ($result['status'] ?? 'error');
         if ($status !== 'success') {
-            $msg = (string) ($result['error'] ?? $result['output'] ?? 'unknown');
+            $msg = trim((string) ($result['error'] ?? ''));
+            if ($msg === '') {
+                $msg = trim((string) ($result['output'] ?? ''));
+            }
+            if ($msg === '') {
+                $msg = 'unknown';
+            }
             Log::error("CreateVirtualminDomainJob: create-domain failed for {$this->domain}: {$msg}", [
                 'exit_code' => $result['exit_code'] ?? null,
             ]);

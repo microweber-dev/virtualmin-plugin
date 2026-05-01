@@ -172,7 +172,16 @@ class Domains extends Page implements HasForms
                         ->maxLength(255),
                 ])
                 ->action(function (array $data): void {
-                    $extra = [];
+                    $extra = [
+                        'mail' => true,
+                        'mysql' => true,
+                        'dns' => true,
+                        'web' => true,
+                        'unix' => true,
+                        'dir' => true,
+                        'default-features' => true,
+                        'virtualmin-microweber' => true,
+                    ];
                     $desc = trim((string) ($data['description'] ?? ''));
                     if ($desc !== '') {
                         $extra['desc'] = $desc;

@@ -157,4 +157,23 @@ class DkimTest extends TestCase
         $this->expectException(\RuntimeException::class);
         (new CreateVirtualminDomainJob('dup.test', 'sekret123'))->handle($cli);
     }
+
+    public function test_create_job_failure_message_falls_back_to_stdout_when_stderr_empty(): void
+    {
+        $cli = Mockery::mock(VirtualminCliService::class);
+        $cli->shouldReceive('createDomain')
+            ->once()
+            ->andReturn([
+                'status' => 'error',
+                'error' => '',
+                'output' => 'A domain cannot have an administration user without a home directory',
+                'exit_code' => 1,
+            ]);
+        $cli->shouldNotReceive('generateDkimKey');
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('A domain cannot have an administration user without a home directory');
+
+        (new CreateVirtualminDomainJob('broken.test', 'sekret123'))->handle($cli);
+    }
 }

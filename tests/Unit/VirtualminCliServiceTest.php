@@ -233,6 +233,7 @@ class VirtualminCliServiceTest extends TestCase
                 && str_contains($cmd, 's3cr3t')
                 && str_contains($cmd, '--web')
                 && str_contains($cmd, '--dns')
+                && str_contains($cmd, '--dir')
                 && str_contains($cmd, '--unix')
                 && ! str_contains($cmd, '--json');
         });
