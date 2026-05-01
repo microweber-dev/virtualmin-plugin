@@ -38,3 +38,5 @@ opencode.json
 /public/css
 /public/js
 /public/fonts
+.opencode/plugins/autodev-hooks.ts
+/.playwright-mcp
