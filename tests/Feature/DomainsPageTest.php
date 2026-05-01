@@ -174,6 +174,28 @@ class DomainsPageTest extends TestCase
         $this->addToAssertionCount(1);
     }
 
+    public function test_change_action_can_update_plan_only(): void
+    {
+        $cli = Mockery::mock(VirtualminCliService::class);
+        $cli->shouldReceive('listDomains')->andReturn(['edit.test']);
+        $cli->shouldReceive('getDomain')->andReturn(['values' => ['plan' => 'Default Plan']]);
+        $cli->shouldReceive('modifyDomain')
+            ->once()
+            ->with('edit.test', ['plan' => 'microweber'])
+            ->andReturn(['status' => 'success']);
+        $this->app->instance(VirtualminCliService::class, $cli);
+
+        Livewire::test(Domains::class)
+            ->call('editDomain', 'edit.test')
+            ->assertSet('editingDomain', 'edit.test')
+            ->set('mountedActions.0.data.description', '')
+            ->set('mountedActions.0.data.plan', 'microweber')
+            ->set('mountedActions.0.data.password', '')
+            ->callMountedAction();
+
+        $this->addToAssertionCount(1);
+    }
+
     public function test_change_action_warns_when_no_fields_supplied(): void
     {
         $cli = Mockery::mock(VirtualminCliService::class);
