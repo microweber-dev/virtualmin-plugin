@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Filament\Clusters\Microweber\Pages;
 
 use App\Jobs\DownloadMicroweber;
+use App\Jobs\UpdateTemplates;
 use App\Models\Setting;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -134,6 +135,20 @@ class Versions extends Page implements HasForms
                     Notification::make()
                         ->title('microweber:download dispatched')
                         ->body('Watch storage/logs/queue-worker.log for progress.')
+                        ->success()
+                        ->send();
+                }),
+            Action::make('update_templates')
+                ->label('Update templates')
+                ->color('primary')
+                ->icon('heroicon-o-swatch')
+                ->requiresConfirmation()
+                ->modalDescription(fn () => 'Install/update '.count((array) config('virtualmin.templates', [])).' self-contained template repos (github.com/'.config('virtualmin.templates_org').'/<Name>-'.config('virtualmin.templates_channel').') into '.$this->sharedPath.'/Templates, then reapply to existing installs. Edit the list in config/virtualmin.php (templates).')
+                ->action(function () {
+                    UpdateTemplates::dispatch();
+                    Notification::make()
+                        ->title('Template update dispatched')
+                        ->body('Installing/updating '.count((array) config('virtualmin.templates', [])).' templates. Watch storage/logs/queue-worker.log.')
                         ->success()
                         ->send();
                 }),

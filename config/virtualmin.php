@@ -124,6 +124,27 @@ return [
     'mw_git_repo' => env('MW_GIT_REPO', 'https://github.com/microweber/microweber.git'),
     'mw_release_branch' => env('MW_RELEASE_BRANCH', ''),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Per-template repos (github.com/<templates_org>/<Name>-v3)
+    |--------------------------------------------------------------------------
+    |
+    | Templates ship as self-contained repos (code + bundled default-content
+    | media) and install into the shared tree's Templates/ via
+    | `microweber:install-template` / the dashboard "Update templates" action.
+    | `templates` is the default install/update set; empty it to auto-discover
+    | every <org>/*-v3 repo via the GitHub API instead.
+    |
+    */
+
+    'templates_org' => env('MW_TEMPLATES_ORG', 'microweber-templates'),
+    'templates_channel' => env('MW_TEMPLATES_CHANNEL', 'v3'),
+    'templates' => array_values(array_filter(array_map('trim', explode(',', env('MW_TEMPLATES',
+        'Art,Barbershop,Beauty,Big,Burger,CarServices,Coffeeshop,Conference,Events,Fitpower,'
+        .'Freelancer,HomeRestoration,Hospital,MobileApp,Nomad,NotaryServices,Office,OnlineLearning,'
+        .'Photographer,Portfolio,ProteinStore,Resume,Simple,Tattoo,WebDesigner,Yoga,Yummy'
+    ))))),
+
     // After a --branch clone, run `npm install && npm run build` so the
     // .gitignore'd public/ asset tree (templates/img, js, css, vendor) is
     // generated — otherwise content references like /templates/bootstrap/
