@@ -4,6 +4,7 @@ default_install_type=Default installation type,1,symlink-Symlink,standalone-Stan
 default_db_driver=Default database driver,1,sqlite-SQLite,mysql-MySQL
 default_language=Default language (ISO 639-1 code),0
 default_template=Default template slug,0
+php_mode=Preferred PHP execution mode(s) for MW domains (space-separated fallback; e.g. "fcgid cgi" or "cgi"),0
 webhook_key=Webhook shared secret (HMAC key + X-Webhook-Key header),0
 webhook_path=Webhook endpoint path (relative to Dashboard URL),0
 webhook_timeout=Webhook HTTP timeout (seconds),0

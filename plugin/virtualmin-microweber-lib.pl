@@ -27,6 +27,14 @@ our $mw_default_install_type = $config{'default_install_type'} || "symlink";
 our $mw_default_db_driver    = $config{'default_db_driver'}    || "sqlite";
 our $mw_default_language     = $config{'default_language'}     || "en";
 our $mw_default_template     = $config{'default_template'}     || "default";
+
+# Preferred PHP execution mode(s) for Microweber domains, tried in order
+# until one is accepted by `modify-web` — so hosts that lack fcgid fall
+# back to plain suEXEC cgi. Both run PHP as the domain owner (not the
+# www-data FPM pool), which keeps userfiles/media + cache writes aligned
+# with file ownership. Space-separated; set to a single value to pin one.
+our $mw_php_mode = $config{'php_mode'} || "fcgid cgi";
+
 our $mw_webhook_key = $config{'webhook_key'} || "";
 
 # Webhook endpoint path (relative to dashboard URL).

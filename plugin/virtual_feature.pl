@@ -37,7 +37,7 @@ do "$__self_dir/virtualmin-microweber-lib.pl"
 our (%text, %config, $module_name, $module_root_directory);
 our ($mw_shared_path, $mw_dashboard_url,
      $mw_default_install_type, $mw_default_db_driver,
-     $mw_default_language, $mw_default_template);
+     $mw_default_language, $mw_default_template, $mw_php_mode);
 
 # ============================================================
 # REQUIRED: Feature identification
@@ -173,20 +173,20 @@ sub feature_setup {
         return 0;
     }
 
-    # Switch the domain's PHP execution mode to fcgid (CGI wrapper
-    # via suEXEC). MW writes user content as the domain owner;
-    # fcgid keeps the request-time uid aligned with file ownership,
-    # which avoids the FPM-pool-runs-as-www-data class of permission
-    # surprises around userfiles/media uploads + cache. Idempotent:
-    # no-op when the domain is already in fcgid mode. Soft-fail —
-    # the install already succeeded; FPM still works, just with
-    # known sharp edges.
+    # Switch the domain's PHP execution mode to a CGI-family mode
+    # (fcgid, else plain suEXEC cgi) instead of FPM. MW writes user
+    # content as the domain owner; a CGI mode keeps the request-time
+    # uid aligned with file ownership, which avoids the
+    # FPM-pool-runs-as-www-data class of permission surprises around
+    # userfiles/media uploads + cache. Idempotent: no-op when the
+    # domain is already in a non-FPM CGI mode. Soft-fail — the install
+    # already succeeded; FPM still works, just with known sharp edges.
     eval {
-        ensure_fcgid_mode($d);
+        ensure_php_mode($d);
     };
     if ($@) {
         &$virtual_server::second_print(
-            ".. PHP mode switch to fcgid failed (non-fatal): $@");
+            ".. PHP mode switch to CGI failed (non-fatal): $@");
     }
 
     # Mirror state into the Laravel dashboard; soft-fail.
@@ -205,17 +205,26 @@ sub feature_setup {
     return 1;
 }
 
-# Switch the domain to fcgid PHP execution mode if it isn't already.
-# Called after install-microweber.sh succeeds. Wraps the Virtualmin
-# CLI rather than the perl API so failures are localised to a shell
-# call we can log + ignore (the install authority is the plugin, not
-# the PHP-mode toggle).
-sub ensure_fcgid_mode {
+# Switch the domain to a CGI-family PHP execution mode if it isn't
+# already on one. Called after install-microweber.sh succeeds. Wraps
+# the Virtualmin CLI rather than the perl API so failures are localised
+# to a shell call we can log + ignore (the install authority is the
+# plugin, not the PHP-mode toggle).
+#
+# $mw_php_mode is a space-separated, ordered preference list (default
+# "fcgid cgi"): we try each `modify-web --mode <m>` in turn and stop at
+# the first that succeeds, so a host without fcgid still lands on plain
+# suEXEC cgi rather than being left on FPM. Already in any non-FPM mode
+# from the list → no-op.
+sub ensure_php_mode {
     my ($d) = @_;
     my $dom  = $d->{'dom'};
     return unless $dom;
     my $vmin = '/usr/sbin/virtualmin';
     return unless -x $vmin;
+
+    my @modes = grep { length } split(/\s+/, ($mw_php_mode || 'fcgid cgi'));
+    @modes = ('fcgid', 'cgi') unless @modes;
 
     # Read current PHP execution mode via list-domains --json. JSON
     # output is more robust than the multiline regex we used to do —
@@ -235,7 +244,8 @@ sub ensure_fcgid_mode {
                 my $mode = $parsed->{'data'}[0]{'values'}{'php_execution_mode'};
                 # JSON list-domains wraps single-string values in a 1-elt array.
                 $mode = $mode->[0] if ref($mode) eq 'ARRAY';
-                if (defined($mode) && $mode eq 'fcgid') {
+                # Already on one of our preferred (non-FPM) modes → done.
+                if (defined($mode) && grep { $_ eq $mode } @modes) {
                     return;
                 }
             }
@@ -243,13 +253,19 @@ sub ensure_fcgid_mode {
     }
 
     # modify-web does NOT support --json (Virtualmin write commands
-    # are positional-arg only). Status from exit code.
-    my $cmd = sprintf('%s modify-web --domain %s --mode fcgid 2>&1',
-                      $vmin, quotemeta($dom));
-    my $out = `$cmd`;
-    if ($? != 0) {
-        die "modify-web failed: $out";
+    # are positional-arg only). Try each preferred mode until one is
+    # accepted; status from exit code.
+    my $last_err = '';
+    for my $mode (@modes) {
+        my $cmd = sprintf('%s modify-web --domain %s --mode %s 2>&1',
+                          $vmin, quotemeta($dom), quotemeta($mode));
+        my $out = `$cmd`;
+        if ($? == 0) {
+            return;
+        }
+        $last_err = "mode=$mode: $out";
     }
+    die "modify-web failed for all modes (@modes): $last_err";
 }
 
 # ============================================================

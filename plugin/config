@@ -4,6 +4,7 @@ default_install_type=symlink
 default_db_driver=sqlite
 default_language=en
 default_template=default
+php_mode=fcgid cgi
 webhook_key=
 webhook_path=/api/virtualmin/webhook
 webhook_timeout=5

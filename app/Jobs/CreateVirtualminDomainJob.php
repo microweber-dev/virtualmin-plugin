@@ -28,7 +28,8 @@ use Throwable;
  * The job is fire-and-watch: the API client is told the create was
  * accepted, then polls `/api/installations?domain=…` to see when the
  * dashboard webhook fires (which happens after the plugin's
- * `feature_setup` finishes laying out MW + auto-flipping fcgid).
+ * `feature_setup` finishes laying out MW + flipping the domain to a
+ * CGI-family PHP mode — fcgid, else plain cgi — instead of FPM).
  */
 class CreateVirtualminDomainJob implements ShouldQueue
 {
