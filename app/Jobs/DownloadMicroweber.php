@@ -64,8 +64,20 @@ class DownloadMicroweber implements ShouldQueue
      *                                      that's also unset. Anything other than 'stable' or 'dev' is
      *                                      coerced to 'stable' so an operator typo can't downgrade a
      *                                      production cluster to dev.
+     * @param  string|null  $branch  A git branch to download the core from
+     *                               (e.g. 'filament-5') instead of the stable/dev composer channel.
+     *                               Non-empty = "branch mode": the core is git-cloned/pulled at that
+     *                               branch and `composer install`-ed in place. A branch checkout already
+     *                               ships Modules/ and Templates/ in-tree, so the separate module/template
+     *                               connector downloads are skipped. null/'' = use $releaseSource.
+     * @param  string|null  $repo  Override the git remote to clone from (defaults to
+     *                             config('virtualmin.mw_git_repo')). Only consulted in branch mode.
      */
-    public function __construct(public ?string $releaseSource = null) {}
+    public function __construct(
+        public ?string $releaseSource = null,
+        public ?string $branch = null,
+        public ?string $repo = null,
+    ) {}
 
     public function handle(): void
     {
@@ -80,6 +92,21 @@ class DownloadMicroweber implements ShouldQueue
         }
 
         $this->chmodShellScripts();
+
+        // Branch mode wins over the stable/dev composer channel: pull the
+        // core straight from a git branch (e.g. filament-5) and composer
+        // install it in place. A branch checkout is self-contained
+        // (core + Modules/ + Templates/ in-tree), so we skip the separate
+        // module/template connector downloads and go straight to the
+        // per-install fan-out.
+        $branch = $this->resolveBranch();
+        if ($branch !== '') {
+            Log::info("DownloadMicroweber: branch mode = {$branch}");
+            $this->downloadBranch($sharedApp, $branch);
+            $this->reinstallInstallations();
+
+            return;
+        }
 
         $resolvedReleaseSource = $this->resolveReleaseSource();
         Log::info("DownloadMicroweber: release source = {$resolvedReleaseSource}");
@@ -137,12 +164,111 @@ class DownloadMicroweber implements ShouldQueue
             },
         );
 
-        // Fan the new shared tree into every existing install.
+        $this->reinstallInstallations();
+    }
+
+    /** Fan the new shared tree into every existing install. */
+    protected function reinstallInstallations(): void
+    {
         try {
             Artisan::call('microweber:reinstall-installations');
         } catch (Throwable $e) {
             Log::warning('DownloadMicroweber: reinstall-installations failed: '.$e->getMessage());
         }
+    }
+
+    /**
+     * Resolve the git branch to download, if any. Constructor arg wins;
+     * otherwise the operator-set Setting (`microweber.release_branch`);
+     * otherwise the config default (`virtualmin.mw_release_branch`,
+     * normally empty). An empty result means "not branch mode" — use the
+     * stable/dev composer channel instead.
+     */
+    public function resolveBranch(): string
+    {
+        $candidate = $this->branch;
+        if ($candidate === null || $candidate === '') {
+            try {
+                $candidate = Setting::get('microweber.release_branch', '');
+            } catch (Throwable $e) {
+                $candidate = '';
+            }
+        }
+        if ($candidate === null || $candidate === '') {
+            $candidate = (string) config('virtualmin.mw_release_branch', '');
+        }
+
+        return trim((string) $candidate);
+    }
+
+    /**
+     * Download the Microweber core from a git branch into $dest and
+     * composer-install it in place. Clones on first run, fast-forwards
+     * (fetch + hard-reset) on subsequent runs so re-downloading a branch
+     * is idempotent. `composer install` failure is logged but non-fatal:
+     * a branch checkout commits its public assets, so a vendor-less tree
+     * still serves the front-end while the operator fixes composer.
+     *
+     * The branch name is validated against a conservative ref charset
+     * before it ever reaches the shell (Process escapes args anyway, but
+     * a fast fail gives a clearer error than a git "unknown revision").
+     */
+    protected function downloadBranch(string $dest, string $branch): void
+    {
+        if (preg_match('/^[A-Za-z0-9._\/-]+$/', $branch) !== 1) {
+            Log::error("DownloadMicroweber: refusing unsafe branch name '{$branch}'");
+
+            return;
+        }
+
+        $repo = $this->repo !== null && $this->repo !== ''
+            ? $this->repo
+            : (string) config('virtualmin.mw_git_repo', 'https://github.com/microweber/microweber.git');
+
+        $parent = dirname($dest);
+        if (! is_dir($parent)) {
+            @mkdir($parent, 0755, true);
+        }
+
+        if (is_dir($dest.'/.git')) {
+            Log::info("DownloadMicroweber: fetching branch {$branch} into existing {$dest}");
+            $steps = [
+                ['git', '-C', $dest, 'fetch', '--depth', '1', 'origin', $branch],
+                ['git', '-C', $dest, 'checkout', '-B', $branch, 'FETCH_HEAD'],
+                ['git', '-C', $dest, 'reset', '--hard', 'FETCH_HEAD'],
+            ];
+        } else {
+            Log::info("DownloadMicroweber: cloning {$repo} branch {$branch} → {$dest}");
+            $steps = [
+                ['git', 'clone', '--depth', '1', '--single-branch', '--branch', $branch, $repo, $dest],
+            ];
+        }
+
+        foreach ($steps as $step) {
+            $result = Process::timeout($this->timeout)->run($step);
+            if ($result->failed()) {
+                Log::error('DownloadMicroweber: git step failed: '.implode(' ', $step), [
+                    'exit' => $result->exitCode(),
+                    'stderr' => $result->errorOutput(),
+                ]);
+
+                return;
+            }
+        }
+
+        // Pull PHP dependencies. Committed public assets mean the branch
+        // tree already renders; vendor is what `composer install` adds.
+        $composer = Process::timeout($this->timeout)->run([
+            'composer', 'install', '--no-dev', '--prefer-dist',
+            '--no-interaction', '--optimize-autoloader',
+            '--working-dir', $dest,
+        ]);
+        if ($composer->failed()) {
+            Log::warning('DownloadMicroweber: composer install failed (non-fatal — committed assets still serve): '
+                .$composer->errorOutput());
+        }
+
+        Log::info("DownloadMicroweber: branch {$branch} ready at {$dest}");
     }
 
     /**

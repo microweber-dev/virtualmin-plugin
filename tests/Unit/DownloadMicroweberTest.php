@@ -262,4 +262,130 @@ class DownloadMicroweberTest extends TestCase
 
         Bus::assertNotDispatched(DownloadMicroweber::class);
     }
+
+    // ---------------------------------------------------------------
+    // Branch channel — resolveBranch()
+    // ---------------------------------------------------------------
+
+    public function test_resolve_branch_prefers_constructor_arg(): void
+    {
+        $job = new DownloadMicroweber(null, 'filament-5');
+
+        $this->assertSame('filament-5', $job->resolveBranch());
+    }
+
+    public function test_resolve_branch_falls_back_to_config_default(): void
+    {
+        Config::set('virtualmin.mw_release_branch', 'develop');
+
+        // No constructor branch; Setting table lookup fails/empty → config.
+        $job = new DownloadMicroweber;
+
+        $this->assertSame('develop', $job->resolveBranch());
+    }
+
+    public function test_resolve_branch_is_empty_when_nothing_configured(): void
+    {
+        Config::set('virtualmin.mw_release_branch', '');
+
+        $this->assertSame('', (new DownloadMicroweber)->resolveBranch());
+    }
+
+    // ---------------------------------------------------------------
+    // Branch channel — downloadBranch()
+    // ---------------------------------------------------------------
+
+    public function test_download_branch_clones_when_no_git_dir(): void
+    {
+        Config::set('virtualmin.mw_git_repo', 'https://example.test/microweber.git');
+        $dest = sys_get_temp_dir().'/mw-clone-'.bin2hex(random_bytes(4)); // does not exist
+
+        $this->invoke(new DownloadMicroweber(null, 'filament-5'), 'downloadBranch', [$dest, 'filament-5']);
+
+        Process::assertRan(function ($process) use ($dest) {
+            $cmd = $process->command;
+
+            return is_array($cmd)
+                && ($cmd[0] ?? null) === 'git'
+                && in_array('clone', $cmd, true)
+                && in_array('--branch', $cmd, true)
+                && in_array('filament-5', $cmd, true)
+                && in_array('https://example.test/microweber.git', $cmd, true)
+                && in_array($dest, $cmd, true);
+        });
+        // composer install runs after a successful clone.
+        Process::assertRan(fn ($process) => is_array($process->command)
+            && ($process->command[0] ?? null) === 'composer'
+            && in_array('install', $process->command, true));
+    }
+
+    public function test_download_branch_fetches_when_git_dir_exists(): void
+    {
+        $dest = sys_get_temp_dir().'/mw-existing-'.bin2hex(random_bytes(4));
+        @mkdir($dest.'/.git', 0755, true);
+
+        try {
+            $this->invoke(new DownloadMicroweber(null, 'filament-5'), 'downloadBranch', [$dest, 'filament-5']);
+
+            Process::assertRan(function ($process) use ($dest) {
+                $cmd = $process->command;
+
+                return is_array($cmd)
+                    && ($cmd[0] ?? null) === 'git'
+                    && in_array('-C', $cmd, true)
+                    && in_array($dest, $cmd, true)
+                    && in_array('fetch', $cmd, true);
+            });
+        } finally {
+            @rmdir($dest.'/.git');
+            @rmdir($dest);
+        }
+    }
+
+    public function test_download_branch_refuses_unsafe_branch_name(): void
+    {
+        $dest = sys_get_temp_dir().'/mw-unsafe-'.bin2hex(random_bytes(4));
+
+        $this->invoke(new DownloadMicroweber, 'downloadBranch', [$dest, 'evil; rm -rf /']);
+
+        Process::assertNothingRan();
+        Log::shouldHaveReceived('error')->withArgs(
+            fn ($msg) => is_string($msg) && str_contains($msg, 'unsafe branch name')
+        )->once();
+    }
+
+    // ---------------------------------------------------------------
+    // Branch channel — command wiring
+    // ---------------------------------------------------------------
+
+    public function test_command_branch_option_dispatches_job_with_branch(): void
+    {
+        Bus::fake();
+        $this->artisan('microweber:download', ['--branch' => 'filament-5'])
+            ->expectsOutputToContain('branch=filament-5')
+            ->assertSuccessful();
+
+        Bus::assertDispatched(DownloadMicroweber::class,
+            fn (DownloadMicroweber $job) => $job->branch === 'filament-5' && $job->releaseSource === null);
+    }
+
+    public function test_command_channel_non_standard_is_treated_as_branch(): void
+    {
+        Bus::fake();
+        $this->artisan('microweber:download', ['--channel' => 'filament-5'])
+            ->assertSuccessful();
+
+        Bus::assertDispatched(DownloadMicroweber::class,
+            fn (DownloadMicroweber $job) => $job->branch === 'filament-5');
+    }
+
+    public function test_command_channel_dev_sets_release_source_not_branch(): void
+    {
+        Bus::fake();
+        $this->artisan('microweber:download', ['--channel' => 'dev'])
+            ->assertSuccessful();
+
+        Bus::assertDispatched(DownloadMicroweber::class,
+            fn (DownloadMicroweber $job) => $job->releaseSource === 'dev' && $job->branch === null);
+    }
 }

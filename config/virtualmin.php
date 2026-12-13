@@ -107,4 +107,21 @@ return [
     'default_db_driver' => env('MW_DEFAULT_DB_DRIVER', 'sqlite'),
     'default_language' => env('MW_DEFAULT_LANGUAGE', 'en'),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Microweber source — git branch channel
+    |--------------------------------------------------------------------------
+    |
+    | Besides the stable/dev composer channels, the shared tree can be
+    | populated directly from a git branch (e.g. `filament-5`) via
+    | `php artisan microweber:download --branch=filament-5`. `mw_git_repo`
+    | is the remote cloned from; `mw_release_branch` (normally empty) lets
+    | an operator pin a default branch cluster-wide without passing --branch
+    | every time. Empty branch = use the stable/dev channel.
+    |
+    */
+
+    'mw_git_repo' => env('MW_GIT_REPO', 'https://github.com/microweber/microweber.git'),
+    'mw_release_branch' => env('MW_RELEASE_BRANCH', ''),
+
 ];
