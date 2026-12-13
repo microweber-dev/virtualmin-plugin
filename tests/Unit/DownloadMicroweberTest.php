@@ -342,6 +342,45 @@ class DownloadMicroweberTest extends TestCase
         }
     }
 
+    public function test_download_branch_builds_public_assets_after_clone(): void
+    {
+        Config::set('virtualmin.mw_branch_build', true);
+        $dest = sys_get_temp_dir().'/mw-build-'.bin2hex(random_bytes(4));
+        @mkdir($dest, 0755, true);
+        file_put_contents($dest.'/package.json', '{"scripts":{"build":"node run-build.js"}}');
+
+        try {
+            $this->invoke(new DownloadMicroweber(null, 'filament-5'), 'downloadBranch', [$dest, 'filament-5']);
+
+            Process::assertRan(fn ($p) => is_array($p->command)
+                && ($p->command[0] ?? null) === 'npm' && in_array('install', $p->command, true));
+            Process::assertRan(fn ($p) => is_array($p->command)
+                && ($p->command[0] ?? null) === 'npm' && in_array('run', $p->command, true)
+                && in_array('build', $p->command, true));
+        } finally {
+            @unlink($dest.'/package.json');
+            @rmdir($dest);
+        }
+    }
+
+    public function test_download_branch_skips_build_when_disabled(): void
+    {
+        Config::set('virtualmin.mw_branch_build', false);
+        $dest = sys_get_temp_dir().'/mw-nobuild-'.bin2hex(random_bytes(4));
+        @mkdir($dest, 0755, true);
+        file_put_contents($dest.'/package.json', '{"scripts":{"build":"x"}}');
+
+        try {
+            $this->invoke(new DownloadMicroweber(null, 'filament-5'), 'downloadBranch', [$dest, 'filament-5']);
+
+            // git clone + composer still run, but no npm.
+            Process::assertNotRan(fn ($p) => is_array($p->command) && ($p->command[0] ?? null) === 'npm');
+        } finally {
+            @unlink($dest.'/package.json');
+            @rmdir($dest);
+        }
+    }
+
     public function test_download_branch_refuses_unsafe_branch_name(): void
     {
         $dest = sys_get_temp_dir().'/mw-unsafe-'.bin2hex(random_bytes(4));

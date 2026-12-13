@@ -268,7 +268,55 @@ class DownloadMicroweber implements ShouldQueue
                 .$composer->errorOutput());
         }
 
+        $this->buildBranchAssets($dest);
+
         Log::info("DownloadMicroweber: branch {$branch} ready at {$dest}");
+    }
+
+    /**
+     * Build the front-end asset tree after a branch clone. Microweber's
+     * entire published public/ tree — public/templates/<t>/img (hero +
+     * demo images), public/js, public/css, public/modules, public/vendor —
+     * is .gitignore'd build OUTPUT, not committed source. A git branch
+     * clone therefore ships the Templates/<T>/resources/assets sources but
+     * NOT the published copies the content references (e.g.
+     * /templates/bootstrap/img/hero.jpg), so without a build the site
+     * renders with broken images and unstyled pages. `npm run build`
+     * (run-build.js) fans the per-package/template Vite+Webpack builds out
+     * and populates public/.
+     *
+     * Config `virtualmin.mw_branch_build` (default true) gates it, so an
+     * operator who ships a prebuilt public/ (or builds out-of-band) can
+     * skip it. Best-effort: a failed/absent build is logged, not fatal —
+     * the git + composer tree is still in place for a manual build.
+     */
+    protected function buildBranchAssets(string $dest): void
+    {
+        if (! (bool) config('virtualmin.mw_branch_build', true)) {
+            Log::info('DownloadMicroweber: branch asset build disabled (mw_branch_build=false) — '
+                .'public/ assets (templates/img, js, css, vendor) must be prebuilt or the site renders broken images');
+
+            return;
+        }
+        if (! is_file($dest.'/package.json')) {
+            Log::info("DownloadMicroweber: no package.json at {$dest} — skipping asset build");
+
+            return;
+        }
+
+        // npm install (the run-build.js orchestrator + its deps) then
+        // npm run build (fans out across packages/Modules/Templates).
+        foreach ([['npm', 'install'], ['npm', 'run', 'build']] as $step) {
+            $result = Process::path($dest)->timeout($this->timeout)->run($step);
+            if ($result->failed()) {
+                Log::warning('DownloadMicroweber: asset build step failed ('.implode(' ', $step).') — '
+                    .'public/ images/js/css may be missing; build manually: '.$result->errorOutput());
+
+                return;
+            }
+        }
+
+        Log::info("DownloadMicroweber: branch assets built at {$dest}");
     }
 
     /**

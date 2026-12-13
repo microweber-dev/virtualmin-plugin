@@ -124,4 +124,11 @@ return [
     'mw_git_repo' => env('MW_GIT_REPO', 'https://github.com/microweber/microweber.git'),
     'mw_release_branch' => env('MW_RELEASE_BRANCH', ''),
 
+    // After a --branch clone, run `npm install && npm run build` so the
+    // .gitignore'd public/ asset tree (templates/img, js, css, vendor) is
+    // generated — otherwise content references like /templates/bootstrap/
+    // img/hero.jpg 404 and pages render unstyled. Set false if you ship a
+    // prebuilt public/ or build out-of-band.
+    'mw_branch_build' => (bool) env('MW_BRANCH_BUILD', true),
+
 ];
