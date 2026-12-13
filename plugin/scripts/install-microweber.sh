@@ -77,13 +77,25 @@ else
         [[ -e "$entry" ]] || continue
         base=$(basename "$entry")
         case "$base" in
-            storage|bootstrap|userfiles|public|config|.env|.env.*)
+            storage|bootstrap|userfiles|public|config|artisan|.env|.env.*)
                 continue ;;
         esac
         if [[ ! -e "$INSTALL_PATH/$base" ]]; then
             ln -s "$entry" "$INSTALL_PATH/$base"
         fi
     done
+
+    # Why artisan is NOT a symlink (same __DIR__ trap as bootstrap/app.php
+    # and public/index.php): PHP resolves __DIR__/__FILE__ through symlinks
+    # to the link's REAL target. artisan does `require __DIR__.'/bootstrap/
+    # app.php'`, so a symlinked artisan loads the SHARED tree's bootstrap
+    # and base_path() becomes the shared tree — every `php artisan …` for
+    # this domain (key:generate, microweber:install, cache:clear) would then
+    # operate on the shared install instead of the per-domain one (install
+    # against the wrong DB, and key:generate rewriting the shared .env).
+    # Keep artisan as a real per-domain file so the CLI entrypoint chains
+    # back to the per-domain root exactly like the web entrypoint does.
+    cp -f "$SHARED_PATH/artisan" "$INSTALL_PATH/artisan"
 
     # Why public/index.php and bootstrap/app.php are NOT symlinks:
     # Laravel derives base_path() from `realpath(__DIR__.'/../')`
@@ -208,7 +220,7 @@ MW_INSTALL_ARGS=(
     --username="admin"
     --password="$(head -c 12 /dev/urandom | base64 | tr -d '+/=' | head -c 16)"
     --language="$LANGUAGE"
-    --non-interaction
+    --no-interaction
 )
 if [[ -n "$TEMPLATE" && "$TEMPLATE" != "default" ]]; then
     MW_INSTALL_ARGS+=(--template="$TEMPLATE")
