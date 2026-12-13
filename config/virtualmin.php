@@ -29,6 +29,26 @@ return [
     */
 
     'cli_path' => env('VIRTUALMIN_CLI_PATH', 'virtualmin'),
+
+    /*
+    | How to acquire root for `virtualmin` CLI calls. The dashboard's
+    | production php-fpm pool runs as root, so no escalation is needed
+    | there ('auto' detects uid 0 and runs the binary directly). When
+    | the dashboard (or an operator running artisan / tests) is NOT
+    | root, 'auto' transparently prefixes `sudo -n` so the privileged
+    | call still works without forcing the whole app to run as root.
+    |
+    |   auto    (default) — sudo only when the current process isn't root
+    |   always            — always prefix sudo (e.g. a sandboxed service user)
+    |   never             — never prefix sudo (force direct exec; used by tests)
+    |
+    | `-n` keeps sudo non-interactive: a missing NOPASSWD rule fails fast
+    | instead of hanging on a password prompt. Configure the service user
+    | with `NOPASSWD: /usr/sbin/virtualmin` in sudoers for 'auto'/'always'.
+    */
+    'use_sudo' => env('VIRTUALMIN_USE_SUDO', 'auto'),
+    'sudo_path' => env('VIRTUALMIN_SUDO_PATH', 'sudo'),
+
     // 300s default — `modify-domain` (web reconfig + Apache reload),
     // `disable-domain`, and `enable-domain` routinely take 30-120s on
     // a busy host with multiple plugins. The old 120s default would

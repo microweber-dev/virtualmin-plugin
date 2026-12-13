@@ -28,7 +28,8 @@
         <env name="DB_URL" value=""/>
         <env name="MAIL_MAILER" value="array"/>
         <env name="LOG_CHANNEL" value="stderr"/>
-        <env name="MW_VIRTUALMIN_OVERRIDE_DIR" value="/home/code1/Documents/GitHub/virtualmin-plugin/storage/framework/testing/virtualmin-overrides"/>
+        <env name="MW_VIRTUALMIN_OVERRIDE_DIR" value="storage/framework/testing/virtualmin-overrides"/>
+        <env name="VIRTUALMIN_USE_SUDO" value="never"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="SESSION_DRIVER" value="array"/>
         <env name="PULSE_ENABLED" value="false"/>

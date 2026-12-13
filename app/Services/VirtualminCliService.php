@@ -121,7 +121,7 @@ class VirtualminCliService
     protected function buildArgs(string $program, array $params): array
     {
         $cli = (string) config('virtualmin.cli_path', 'virtualmin');
-        $args = [$cli, $program];
+        $args = [...$this->sudoPrefix(), $cli, $program];
 
         foreach ($params as $key => $value) {
             // Repeated flag: array values become `--key v1 --key v2 ...`.
@@ -148,6 +148,56 @@ class VirtualminCliService
         }
 
         return $args;
+    }
+
+    /**
+     * Leading `sudo` argv for a privileged CLI call, or [] when the
+     * call can run directly. Honors config('virtualmin.use_sudo'):
+     * 'always' / 'never' force the decision; 'auto' (default) escalates
+     * only when the current process is NOT already root — so the
+     * root php-fpm pool runs `virtualmin` directly while an operator
+     * running artisan as a normal user transparently gets `sudo -n`.
+     *
+     * `-n` keeps sudo non-interactive: without a NOPASSWD sudoers rule
+     * it fails fast rather than blocking on a hidden password prompt.
+     *
+     * @return array<int, string>
+     */
+    protected function sudoPrefix(): array
+    {
+        $mode = strtolower((string) config('virtualmin.use_sudo', 'auto'));
+
+        $useSudo = match ($mode) {
+            'always' => true,
+            'never' => false,
+            default => ! $this->isRoot(), // 'auto'
+        };
+
+        if (! $useSudo) {
+            return [];
+        }
+
+        $sudo = (string) config('virtualmin.sudo_path', 'sudo');
+
+        return [$sudo, '-n'];
+    }
+
+    /**
+     * True when the current process is running as uid 0. Falls back to
+     * getmyuid() when ext-posix is unavailable, and — if even that is
+     * indeterminate — reports "not root" so 'auto' escalates rather
+     * than silently running an unprivileged `virtualmin` that would
+     * fail with a less obvious error.
+     */
+    protected function isRoot(): bool
+    {
+        if (function_exists('posix_getuid')) {
+            return posix_getuid() === 0;
+        }
+
+        $uid = getmyuid();
+
+        return $uid === 0;
     }
 
     // ================================================================
