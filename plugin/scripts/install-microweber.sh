@@ -232,6 +232,17 @@ sudo -u "$DOMAIN_USER" -H \
     "${MW_INSTALL_ARGS[@]}" 2>&1 | sed 's/^/[mw:install] /' \
     || log "microweber:install reported non-zero — files are laid out, operator can finish via https://${DOMAIN}/"
 
+# Publish the active template's assets (resources/assets -> public/templates/
+# <slug>) so a self-contained template ships its OWN layout/demo images rather
+# than borrowing another template's (template_asset() falls back to Big only
+# when a template hasn't published its copy). public/ is a per-domain copy so
+# this writes into this install only. Best-effort; safe to re-run.
+if [[ -n "$TEMPLATE" && "$TEMPLATE" != "default" ]]; then
+    log "Publishing template assets for $TEMPLATE"
+    sudo -u "$DOMAIN_USER" -H "$PHP_BIN" "$INSTALL_PATH/artisan" template:publish "$TEMPLATE" 2>&1 \
+        | sed 's/^/[mw:publish] /' || log "template:publish $TEMPLATE reported non-zero (non-fatal)"
+fi
+
 # ---------------------------------------------------------------
 # 3. Swap public_html → microweber/public symlink
 # ---------------------------------------------------------------
