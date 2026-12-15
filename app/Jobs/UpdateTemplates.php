@@ -52,17 +52,28 @@ class UpdateTemplates implements ShouldQueue
 
         $channel = (string) config('virtualmin.templates_channel', 'v3');
         $org = (string) config('virtualmin.templates_org', 'microweber-templates');
+        $server = (string) config('virtualmin.package_server', '');
+        $team = (string) config('virtualmin.package_server_team', '');
         $ok = 0;
         $failed = [];
 
         foreach ($names as $name) {
             try {
-                $code = Artisan::call('microweber:install-template', [
+                $args = [
                     'name' => $name,
                     '--channel' => $channel,
                     '--org' => $org,
                     '--update' => true,
-                ]);
+                ];
+                // When a package server is configured, install from the
+                // marketplace (packages.json → dist zip) instead of git clone.
+                if ($server !== '') {
+                    $args['--server'] = $server;
+                    if ($team !== '') {
+                        $args['--team'] = $team;
+                    }
+                }
+                $code = Artisan::call('microweber:install-template', $args);
                 if ($code === 0) {
                     $ok++;
                 } else {

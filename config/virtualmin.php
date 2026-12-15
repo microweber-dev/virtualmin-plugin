@@ -139,6 +139,29 @@ return [
 
     'templates_org' => env('MW_TEMPLATES_ORG', 'microweber-templates'),
     'templates_channel' => env('MW_TEMPLATES_CHANNEL', 'v3'),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Microweber package server (marketplace)
+    |--------------------------------------------------------------------------
+    |
+    | When `package_server` is set, `microweber:install-template` installs from
+    | the package server's `packages.json` (downloads the template's `dist`
+    | zip) instead of git-cloning the per-template repo directly. This is the
+    | marketplace-driven path: the server (laravel-package-server) decides
+    | which templates/versions are available per host and where to fetch them.
+    |
+    | `package_server` is the base URL (e.g. https://packages.microweber.com or
+    | http://127.0.0.1:8091). `package_server_team` optionally targets a team's
+    | slug route (`/packages/<slug>/packages.json`) instead of the host-matched
+    | root (`/packages.json`). Leave `package_server` empty to keep the
+    | git-clone path as the default.
+    |
+    */
+
+    'package_server' => env('MW_PACKAGE_SERVER', ''),
+    'package_server_team' => env('MW_PACKAGE_SERVER_TEAM', ''),
+
     'templates' => array_values(array_filter(array_map('trim', explode(',', env('MW_TEMPLATES',
         'Art,Barbershop,Beauty,Big,Burger,CarServices,Coffeeshop,Conference,Events,Fitpower,'
         .'Freelancer,HomeRestoration,Hospital,MobileApp,Nomad,NotaryServices,Office,OnlineLearning,'
