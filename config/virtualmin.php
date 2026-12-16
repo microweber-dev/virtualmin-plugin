@@ -151,15 +151,16 @@ return [
     | marketplace-driven path: the server (laravel-package-server) decides
     | which templates/versions are available per host and where to fetch them.
     |
-    | `package_server` is the base URL (e.g. https://packages.microweber.com or
-    | http://127.0.0.1:8091). `package_server_team` optionally targets a team's
-    | slug route (`/packages/<slug>/packages.json`) instead of the host-matched
-    | root (`/packages.json`). Leave `package_server` empty to keep the
-    | git-clone path as the default.
+    | `package_server` is the base URL — it defaults to the live Microweber
+    | package manager, https://package-manager.microweberapi.com, whose
+    | host-matched root `/packages.json` lists the available templates.
+    | `package_server_team` optionally targets a team's slug route
+    | (`/packages/<slug>/packages.json`) instead of the root; leave it empty to
+    | use the root. Set MW_PACKAGE_SERVER='' to fall back to the git-clone path.
     |
     */
 
-    'package_server' => env('MW_PACKAGE_SERVER', ''),
+    'package_server' => env('MW_PACKAGE_SERVER', 'https://package-manager.microweberapi.com'),
     'package_server_team' => env('MW_PACKAGE_SERVER_TEAM', ''),
 
     'templates' => array_values(array_filter(array_map('trim', explode(',', env('MW_TEMPLATES',
