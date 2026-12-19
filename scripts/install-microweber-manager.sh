@@ -108,10 +108,44 @@ log() { printf '\033[1;34m[%s]\033[0m %s\n' "$(date +%H:%M:%S)" "$*"; }
 err() { printf '\033[1;31m[ERROR]\033[0m %s\n' "$*" >&2; }
 die() { err "$*"; exit 1; }
 
+# Ubuntu 26.04 apache2 ships ProtectHome=read-only, so every site
+# under /home returns 500 "Read-only file system". Same drop-in as
+# scripts/install.sh (kept inline because install.sh is curl|bash
+# and cannot source this file).
+apply_apache_protecthome() {
+    local dropin="${MW_APACHE_PROTECTHOME_DROPIN:-/etc/systemd/system/apache2.service.d/override.conf}"
+    local dir changed=0
+    dir="$(dirname "$dropin")"
+    if [[ -f "$dropin" ]] && grep -qE '^[[:space:]]*ProtectHome=false[[:space:]]*$' "$dropin"; then
+        log "apache2 ProtectHome=false already set ($dropin)"
+        return 0
+    fi
+    mkdir -p "$dir" || { log "Could not create $dir — skipping ProtectHome drop-in"; return 0; }
+    if [[ ! -f "$dropin" ]]; then
+        printf '%s\n' '[Service]' 'ProtectHome=false' > "$dropin" \
+            || { log "Could not write $dropin — skipping ProtectHome drop-in"; return 0; }
+        changed=1
+    else
+        printf '\n%s\n' '[Service]' 'ProtectHome=false' >> "$dropin" \
+            || { log "Could not update $dropin — skipping ProtectHome drop-in"; return 0; }
+        changed=1
+    fi
+    log "apache2 ProtectHome=false written to $dropin"
+    if [[ "$changed" -eq 1 && "$dropin" == "/etc/systemd/system/apache2.service.d/override.conf" ]]; then
+        if command -v systemctl >/dev/null 2>&1; then
+            systemctl daemon-reload || log "systemctl daemon-reload failed (non-fatal)"
+            systemctl try-restart apache2 || log "apache2 try-restart failed (non-fatal)"
+        fi
+    fi
+}
+
 # ---------------------------------------------------------------
 # Guards
 # ---------------------------------------------------------------
 [[ $EUID -eq 0 ]] || die "This script must be run as root (use sudo)."
+
+log "Applying apache2 ProtectHome=false drop-in"
+apply_apache_protecthome
 
 if [[ ! -d "$SOURCE_DIR" ]]; then
     die "Source directory does not exist: $SOURCE_DIR"

@@ -10,6 +10,10 @@
 # spinning up demo/test sites or bulk-provisioning without driving the
 # Webmin UI.
 #
+# Sub-servers share the parent unix user, so they also share that
+# user's disk quota. For a separate account (own unix user, unlimited
+# quota, no DNS/mail), use scripts/provision-account.sh instead.
+#
 # Usage:
 #   scripts/provision-subdomain.sh <label> <parent-domain> [template] [db_driver]
 #
