@@ -489,4 +489,98 @@ class DownloadMicroweberTest extends TestCase
         Bus::assertDispatched(DownloadMicroweber::class,
             fn (DownloadMicroweber $job) => $job->releaseSource === 'dev' && $job->branch === null);
     }
+
+    // ---------------------------------------------------------------
+    // Extra drop-in modules — downloadExtraModules()
+    // ---------------------------------------------------------------
+
+    public function test_download_extra_modules_clones_each_into_extramodules_with_branch(): void
+    {
+        Config::set('virtualmin.extra_modules', [
+            ['repo' => 'https://example.test/microweber-modules/SaasConnector.git', 'dir' => 'SaasConnector', 'branch' => 'main'],
+            ['repo' => 'https://example.test/microweber-modules/LoginWithToken.git', 'dir' => 'LoginWithToken', 'branch' => 'main'],
+        ]);
+        $dest = sys_get_temp_dir().'/mw-extra-'.bin2hex(random_bytes(4)); // does not exist
+
+        try {
+            $this->invoke(new DownloadMicroweber, 'downloadExtraModules', [$dest]);
+
+            foreach ([
+                ['SaasConnector', 'https://example.test/microweber-modules/SaasConnector.git'],
+                ['LoginWithToken', 'https://example.test/microweber-modules/LoginWithToken.git'],
+            ] as [$dir, $repo]) {
+                Process::assertRan(function ($process) use ($dest, $dir, $repo) {
+                    $cmd = $process->command;
+
+                    return is_array($cmd)
+                        && ($cmd[0] ?? null) === 'git'
+                        && in_array('clone', $cmd, true)
+                        && in_array('--branch', $cmd, true)
+                        && in_array('main', $cmd, true)
+                        && in_array($repo, $cmd, true)
+                        && in_array($dest.'/ExtraModules/'.$dir, $cmd, true);
+                });
+            }
+        } finally {
+            @rmdir($dest.'/ExtraModules');
+            @rmdir($dest);
+        }
+    }
+
+    public function test_download_extra_modules_fetches_when_git_dir_exists(): void
+    {
+        Config::set('virtualmin.extra_modules', [
+            ['repo' => 'https://example.test/x.git', 'dir' => 'SaasConnector', 'branch' => 'main'],
+        ]);
+        $dest = sys_get_temp_dir().'/mw-extra-exist-'.bin2hex(random_bytes(4));
+        @mkdir($dest.'/ExtraModules/SaasConnector/.git', 0755, true);
+
+        try {
+            $this->invoke(new DownloadMicroweber, 'downloadExtraModules', [$dest]);
+
+            Process::assertRan(function ($process) use ($dest) {
+                $cmd = $process->command;
+
+                return is_array($cmd)
+                    && ($cmd[0] ?? null) === 'git'
+                    && in_array('-C', $cmd, true)
+                    && in_array($dest.'/ExtraModules/SaasConnector', $cmd, true)
+                    && in_array('fetch', $cmd, true);
+            });
+            Process::assertNotRan(fn ($p) => is_array($p->command) && in_array('clone', $p->command, true));
+        } finally {
+            @rmdir($dest.'/ExtraModules/SaasConnector/.git');
+            @rmdir($dest.'/ExtraModules/SaasConnector');
+            @rmdir($dest.'/ExtraModules');
+            @rmdir($dest);
+        }
+    }
+
+    public function test_download_extra_modules_noop_when_config_empty(): void
+    {
+        Config::set('virtualmin.extra_modules', []);
+
+        $this->invoke(new DownloadMicroweber, 'downloadExtraModules', ['/srv/mw']);
+
+        Process::assertNothingRan();
+    }
+
+    public function test_download_extra_modules_skips_unsafe_dir_and_branch(): void
+    {
+        Config::set('virtualmin.extra_modules', [
+            ['repo' => 'https://example.test/a.git', 'dir' => '../escape', 'branch' => 'main'],
+            ['repo' => 'https://example.test/b.git', 'dir' => 'Good', 'branch' => 'evil; rm -rf /'],
+        ]);
+        $dest = sys_get_temp_dir().'/mw-extra-unsafe-'.bin2hex(random_bytes(4));
+
+        try {
+            $this->invoke(new DownloadMicroweber, 'downloadExtraModules', [$dest]);
+
+            // Neither a traversal dir nor an injection branch reaches git.
+            Process::assertNotRan(fn ($p) => is_array($p->command) && in_array('clone', $p->command, true));
+        } finally {
+            @rmdir($dest.'/ExtraModules');
+            @rmdir($dest);
+        }
+    }
 }

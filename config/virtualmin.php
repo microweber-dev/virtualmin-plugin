@@ -184,4 +184,36 @@ return [
     // prebuilt public/ or build out-of-band.
     'mw_branch_build' => (bool) env('MW_BRANCH_BUILD', true),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Extra drop-in modules (github.com/<org>/<Repo>)
+    |--------------------------------------------------------------------------
+    |
+    | Add-on modules that are NOT part of the Microweber core tree but are
+    | pulled into the shared tree's ExtraModules/ folder on every
+    | `microweber:download`. ExtraModules/ is a gitignored drop-in scan root
+    | (config/microweber.php `extra_modules_paths`), so these survive the
+    | branch-mode git hard-reset, and shared-server-scripts symlinks
+    | ExtraModules/* into every install — so each site sees them. They are
+    | made AVAILABLE (listed in the admin, enable-able per site), never
+    | auto-enabled.
+    |
+    | Each entry: 'repo' (git URL), 'dir' (folder under ExtraModules/, must
+    | match the module's Studly name / target-dir), 'branch' (default main).
+    | Empty the list to pull no extras.
+    |
+    */
+    'extra_modules' => [
+        [
+            'repo' => env('MW_EXTRA_MODULE_SAASCONNECTOR_REPO', 'https://github.com/microweber-modules/SaasConnector.git'),
+            'dir' => 'SaasConnector',
+            'branch' => env('MW_EXTRA_MODULE_SAASCONNECTOR_BRANCH', 'main'),
+        ],
+        [
+            'repo' => env('MW_EXTRA_MODULE_LOGINWITHTOKEN_REPO', 'https://github.com/microweber-modules/LoginWithToken.git'),
+            'dir' => 'LoginWithToken',
+            'branch' => env('MW_EXTRA_MODULE_LOGINWITHTOKEN_BRANCH', 'main'),
+        ],
+    ],
+
 ];
