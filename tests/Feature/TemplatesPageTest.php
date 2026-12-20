@@ -51,6 +51,20 @@ class TemplatesPageTest extends TestCase
             ->assertSee('Simple');
     }
 
+    public function test_preview_cell_is_a_fixed_thumbnail(): void
+    {
+        file_put_contents($this->root.'/Templates/Simple/screenshot.jpg', 'jpeg-bytes');
+        $this->actingAs($this->admin());
+
+        Livewire::test(Templates::class)
+            ->assertSeeHtml('class="mw-template-thumb"')
+            ->assertSeeHtml('height: 108px')
+            ->assertSeeHtml('width: 180px')
+            ->assertSeeHtml('object-fit: cover')
+            ->assertSeeHtml('object-position: top')
+            ->assertSeeHtml('overflow: hidden');
+    }
+
     public function test_update_action_dispatches_the_existing_templates_job(): void
     {
         $this->actingAs($this->admin());
