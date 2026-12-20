@@ -1,39 +1,34 @@
 <x-filament-panels::page>
     <x-filament::section>
-        <x-slot name="heading">PHP manager</x-slot>
         <x-slot name="description">
             Select a domain to manage its PHP version, mode and php.ini.
-            Apply uses the header buttons, one change at a time.
+            Each Apply button changes one thing.
         </x-slot>
 
         @if ($selectedDomain === null)
-            <p style="margin:0; padding:0.85rem 1rem; border:1px solid #ced4da; border-radius:0.5rem; line-height:1.45;">
+            <p class="rounded-lg border border-gray-300 p-4 leading-relaxed dark:border-gray-600">
                 Select a domain to manage its PHP version, mode and php.ini.
                 @if ($domains === [])
                     Virtualmin did not return any domains yet.
                 @endif
             </p>
         @else
-            <div style="margin-bottom:1rem;">
-                <p style="margin:0 0 0.6rem; line-height:1.45;">
-                    Current PHP for <strong>{{ $selectedDomain }}</strong>
-                </p>
-                <div style="display:flex; flex-wrap:wrap; gap:0.75rem;">
-                    <div style="flex:1 1 12rem; padding:0.75rem 1rem; border:1px solid #ced4da; border-radius:0.5rem;">
-                        <div style="font-size:0.75rem; letter-spacing:0.04em; text-transform:uppercase; opacity:0.7;">Version</div>
-                        <div style="font-family:ui-monospace, SFMono-Regular, Menlo, monospace; font-size:1.05rem; margin-top:0.2rem;">{{ $currentVersion ?: '—' }}</div>
-                    </div>
-                    <div style="flex:1 1 12rem; padding:0.75rem 1rem; border:1px solid #ced4da; border-radius:0.5rem;">
-                        <div style="font-size:0.75rem; letter-spacing:0.04em; text-transform:uppercase; opacity:0.7;">Mode</div>
-                        <div style="font-family:ui-monospace, SFMono-Regular, Menlo, monospace; font-size:1.05rem; margin-top:0.2rem;">{{ $currentMode ?: '—' }}</div>
-                    </div>
-                    <div style="flex:1 1 12rem; padding:0.75rem 1rem; border:1px solid #ced4da; border-radius:0.5rem;">
-                        <div style="font-size:0.75rem; letter-spacing:0.04em; text-transform:uppercase; opacity:0.7;">php.ini lines</div>
-                        <div style="font-family:ui-monospace, SFMono-Regular, Menlo, monospace; font-size:1.05rem; margin-top:0.2rem;">{{ $currentIni === '' ? '0' : count(\App\Filament\Clusters\Microweber\Pages\PhpManager::parseIni($currentIni)) }}</div>
-                    </div>
+            <p class="text-sm text-gray-600 dark:text-gray-300">Current PHP for <strong>{{ $selectedDomain }}</strong></p>
+            <div class="mt-3 flex flex-wrap gap-3">
+                <div class="min-w-44 flex-1 rounded-lg border border-gray-300 p-3 dark:border-gray-600">
+                    <div class="text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400">Version</div>
+                    <span class="mt-1 block text-lg font-semibold text-gray-900 dark:text-gray-100">{{ $currentVersion ?: '—' }}</span>
                 </div>
-                <pre style="margin:0.75rem 0 0; padding:0.75rem 1rem; border:1px solid #ced4da; border-radius:0.5rem; font-family:ui-monospace, SFMono-Regular, Menlo, monospace; font-size:0.85rem; white-space:pre-wrap; line-height:1.45;">{{ $currentIni !== '' ? $currentIni : 'No php.ini directives were read for this domain.' }}</pre>
+                <div class="min-w-44 flex-1 rounded-lg border border-gray-300 p-3 dark:border-gray-600">
+                    <div class="text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400">Mode</div>
+                    <span class="mt-1 block text-lg font-semibold text-gray-900 dark:text-gray-100">{{ $currentMode ?: '—' }}</span>
+                </div>
+                <div class="min-w-44 flex-1 rounded-lg border border-gray-300 p-3 dark:border-gray-600">
+                    <div class="text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400">php.ini lines</div>
+                    <span class="mt-1 block text-lg font-semibold text-gray-900 dark:text-gray-100">{{ $currentIni === '' ? '0' : count(\App\Filament\Clusters\Microweber\Pages\PhpManager::parseIni($currentIni)) }}</span>
+                </div>
             </div>
+            <pre class="mt-3 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-gray-300 p-3 font-mono text-sm dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100">{{ $currentIni !== '' ? $currentIni : 'No php.ini directives were read for this domain.' }}</pre>
         @endif
 
         {{ $this->form }}

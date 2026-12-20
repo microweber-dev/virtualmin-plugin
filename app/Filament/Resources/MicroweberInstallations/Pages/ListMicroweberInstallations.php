@@ -14,6 +14,7 @@ use App\Services\InstallationVersion;
 use App\Services\MicroweberInstallationService;
 use App\Services\VirtualminCliService;
 use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -38,10 +39,12 @@ class ListMicroweberInstallations extends ListRecords
                 TextColumn::make('domain_name')
                     ->label('Domain')
                     ->searchable()
-                    ->sortable(),
+                    ->sortable()
+                    ->wrap(),
                 TextColumn::make('system_username')
                     ->label('Unix user')
-                    ->searchable(),
+                    ->searchable()
+                    ->toggleable(),
                 BadgeColumn::make('status')
                     ->colors([
                         'success' => MicroweberInstallation::STATUS_ACTIVE,
@@ -52,7 +55,8 @@ class ListMicroweberInstallations extends ListRecords
                     ->label('Type')
                     ->sortable(),
                 TextColumn::make('language')
-                    ->label('Lang'),
+                    ->label('Lang')
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('app_version')
                     ->label('Version')
                     ->state(static fn (MicroweberInstallation $record): string => InstallationVersion::read($record) ?? '—',
@@ -82,12 +86,21 @@ class ListMicroweberInstallations extends ListRecords
                 ]),
             ])
             ->recordActions([
-                $this->reinstallAction(),
-                $this->updateAction(),
-                $this->runCommandAction(),
-                $this->editEnvAction(),
-                $this->deleteAction(),
+                ActionGroup::make([
+                    $this->reinstallAction(),
+                    $this->updateAction(),
+                    $this->runCommandAction(),
+                    $this->editEnvAction(),
+                    $this->deleteAction(),
+                ])
+                    ->label('Actions')
+                    ->icon('heroicon-m-ellipsis-vertical')
+                    ->iconButton()
+                    ->tooltip('Actions')
+                    ->color('gray'),
             ])
+            ->emptyStateHeading('No installations')
+            ->emptyStateDescription('Rows appear when a domain is created or a scan finds an install.')
             ->defaultSort('created_at', 'desc');
     }
 
@@ -307,7 +320,7 @@ class ListMicroweberInstallations extends ListRecords
     protected function reinstallAction(): Action
     {
         return Action::make('reinstall')
-            ->label('Update installation')
+            ->label('Reinstall from shared tree')
             ->icon('heroicon-o-arrow-up-circle')
             ->color('warning')
             ->requiresConfirmation()
@@ -344,7 +357,7 @@ class ListMicroweberInstallations extends ListRecords
     protected function updateAction(): Action
     {
         return Action::make('update')
-            ->label('Update')
+            ->label('Refresh this install')
             ->icon('heroicon-o-arrow-path')
             ->color('primary')
             ->requiresConfirmation()

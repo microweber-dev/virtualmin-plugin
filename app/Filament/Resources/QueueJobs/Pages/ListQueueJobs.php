@@ -57,7 +57,7 @@ class ListQueueJobs extends ListRecords
             ])
             ->defaultSort('id', 'asc')
             ->emptyStateHeading('No jobs queued')
-            ->emptyStateDescription('When the queue is empty the workers are caught up. If domain creates aren\'t firing webhooks, check `supervisorctl status microweber:*`.')
+            ->emptyStateDescription('The queue is empty. Domain creates and bulk commands show up here while a worker runs them.')
             ->poll('10s')
             ->recordUrl(null);
     }

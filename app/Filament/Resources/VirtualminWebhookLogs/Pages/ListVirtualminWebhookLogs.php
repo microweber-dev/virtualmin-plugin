@@ -31,7 +31,8 @@ class ListVirtualminWebhookLogs extends ListRecords
                     ->sortable(),
                 TextColumn::make('domain')
                     ->searchable()
-                    ->sortable(),
+                    ->sortable()
+                    ->wrap(),
                 BadgeColumn::make('status')
                     ->colors([
                         'success' => VirtualminWebhookLog::STATUS_PROCESSED,
@@ -41,11 +42,11 @@ class ListVirtualminWebhookLogs extends ListRecords
                     ]),
                 TextColumn::make('source_ip')
                     ->label('From')
-                    ->toggleable(),
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('error')
                     ->label('Reason / error')
                     ->wrap()
-                    ->limit(60),
+                    ->limit(80),
             ])
             ->filters([
                 SelectFilter::make('status')->options([
@@ -63,6 +64,8 @@ class ListVirtualminWebhookLogs extends ListRecords
                 ]),
             ])
             ->defaultSort('created_at', 'desc')
-            ->recordUrl(null);   // read-only — no detail page
+            ->emptyStateHeading('No webhook events')
+            ->emptyStateDescription('Events appear here after Virtualmin calls the panel.')
+            ->recordUrl(null);
     }
 }

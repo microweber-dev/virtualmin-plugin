@@ -252,7 +252,7 @@ class PanelActionSmokeTest extends TestCase
     public function test_file_browser_empty_state_when_nothing_is_registered(): void
     {
         Livewire::test(FileBrowser::class)
-            ->assertSee('No installations are registered yet.');
+            ->assertSee('Select an installation to browse its files.');
     }
 
     private function removeTree(string $path): void

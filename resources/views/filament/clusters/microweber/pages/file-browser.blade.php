@@ -1,80 +1,66 @@
 <x-filament-panels::page>
     <x-filament::section>
-        <x-slot name="heading">File browser</x-slot>
         <x-slot name="description">
-            Browse and edit any text file under one Microweber install's
-            tree. Sandboxed to the install root — paths that escape via
-            <code>..</code>, absolute paths, or symlinks are rejected
-            by <code>InstallationFileBrowser::resolveSandboxed()</code>.
-            Binary files refuse to load; files larger than 1 MiB
-            refuse to load. Saves go through an atomic
-            <code>tmp → chown → mv</code> chain so a half-write
-            never reaches the running site.
+            Text files inside one install. Paths that leave the install, symlinks, binaries, and files over 1 MiB are refused.
         </x-slot>
 
         {{ $this->form }}
 
-        @if ($installations === [])
-            <p style="margin:0.75rem 0 0; padding:0.85rem 1rem; border:1px solid #ced4da; border-radius:0.5rem; line-height:1.45;">
-                Select an installation to browse its files. No installations are registered yet.
-            </p>
-        @endif
-
         @if ($installationId !== null)
-            <div class="mt-6">
-                <div class="text-sm text-gray-500 dark:text-gray-400 mb-2">
-                    {{ $currentDir === '' ? 'Install root' : $currentDir }}
-                </div>
+            <div class="mt-4">
+                <p class="font-mono text-xs break-all text-gray-700 dark:text-gray-200">{{ $currentDir === '' ? 'Install root' : $currentDir }}</p>
 
-                <div class="overflow-x-auto">
-                    <table class="min-w-full divide-y divide-gray-200 dark:divide-gray-700 text-sm">
-                        <thead class="bg-gray-50 dark:bg-gray-800">
+                <div class="mt-3 overflow-x-auto rounded-lg border border-gray-200 dark:border-gray-700">
+                    <table class="w-full border-collapse text-sm">
+                        <thead>
                             <tr>
-                                <th class="px-4 py-2 text-left font-semibold w-3/4">Name</th>
-                                <th class="px-4 py-2 text-left font-semibold">Size</th>
-                                <th class="px-4 py-2 text-left font-semibold">Modified</th>
+                                <th class="border-b border-gray-200 bg-gray-50 px-3 py-2 text-left font-semibold whitespace-nowrap text-gray-800 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100">Name</th>
+                                <th class="border-b border-gray-200 bg-gray-50 px-3 py-2 text-left font-semibold whitespace-nowrap text-gray-800 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100">Size</th>
+                                <th class="border-b border-gray-200 bg-gray-50 px-3 py-2 text-left font-semibold whitespace-nowrap text-gray-800 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100">Modified</th>
                             </tr>
                         </thead>
-                        <tbody class="divide-y divide-gray-200 dark:divide-gray-700">
+                        <tbody>
                             @if ($currentDir !== '')
                                 <tr>
-                                    <td class="px-4 py-2 font-mono">
+                                    <td class="border-b border-gray-200 px-3 py-2 align-middle dark:border-gray-700">
                                         <button type="button"
                                                 wire:click="navigateInto('..')"
-                                                style="padding:0; border:0; background:transparent; color:#0d6efd; text-decoration:underline; cursor:pointer;">
-                                            ../  (parent)
+                                                class="text-[#0d6efd] underline dark:text-blue-300">
+                                            Parent folder
                                         </button>
                                     </td>
-                                    <td></td>
-                                    <td></td>
+                                    <td class="border-b border-gray-200 px-3 py-2 align-middle dark:border-gray-700"></td>
+                                    <td class="border-b border-gray-200 px-3 py-2 align-middle dark:border-gray-700"></td>
                                 </tr>
                             @endif
 
                             @foreach ($rows as $row)
                                 <tr>
-                                    <td class="px-4 py-2 font-mono">
+                                    <td class="border-b border-gray-200 px-3 py-2 align-middle font-mono text-xs break-all dark:border-gray-700">
                                         @if ($row['type'] === 'dir')
                                             <button type="button"
                                                     wire:click="navigateInto('{{ addslashes($row['name']) }}')"
-                                                    style="padding:0; border:0; background:transparent; color:#0d6efd; cursor:pointer;">
-                                                📁 {{ $row['name'] }}/
+                                                    class="inline-flex items-center gap-1.5 text-[#0d6efd] underline dark:text-blue-300">
+                                                @include('filament.partials.mw-icon', ['name' => 'folder'])
+                                                {{ $row['name'] }}/
                                             </button>
                                         @elseif ($row['type'] === 'link')
-                                            <span class="text-gray-500">🔗 {{ $row['name'] }} (symlink — not editable here)</span>
+                                            <span class="text-sm text-gray-500 dark:text-gray-400">{{ $row['name'] }} (symlink, not editable)</span>
                                         @else
                                             <button type="button"
                                                     wire:click="openFile('{{ addslashes($row['name']) }}')"
-                                                    style="padding:0; border:0; background:transparent; color:#0d6efd; cursor:pointer;">
-                                                📄 {{ $row['name'] }}
+                                                    class="inline-flex items-center gap-1.5 text-[#0d6efd] underline dark:text-blue-300">
+                                                @include('filament.partials.mw-icon', ['name' => 'file'])
+                                                {{ $row['name'] }}
                                             </button>
                                         @endif
                                     </td>
-                                    <td class="px-4 py-2 text-gray-600 dark:text-gray-400 text-xs">
+                                    <td class="border-b border-gray-200 px-3 py-2 align-middle text-sm text-gray-500 whitespace-nowrap dark:border-gray-700 dark:text-gray-400">
                                         @if ($row['type'] === 'file')
                                             {{ number_format($row['size']) }} B
                                         @endif
                                     </td>
-                                    <td class="px-4 py-2 text-gray-600 dark:text-gray-400 text-xs">
+                                    <td class="border-b border-gray-200 px-3 py-2 align-middle text-sm text-gray-500 whitespace-nowrap dark:border-gray-700 dark:text-gray-400">
                                         @if ($row['modified'] > 0)
                                             {{ date('Y-m-d H:i', $row['modified']) }}
                                         @endif
@@ -84,8 +70,8 @@
 
                             @if (empty($rows) && $currentDir === '')
                                 <tr>
-                                    <td colspan="3" style="padding:0.85rem 1rem; text-align:center;">
-                                        No installation selected, or the install root is empty.
+                                    <td colspan="3" class="border-b border-gray-200 px-3 py-2 dark:border-gray-700">
+                                        <p class="rounded-lg border border-gray-300 p-4 leading-relaxed dark:border-gray-600">No installation selected, or the install root is empty.</p>
                                     </td>
                                 </tr>
                             @endif
@@ -94,15 +80,13 @@
                 </div>
 
                 @if ($editingFile !== null)
-                    <div style="margin-top:0.5rem; display:flex; align-items:center; gap:0.35rem;">
-                        <button type="button"
-                                wire:click="closeFile"
-                                style="padding:0.2rem 0.45rem; border:1px solid #ced4da; border-radius:0.35rem; background:#f8f9fa; font-size:0.75rem;">
-                            Close file
-                        </button>
-                    </div>
+                    <p class="mt-3 text-sm text-gray-600 dark:text-gray-300">
+                        <button type="button" wire:click="closeFile" class="text-[#0d6efd] underline dark:text-blue-300">Close file</button>
+                    </p>
                 @endif
             </div>
+        @else
+            <p class="rounded-lg border border-gray-300 p-4 leading-relaxed dark:border-gray-600">Select an installation to browse its files.</p>
         @endif
     </x-filament::section>
 </x-filament-panels::page>

@@ -226,7 +226,7 @@ class PhpManager extends Page implements HasForms
                 ->action(fn () => $this->refreshDomainState()),
 
             Action::make('apply_version')
-                ->label('Apply PHP version')
+                ->label('Apply version')
                 ->color('primary')
                 ->icon('heroicon-o-cube-transparent')
                 ->visible(fn () => $this->selectedDomain !== null)
@@ -238,8 +238,8 @@ class PhpManager extends Page implements HasForms
                 }),
 
             Action::make('apply_mode')
-                ->label('Apply execution mode')
-                ->color('warning')
+                ->label('Apply mode')
+                ->color('gray')
                 ->icon('heroicon-o-cog-6-tooth')
                 ->visible(fn () => $this->selectedDomain !== null)
                 ->requiresConfirmation()
@@ -250,8 +250,8 @@ class PhpManager extends Page implements HasForms
                 }),
 
             Action::make('apply_ini')
-                ->label('Apply php.ini changes')
-                ->color('success')
+                ->label('Apply php.ini')
+                ->color('gray')
                 ->icon('heroicon-o-document-text')
                 ->visible(fn () => $this->selectedDomain !== null)
                 ->action(function (VirtualminCliService $virtualmin): void {

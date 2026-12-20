@@ -57,12 +57,14 @@ class TemplatesPageTest extends TestCase
         $this->actingAs($this->admin());
 
         Livewire::test(Templates::class)
-            ->assertSeeHtml('class="mw-template-thumb"')
-            ->assertSeeHtml('height: 108px')
-            ->assertSeeHtml('width: 180px')
-            ->assertSeeHtml('object-fit: cover')
-            ->assertSeeHtml('object-position: top')
-            ->assertSeeHtml('overflow: hidden');
+            ->assertSeeHtml('h-[108px]')
+            ->assertSeeHtml('w-[180px]')
+            ->assertSeeHtml('max-h-[108px]')
+            ->assertSeeHtml('object-cover')
+            ->assertSeeHtml('object-top')
+            ->assertSeeHtml('overflow-hidden')
+            ->assertDontSeeHtml('<style')
+            ->assertDontSeeHtml('mw-template-thumb');
     }
 
     public function test_update_action_dispatches_the_existing_templates_job(): void

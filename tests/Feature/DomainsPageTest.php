@@ -68,7 +68,7 @@ class DomainsPageTest extends TestCase
 
         Livewire::test(Domains::class)
             ->assertSet('rows.0.domain', 'a.test')
-            ->assertSeeHtml('display:flex')
+            ->assertSeeHtml('flex-nowrap')
             ->assertSee('Change')
             ->assertSeeHtml('wire:confirm')
             ->assertSet('rows.0.status', Domains::STATUS_INSTALLED)

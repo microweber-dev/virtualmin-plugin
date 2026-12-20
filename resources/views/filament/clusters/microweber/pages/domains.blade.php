@@ -1,108 +1,104 @@
 <x-filament-panels::page>
     @if (empty($rows))
         <x-filament::section>
-            <p style="margin:0; padding:0.85rem 1rem; border:1px solid #ced4da; border-radius:0.5rem; line-height:1.45;">
-                No Virtualmin domains returned by
-                <code>virtualmin list-domains --name-only</code>.
-                Either the CLI is unreachable or no virtual servers
-                have been provisioned yet. Use the
-                <strong>Create domain</strong> button above to provision
-                the first one.
+            <p class="rounded-lg border border-gray-300 p-4 leading-relaxed dark:border-gray-600">
+                No Virtualmin domains yet. Use <strong>Create domain</strong> to provision the first one.
+                If domains already exist, the <code>virtualmin list-domains</code> command did not respond.
             </p>
         </x-filament::section>
     @else
         <x-filament::section>
-            <div style="overflow-x:auto;">
-                <table style="width:100%; border-collapse:collapse; font-size:0.9rem;">
+            <div class="overflow-x-auto rounded-lg border border-gray-200 dark:border-gray-700">
+                <table class="w-full border-collapse text-sm">
                     <thead>
                         <tr>
-                            <th style="padding:0.5rem 0.75rem; text-align:left; font-weight:600;">Domain</th>
-                            <th style="padding:0.5rem 0.75rem; text-align:left; font-weight:600;">Microweber</th>
-                            <th style="padding:0.5rem 0.75rem; text-align:left; font-weight:600;">Install path</th>
-                            <th style="padding:0.5rem 0.75rem; text-align:left; font-weight:600;">Admin</th>
-                            <th style="padding:0.5rem 0.75rem; text-align:left; font-weight:600;">Actions</th>
+                            <th class="border-b border-gray-200 bg-gray-50 px-3 py-2 text-left font-semibold whitespace-nowrap text-gray-800 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100">Domain</th>
+                            <th class="border-b border-gray-200 bg-gray-50 px-3 py-2 text-left font-semibold whitespace-nowrap text-gray-800 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100">Microweber</th>
+                            <th class="border-b border-gray-200 bg-gray-50 px-3 py-2 text-left font-semibold whitespace-nowrap text-gray-800 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100">Install path</th>
+                            <th class="border-b border-gray-200 bg-gray-50 px-3 py-2 text-left font-semibold whitespace-nowrap text-gray-800 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100">Admin</th>
+                            <th class="border-b border-gray-200 bg-gray-50 px-3 py-2 text-left font-semibold whitespace-nowrap text-gray-800 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100">Actions</th>
                         </tr>
                     </thead>
                     <tbody>
                         @foreach ($rows as $row)
-                            <tr style="border-top:1px solid #dee2e6;">
-                                <td style="padding:0.5rem 0.75rem; font-family:ui-monospace, SFMono-Regular, Menlo, monospace;">
-                                    {{ $row['domain'] }}
+                            @php
+                                $badges = [
+                                    \App\Filament\Clusters\Microweber\Pages\Domains::STATUS_INSTALLED => 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-100',
+                                    \App\Filament\Clusters\Microweber\Pages\Domains::STATUS_DISABLED => 'bg-amber-100 text-amber-900 dark:bg-amber-900 dark:text-amber-100',
+                                    \App\Filament\Clusters\Microweber\Pages\Domains::STATUS_ERROR => 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-100',
+                                    \App\Filament\Clusters\Microweber\Pages\Domains::STATUS_NONE => 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-200',
+                                ];
+                                $badge = $badges[$row['status']] ?? $badges[\App\Filament\Clusters\Microweber\Pages\Domains::STATUS_NONE];
+                                $domain = $row['domain'];
+                            @endphp
+                            <tr>
+                                <td class="border-b border-gray-200 px-3 py-2 align-middle font-mono text-xs break-all dark:border-gray-700">{{ $domain }}</td>
+                                <td class="border-b border-gray-200 px-3 py-2 align-middle dark:border-gray-700">
+                                    <span class="inline-flex rounded-full px-2 py-0.5 text-xs font-semibold {{ $badge }}">{{ $row['status'] }}</span>
                                 </td>
-                                <td style="padding:0.5rem 0.75rem;">
-                                    @php
-                                        $badgeColors = [
-                                            \App\Filament\Clusters\Microweber\Pages\Domains::STATUS_INSTALLED => 'background:#d1e7dd; color:#0f5132;',
-                                            \App\Filament\Clusters\Microweber\Pages\Domains::STATUS_DISABLED => 'background:#fff3cd; color:#664d03;',
-                                            \App\Filament\Clusters\Microweber\Pages\Domains::STATUS_ERROR => 'background:#f8d7da; color:#842029;',
-                                            \App\Filament\Clusters\Microweber\Pages\Domains::STATUS_NONE => 'background:#e9ecef; color:#495057;',
-                                        ];
-                                        $badge = $badgeColors[$row['status']] ?? $badgeColors[\App\Filament\Clusters\Microweber\Pages\Domains::STATUS_NONE];
-                                    @endphp
-                                    <span style="display:inline-block; padding:0.1rem 0.45rem; border-radius:999px; font-size:0.75rem; font-weight:600; {{ $badge }}">
-                                        {{ $row['status'] }}
-                                    </span>
-                                </td>
-                                <td style="padding:0.5rem 0.75rem; font-family:ui-monospace, SFMono-Regular, Menlo, monospace; font-size:0.75rem;">
-                                    {{ $row['installation']?->installation_path ?? '—' }}
-                                </td>
-                                <td style="padding:0.5rem 0.75rem;">
+                                <td class="border-b border-gray-200 px-3 py-2 align-middle font-mono text-xs break-all dark:border-gray-700">{{ $row['installation']?->installation_path ?? '—' }}</td>
+                                <td class="border-b border-gray-200 px-3 py-2 align-middle dark:border-gray-700">
                                     @if ($row['installation'])
                                         <a href="{{ $row['installation']->admin_url }}"
+                                           class="text-[#0d6efd] underline dark:text-blue-300"
                                            target="_blank"
-                                           rel="noopener"
-                                           style="color:#0d6efd; text-decoration:underline;">
-                                            open
-                                        </a>
+                                           rel="noopener">Open</a>
                                     @else
                                         —
                                     @endif
                                 </td>
-                                <td style="padding:0.5rem 0.75rem;">
-                                    <div style="display:flex; flex-wrap:wrap; gap:0.35rem; align-items:center;">
+                                <td class="border-b border-gray-200 px-3 py-2 align-middle dark:border-gray-700">
+                                    <div class="flex flex-nowrap items-center gap-1.5">
                                         <button type="button"
-                                                wire:click="editDomain('{{ $row['domain'] }}')"
+                                                wire:click="editDomain('{{ $domain }}')"
                                                 wire:loading.attr="disabled"
-                                                title="Change {{ $row['domain'] }}"
-                                                style="display:inline-flex; align-items:center; padding:0.25rem 0.55rem; font-size:0.75rem; font-weight:600; border-radius:0.375rem; border:1px solid #9ec5fe; background:#cfe2ff; color:#084298; white-space:nowrap;">
-                                            Change
+                                                class="inline-flex size-8 shrink-0 items-center justify-center rounded-md bg-[#0d6efd] text-white"
+                                                aria-label="Change {{ $domain }}"
+                                                title="Change">
+                                            @include('filament.partials.mw-icon', ['name' => 'pencil'])
+                                            <span class="sr-only">Change</span>
                                         </button>
-
                                         <button type="button"
-                                                wire:click="generateDkim('{{ $row['domain'] }}')"
+                                                wire:click="generateDkim('{{ $domain }}')"
                                                 wire:loading.attr="disabled"
-                                                wire:confirm="Generate / re-issue DKIM signing key for {{ $row['domain'] }}? Updates DNS records too."
-                                                title="DKIM for {{ $row['domain'] }}"
-                                                style="display:inline-flex; align-items:center; padding:0.25rem 0.55rem; font-size:0.75rem; font-weight:600; border-radius:0.375rem; border:1px solid #d0bfff; background:#e5dbff; color:#5f3dc4; white-space:nowrap;">
-                                            DKIM
+                                                wire:confirm="Generate / re-issue DKIM signing key for {{ $domain }}? Updates DNS records too."
+                                                class="inline-flex size-8 shrink-0 items-center justify-center rounded-md border border-gray-300 bg-white text-gray-900 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100"
+                                                aria-label="DKIM for {{ $domain }}"
+                                                title="DKIM">
+                                            @include('filament.partials.mw-icon', ['name' => 'key'])
+                                            <span class="sr-only">DKIM</span>
                                         </button>
-
                                         @if ($row['status'] === \App\Filament\Clusters\Microweber\Pages\Domains::STATUS_DISABLED)
                                             <button type="button"
-                                                    wire:click="enableDomain('{{ $row['domain'] }}')"
+                                                    wire:click="enableDomain('{{ $domain }}')"
                                                     wire:loading.attr="disabled"
-                                                    title="Enable {{ $row['domain'] }}"
-                                                    style="display:inline-flex; align-items:center; padding:0.25rem 0.55rem; font-size:0.75rem; font-weight:600; border-radius:0.375rem; border:1px solid #a3cfbb; background:#d1e7dd; color:#0f5132; white-space:nowrap;">
-                                                Enable
+                                                    class="inline-flex size-8 shrink-0 items-center justify-center rounded-md border border-gray-300 bg-white text-gray-900 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100"
+                                                    aria-label="Enable {{ $domain }}"
+                                                    title="Enable">
+                                                @include('filament.partials.mw-icon', ['name' => 'play'])
+                                                <span class="sr-only">Enable</span>
                                             </button>
                                         @else
                                             <button type="button"
-                                                    wire:click="disableDomain('{{ $row['domain'] }}')"
+                                                    wire:click="disableDomain('{{ $domain }}')"
                                                     wire:loading.attr="disabled"
-                                                    wire:confirm="Disable {{ $row['domain'] }}? Virtualmin will suspend the virtual server."
-                                                    title="Disable {{ $row['domain'] }}"
-                                                    style="display:inline-flex; align-items:center; padding:0.25rem 0.55rem; font-size:0.75rem; font-weight:600; border-radius:0.375rem; border:1px solid #ffe69c; background:#fff3cd; color:#664d03; white-space:nowrap;">
-                                                Disable
+                                                    wire:confirm="Disable {{ $domain }}? Virtualmin will suspend the virtual server."
+                                                    class="inline-flex size-8 shrink-0 items-center justify-center rounded-md border border-gray-300 bg-white text-gray-900 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100"
+                                                    aria-label="Disable {{ $domain }}"
+                                                    title="Disable">
+                                                @include('filament.partials.mw-icon', ['name' => 'pause'])
+                                                <span class="sr-only">Disable</span>
                                             </button>
                                         @endif
-
                                         <button type="button"
-                                                wire:click="deleteDomain('{{ $row['domain'] }}')"
+                                                wire:click="deleteDomain('{{ $domain }}')"
                                                 wire:loading.attr="disabled"
-                                                wire:confirm="DELETE {{ $row['domain'] }}? This will run virtualmin delete-domain in a queue worker — the Virtualmin server, its /home dir, and the dashboard row will all be removed."
-                                                title="Delete {{ $row['domain'] }}"
-                                                style="display:inline-flex; align-items:center; padding:0.25rem 0.55rem; font-size:0.75rem; font-weight:600; border-radius:0.375rem; border:1px solid #f1aeb5; background:#f8d7da; color:#842029; white-space:nowrap;">
-                                            Delete
+                                                wire:confirm="DELETE {{ $domain }}? This will run virtualmin delete-domain in a queue worker — the Virtualmin server, its /home dir, and the dashboard row will all be removed."
+                                                class="inline-flex size-8 shrink-0 items-center justify-center rounded-md border border-red-300 bg-white text-red-800 dark:border-red-900 dark:bg-gray-900 dark:text-red-200"
+                                                aria-label="Delete {{ $domain }}"
+                                                title="Delete">
+                                            @include('filament.partials.mw-icon', ['name' => 'trash'])
+                                            <span class="sr-only">Delete</span>
                                         </button>
                                     </div>
                                 </td>

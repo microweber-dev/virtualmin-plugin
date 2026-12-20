@@ -209,6 +209,7 @@ class Domains extends Page implements HasForms
                 ->label('Change selected domain')
                 ->color('gray')
                 ->icon('heroicon-o-pencil-square')
+                ->extraAttributes(['class' => 'sr-only'])
                 ->visible(fn (): bool => $this->editingDomain !== null)
                 ->modalHeading(fn (): string => 'Change '.($this->editingDomain ?? 'domain'))
                 ->modalDescription('Updates description / plan / password via virtualmin modify-domain. Synchronous — modify-domain does not restart php-fpm. Leave fields blank to skip them.')

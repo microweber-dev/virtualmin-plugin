@@ -171,6 +171,7 @@ class EmailAccounts extends Page
                 ->label('Change password')
                 ->color('gray')
                 ->icon('heroicon-o-key')
+                ->extraAttributes(['class' => 'sr-only'])
                 ->visible(fn (): bool => $this->editingUser !== null)
                 ->modalHeading(fn (): string => 'Change '.($this->editingUser ?? 'mailbox'))
                 ->modalDescription('Leave a field blank to keep it. Quota is KB blocks or UNLIMITED.')

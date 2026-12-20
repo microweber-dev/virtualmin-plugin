@@ -1,33 +1,30 @@
 <x-filament-panels::page>
     <x-filament::section>
-        <x-slot name="heading">Shared modules</x-slot>
         <x-slot name="description">
-            Directories under <code class="break-all">{{ $modulesRoot }}</code>.
             Name and alias come from each module's module.json. Version comes from composer.json when it has one.
+            <span class="mt-1 block break-all font-mono text-xs text-gray-600 dark:text-gray-300">{{ $modulesRoot }}</span>
         </x-slot>
 
         @if ($rows === [])
-            <p style="margin:0; padding:0.85rem 1rem; border:1px solid #ced4da; border-radius:0.5rem; line-height:1.45;">
-                No modules found at that path.
-            </p>
+            <p class="rounded-lg border border-gray-300 p-4 leading-relaxed dark:border-gray-600">No modules found at that path.</p>
         @else
-            <div class="overflow-x-auto">
-                <table class="min-w-full divide-y divide-gray-200 text-sm dark:divide-gray-700">
-                    <thead class="bg-gray-50 dark:bg-gray-800">
+            <div class="overflow-x-auto rounded-lg border border-gray-200 dark:border-gray-700">
+                <table class="w-full border-collapse text-sm">
+                    <thead>
                         <tr>
-                            <th class="px-4 py-2 text-left font-semibold">Module</th>
-                            <th class="px-4 py-2 text-left font-semibold">Alias</th>
-                            <th class="px-4 py-2 text-left font-semibold">Version</th>
-                            <th class="px-4 py-2 text-left font-semibold">Description</th>
+                            <th class="border-b border-gray-200 bg-gray-50 px-3 py-2 text-left font-semibold whitespace-nowrap text-gray-800 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100">Module</th>
+                            <th class="border-b border-gray-200 bg-gray-50 px-3 py-2 text-left font-semibold whitespace-nowrap text-gray-800 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100">Alias</th>
+                            <th class="border-b border-gray-200 bg-gray-50 px-3 py-2 text-left font-semibold whitespace-nowrap text-gray-800 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100">Version</th>
+                            <th class="border-b border-gray-200 bg-gray-50 px-3 py-2 text-left font-semibold whitespace-nowrap text-gray-800 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100">Description</th>
                         </tr>
                     </thead>
-                    <tbody class="divide-y divide-gray-200 dark:divide-gray-700">
+                    <tbody>
                         @foreach ($rows as $row)
                             <tr>
-                                <td class="px-4 py-2 font-medium text-gray-900 dark:text-gray-100">{{ $row['name'] }}</td>
-                                <td class="px-4 py-2 font-mono text-xs text-gray-700 dark:text-gray-300">{{ $row['alias'] !== '' ? $row['alias'] : '—' }}</td>
-                                <td class="px-4 py-2 font-mono text-xs text-gray-700 dark:text-gray-300">{{ $row['version'] }}</td>
-                                <td class="px-4 py-2 text-gray-600 dark:text-gray-300">{{ $row['description'] !== '' ? $row['description'] : '—' }}</td>
+                                <td class="border-b border-gray-200 px-3 py-2 align-middle dark:border-gray-700">{{ $row['name'] }}</td>
+                                <td class="border-b border-gray-200 px-3 py-2 align-middle font-mono text-xs break-all dark:border-gray-700">{{ $row['alias'] !== '' ? $row['alias'] : '—' }}</td>
+                                <td class="border-b border-gray-200 px-3 py-2 align-middle font-mono text-xs break-all dark:border-gray-700">{{ $row['version'] }}</td>
+                                <td class="border-b border-gray-200 px-3 py-2 align-middle dark:border-gray-700">{{ $row['description'] !== '' ? $row['description'] : '—' }}</td>
                             </tr>
                         @endforeach
                     </tbody>
