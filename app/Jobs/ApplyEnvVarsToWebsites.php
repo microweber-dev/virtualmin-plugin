@@ -21,7 +21,7 @@ use Throwable;
  * into each install's `.env` file via the vendor
  * `MicroweberEnvFileWebsiteApply`.
  *
- * Ported from PhyrePanel's `UpdateEnvVarsToWebsites`. The vendor
+ * The vendor
  * applier wraps the operator's vars in the `### MW_ENV_VARS_APPLY ###`
  * / `### END_MW_ENV_VARS_APPLY ###` markers so subsequent applies
  * just rewrite that block without disturbing the rest of the file.

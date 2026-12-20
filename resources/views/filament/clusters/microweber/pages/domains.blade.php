@@ -1,7 +1,7 @@
 <x-filament-panels::page>
     @if (empty($rows))
         <x-filament::section>
-            <p class="text-sm text-gray-600 dark:text-gray-400">
+            <p style="margin:0; padding:0.85rem 1rem; border:1px solid #ced4da; border-radius:0.5rem; line-height:1.45;">
                 No Virtualmin domains returned by
                 <code>virtualmin list-domains --name-only</code>.
                 Either the CLI is unreachable or no virtual servers
@@ -12,62 +12,59 @@
         </x-filament::section>
     @else
         <x-filament::section>
-            <div class="overflow-x-auto">
-                <table class="min-w-full divide-y divide-gray-200 dark:divide-gray-700 text-sm">
-                    <thead class="bg-gray-50 dark:bg-gray-800">
+            <div style="overflow-x:auto;">
+                <table style="width:100%; border-collapse:collapse; font-size:0.9rem;">
+                    <thead>
                         <tr>
-                            <th class="px-4 py-2 text-left font-semibold">Domain</th>
-                            <th class="px-4 py-2 text-left font-semibold">Microweber</th>
-                            <th class="px-4 py-2 text-left font-semibold">Install path</th>
-                            <th class="px-4 py-2 text-left font-semibold">Admin</th>
-                            <th class="px-4 py-2 text-left font-semibold">Actions</th>
+                            <th style="padding:0.5rem 0.75rem; text-align:left; font-weight:600;">Domain</th>
+                            <th style="padding:0.5rem 0.75rem; text-align:left; font-weight:600;">Microweber</th>
+                            <th style="padding:0.5rem 0.75rem; text-align:left; font-weight:600;">Install path</th>
+                            <th style="padding:0.5rem 0.75rem; text-align:left; font-weight:600;">Admin</th>
+                            <th style="padding:0.5rem 0.75rem; text-align:left; font-weight:600;">Actions</th>
                         </tr>
                     </thead>
-                    <tbody class="divide-y divide-gray-200 dark:divide-gray-700">
+                    <tbody>
                         @foreach ($rows as $row)
-                            <tr>
-                                <td class="px-4 py-2 font-mono">
+                            <tr style="border-top:1px solid #dee2e6;">
+                                <td style="padding:0.5rem 0.75rem; font-family:ui-monospace, SFMono-Regular, Menlo, monospace;">
                                     {{ $row['domain'] }}
                                 </td>
-                                <td class="px-4 py-2">
+                                <td style="padding:0.5rem 0.75rem;">
                                     @php
-                                        $styles = [
-                                            \App\Filament\Clusters\Microweber\Pages\Domains::STATUS_INSTALLED => 'bg-green-100 text-green-800',
-                                            \App\Filament\Clusters\Microweber\Pages\Domains::STATUS_DISABLED  => 'bg-yellow-100 text-yellow-800',
-                                            \App\Filament\Clusters\Microweber\Pages\Domains::STATUS_ERROR     => 'bg-red-100 text-red-800',
-                                            \App\Filament\Clusters\Microweber\Pages\Domains::STATUS_NONE      => 'bg-gray-100 text-gray-700',
+                                        $badgeColors = [
+                                            \App\Filament\Clusters\Microweber\Pages\Domains::STATUS_INSTALLED => 'background:#d1e7dd; color:#0f5132;',
+                                            \App\Filament\Clusters\Microweber\Pages\Domains::STATUS_DISABLED => 'background:#fff3cd; color:#664d03;',
+                                            \App\Filament\Clusters\Microweber\Pages\Domains::STATUS_ERROR => 'background:#f8d7da; color:#842029;',
+                                            \App\Filament\Clusters\Microweber\Pages\Domains::STATUS_NONE => 'background:#e9ecef; color:#495057;',
                                         ];
-                                        $style = $styles[$row['status']] ?? $styles[\App\Filament\Clusters\Microweber\Pages\Domains::STATUS_NONE];
+                                        $badge = $badgeColors[$row['status']] ?? $badgeColors[\App\Filament\Clusters\Microweber\Pages\Domains::STATUS_NONE];
                                     @endphp
-                                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium {{ $style }}">
+                                    <span style="display:inline-block; padding:0.1rem 0.45rem; border-radius:999px; font-size:0.75rem; font-weight:600; {{ $badge }}">
                                         {{ $row['status'] }}
                                     </span>
                                 </td>
-                                <td class="px-4 py-2 font-mono text-xs text-gray-600 dark:text-gray-400">
+                                <td style="padding:0.5rem 0.75rem; font-family:ui-monospace, SFMono-Regular, Menlo, monospace; font-size:0.75rem;">
                                     {{ $row['installation']?->installation_path ?? '—' }}
                                 </td>
-                                <td class="px-4 py-2">
+                                <td style="padding:0.5rem 0.75rem;">
                                     @if ($row['installation'])
                                         <a href="{{ $row['installation']->admin_url }}"
                                            target="_blank"
                                            rel="noopener"
-                                           class="text-primary-600 hover:text-primary-500 underline">
+                                           style="color:#0d6efd; text-decoration:underline;">
                                             open
                                         </a>
                                     @else
                                         —
                                     @endif
                                 </td>
-                                <td class="px-4 py-2">
-                                    {{-- Per-row management buttons. Disable/Enable are
-                                         synchronous CLI calls (no FPM restart); Delete
-                                         is queued because virtualmin delete-domain DOES
-                                         restart php-fpm and would 502 a sync request. --}}
-                                    <div class="flex items-center gap-2">
+                                <td style="padding:0.5rem 0.75rem;">
+                                    <div style="display:flex; flex-wrap:wrap; gap:0.35rem; align-items:center;">
                                         <button type="button"
                                                 wire:click="editDomain('{{ $row['domain'] }}')"
                                                 wire:loading.attr="disabled"
-                                                class="px-2 py-1 text-xs font-medium rounded border border-blue-300 bg-blue-50 hover:bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-100 dark:border-blue-700">
+                                                title="Change {{ $row['domain'] }}"
+                                                style="display:inline-flex; align-items:center; padding:0.25rem 0.55rem; font-size:0.75rem; font-weight:600; border-radius:0.375rem; border:1px solid #9ec5fe; background:#cfe2ff; color:#084298; white-space:nowrap;">
                                             Change
                                         </button>
 
@@ -75,7 +72,8 @@
                                                 wire:click="generateDkim('{{ $row['domain'] }}')"
                                                 wire:loading.attr="disabled"
                                                 wire:confirm="Generate / re-issue DKIM signing key for {{ $row['domain'] }}? Updates DNS records too."
-                                                class="px-2 py-1 text-xs font-medium rounded border border-purple-300 bg-purple-50 hover:bg-purple-100 text-purple-800 dark:bg-purple-900 dark:text-purple-100 dark:border-purple-700">
+                                                title="DKIM for {{ $row['domain'] }}"
+                                                style="display:inline-flex; align-items:center; padding:0.25rem 0.55rem; font-size:0.75rem; font-weight:600; border-radius:0.375rem; border:1px solid #d0bfff; background:#e5dbff; color:#5f3dc4; white-space:nowrap;">
                                             DKIM
                                         </button>
 
@@ -83,7 +81,8 @@
                                             <button type="button"
                                                     wire:click="enableDomain('{{ $row['domain'] }}')"
                                                     wire:loading.attr="disabled"
-                                                    class="px-2 py-1 text-xs font-medium rounded border border-green-300 bg-green-50 hover:bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-100 dark:border-green-700">
+                                                    title="Enable {{ $row['domain'] }}"
+                                                    style="display:inline-flex; align-items:center; padding:0.25rem 0.55rem; font-size:0.75rem; font-weight:600; border-radius:0.375rem; border:1px solid #a3cfbb; background:#d1e7dd; color:#0f5132; white-space:nowrap;">
                                                 Enable
                                             </button>
                                         @else
@@ -91,7 +90,8 @@
                                                     wire:click="disableDomain('{{ $row['domain'] }}')"
                                                     wire:loading.attr="disabled"
                                                     wire:confirm="Disable {{ $row['domain'] }}? Virtualmin will suspend the virtual server."
-                                                    class="px-2 py-1 text-xs font-medium rounded border border-yellow-300 bg-yellow-50 hover:bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-100 dark:border-yellow-700">
+                                                    title="Disable {{ $row['domain'] }}"
+                                                    style="display:inline-flex; align-items:center; padding:0.25rem 0.55rem; font-size:0.75rem; font-weight:600; border-radius:0.375rem; border:1px solid #ffe69c; background:#fff3cd; color:#664d03; white-space:nowrap;">
                                                 Disable
                                             </button>
                                         @endif
@@ -100,7 +100,8 @@
                                                 wire:click="deleteDomain('{{ $row['domain'] }}')"
                                                 wire:loading.attr="disabled"
                                                 wire:confirm="DELETE {{ $row['domain'] }}? This will run virtualmin delete-domain in a queue worker — the Virtualmin server, its /home dir, and the dashboard row will all be removed."
-                                                class="px-2 py-1 text-xs font-medium rounded border border-red-300 bg-red-50 hover:bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-100 dark:border-red-700">
+                                                title="Delete {{ $row['domain'] }}"
+                                                style="display:inline-flex; align-items:center; padding:0.25rem 0.55rem; font-size:0.75rem; font-weight:600; border-radius:0.375rem; border:1px solid #f1aeb5; background:#f8d7da; color:#842029; white-space:nowrap;">
                                             Delete
                                         </button>
                                     </div>

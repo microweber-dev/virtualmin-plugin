@@ -7,7 +7,7 @@
         </x-slot>
 
         @if ($rows === [])
-            <p class="text-sm text-gray-600 dark:text-gray-300">
+            <p style="margin:0; padding:0.85rem 1rem; border:1px solid #ced4da; border-radius:0.5rem; line-height:1.45;">
                 No modules found at that path.
             </p>
         @else

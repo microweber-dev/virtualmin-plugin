@@ -9,11 +9,9 @@ use Illuminate\Database\Eloquent\Model;
 /**
  * Tiny key/value store backing the Microweber → Settings Filament page.
  *
- * Why we built our own: PhyrePanel used `outerweb/filament-settings`
- * which pulls in a chain of dependencies and a forms-builder DSL
- * that's overkill for the four-or-so fields the operator currently
- * controls. A single key/value table keeps the surface small and
- * lets the Filament page render whatever schema it wants.
+ * A single key/value table avoids a settings-package forms DSL
+ * for the handful of operator fields. The Filament page owns
+ * the form schema.
  *
  * Read path: `Setting::get('default_install_type')` (model-level
  * getter). The MicroweberSettingsServiceProvider boots after the

@@ -14,9 +14,8 @@ use Illuminate\Http\Request;
  *   GET /api/installations                 → paginated list, optional ?domain=foo filter
  *   GET /api/installations/{id}            → single row by id
  *
- * Replaces PhyrePanel's /api/hosting-subscriptions surface. Write
- * operations (create/delete) are intentionally NOT exposed: the
- * Virtualmin plugin is the source of truth — installs land via the
+ * Write operations (create/delete) are intentionally not exposed.
+ * Virtualmin is the source of truth — installs land via the
  * webhook, not through this API.
  */
 class InstallationsController extends ApiController

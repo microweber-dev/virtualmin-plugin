@@ -18,19 +18,9 @@ use Throwable;
  * Queue job that runs a single artisan/composer command against one or
  * every MicroweberInstallation.
  *
- * Ported from PhyrePanel's `Modules\Microweber\Jobs\RunInstallationCommands`
- * with two required changes:
- *
- * - The old job went through `App\ShellApi` for all shell-outs, which
- *   was a thin exec() wrapper bound to PhyrePanel's panel-specific
- *   command pipeline. We now use Laravel's `Process` facade so stdout,
- *   stderr and exit codes arrive as typed values we can assert on.
- * - The old job derived the unix user by chaining
- *   `$installation->domain->hosting_subscription->system_username`
- *   through three PhyrePanel tables. Under Virtualmin the username
- *   now lives on the installation row directly (`system_username`),
- *   so the whole chain collapses into a single accessor call and
- *   this job no longer touches any PhyrePanel models.
+ * Shell-outs go through Laravel's Process facade so stdout, stderr,
+ * and the exit code stay typed. The unix user is `system_username`
+ * on the installation row.
  */
 class RunInstallationCommands implements ShouldQueue
 {

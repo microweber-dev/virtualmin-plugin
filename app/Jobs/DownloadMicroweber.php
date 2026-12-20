@@ -22,17 +22,11 @@ use Throwable;
  * Downloads the shared Microweber core, modules and templates into the
  * configured shared-MW tree so per-domain installs can symlink from it.
  *
- * Ported from PhyrePanel's Modules\Microweber\Jobs\DownloadMicroweber.
- * The single shell-out in the old job was:
- *
- *   ShellApi::exec('chmod +x ' . $phyreVendorShellScriptsPath . '/*')
- *
- * pointing at a hard-coded /usr/local/phyre/... path. That call is
- * replaced here with Laravel's Process facade and a base_path()-derived
- * lookup so the job is deploy-location-agnostic. The download pipeline
+ * chmod of the shared scripts uses Laravel's Process facade and a
+ * base_path() lookup so the job is deploy-location-agnostic. The download pipeline
  * itself (MicroweberDownloader, ModuleConnectorsDownloader,
- * TemplatesDownloader from shared-server-scripts) does not use ShellApi
- * and is carried over unchanged. If an individual stage fails we log
+ * TemplatesDownloader from shared-server-scripts) does not shell out
+ * for chmod. If an individual stage fails we log
  * at ERROR and continue so one broken remote doesn't wedge the rest.
  */
 class DownloadMicroweber implements ShouldQueue
@@ -482,10 +476,9 @@ class DownloadMicroweber implements ShouldQueue
     }
 
     /**
-     * Instantiate the Microweber Composer client helper lazily. The
-     * class lives in the PhyrePanel-era module tree and may not exist
-     * in every deployment yet; callers get a null back instead of a
-     * hard crash if that's the case.
+     * Instantiate the Composer client helper lazily. The class may be
+     * absent when the package is not installed; callers get null
+     * instead of a hard crash.
      */
     protected function getComposerClientHelper(): ?object
     {

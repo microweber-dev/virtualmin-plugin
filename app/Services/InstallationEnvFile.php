@@ -10,9 +10,8 @@ use Symfony\Component\Process\Process;
 
 /**
  * Reads + writes a per-domain Microweber `.env` file from the
- * dashboard. The dashboard runs as `www-data` (PHP-FPM pool uid)
- * under nginx-on-:8443; the per-domain `.env` lives at
- * `/home/<user>/microweber/.env` and is owned by `<user>:<user>`.
+ * dashboard. The per-domain `.env` lives at
+ * `/home/<user>/microweber/.env` and must stay owned by that user.
  *
  * Read path: best-effort `file_get_contents`. Returns `''` if the
  * file doesn't exist yet (MW hasn't been through its setup wizard,
@@ -20,14 +19,10 @@ use Symfony\Component\Process\Process;
  *
  * Write path is more involved because of two constraints:
  *
- * 1. **Ownership.** A direct write from the dashboard user would
- *    leave the file owned by `www-data`, which breaks the
- *    domain-user-runs-php-via-fcgid model. Workaround: write to a
- *    `.tmp` file in the same directory, then `sudo mv` it into
- *    place with `chown` to the domain user. The dashboard's
- *    sudoers config is permissive enough that root commands work
- *    (the dashboard already runs root-equivalent operations like
- *    `virtualmin create-domain`).
+ * 1. **Ownership.** A direct write would leave the file owned by
+ *    the dashboard user, and the domain's PHP would then fail to
+ *    read it. Write a `.tmp` file in the same directory, then
+ *    `sudo mv` and `chown` it to the domain user.
  *
  * 2. **Atomicity.** A half-written `.env` would break the running
  *    site mid-PATCH. The temp-file-then-rename pattern guarantees
@@ -48,9 +43,8 @@ class InstallationEnvFile
         if (! is_file($path)) {
             return '';
         }
-        // is_readable check: we run as www-data and the file is
-        // typically `chmod 644` so this works, but bail with a
-        // clear error if the operator tightened it manually.
+        // A tightened mode (not world-readable) is reported instead
+        // of returning an empty string.
         if (! is_readable($path)) {
             throw new RuntimeException("Cannot read {$path} (permission denied — file is "
                 .(function_exists('posix_getpwuid') && file_exists($path)

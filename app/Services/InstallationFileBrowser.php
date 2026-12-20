@@ -11,10 +11,9 @@ use Symfony\Component\Process\Process;
 /**
  * Generic per-installation file browser + editor.
  *
- * Generalises the .env-only InstallationEnvFile service (added in
- * fil02) so operators can list directories, read text files, and
- * write text files anywhere under one install's tree — not just
- * `.env`.
+ * Generalises the .env-only InstallationEnvFile service so operators
+ * can list directories, read text files, and write text files
+ * anywhere under one install's tree — not just `.env`.
  *
  * Sandboxed to the install root: every public method checks the
  * resolved real path is still inside `$installation->installation_path`
@@ -152,8 +151,8 @@ class InstallationFileBrowser
         }
 
         if (! is_dir($dir)) {
-            // Use sudo mkdir so the new directory is owned by the
-            // domain user, not www-data.
+            // sudo mkdir + chown so the new directory belongs to the
+            // domain user. The dashboard user must not own it.
             $mkdir = Process::fromShellCommandline(sprintf(
                 'sudo mkdir -p %s && sudo chown %s:%s %s',
                 escapeshellarg($dir),

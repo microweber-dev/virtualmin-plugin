@@ -14,6 +14,12 @@
 
         {{ $this->form }}
 
+        @if ($installations === [])
+            <p style="margin:0.75rem 0 0; padding:0.85rem 1rem; border:1px solid #ced4da; border-radius:0.5rem; line-height:1.45;">
+                Select an installation to browse its files. No installations are registered yet.
+            </p>
+        @endif
+
         @if ($installationId !== null)
             <div class="mt-6">
                 <div class="text-sm text-gray-500 dark:text-gray-400 mb-2">
@@ -35,7 +41,7 @@
                                     <td class="px-4 py-2 font-mono">
                                         <button type="button"
                                                 wire:click="navigateInto('..')"
-                                                class="text-primary-600 hover:text-primary-500 underline">
+                                                style="padding:0; border:0; background:transparent; color:#0d6efd; text-decoration:underline; cursor:pointer;">
                                             ../  (parent)
                                         </button>
                                     </td>
@@ -50,7 +56,7 @@
                                         @if ($row['type'] === 'dir')
                                             <button type="button"
                                                     wire:click="navigateInto('{{ addslashes($row['name']) }}')"
-                                                    class="text-primary-600 hover:text-primary-500">
+                                                    style="padding:0; border:0; background:transparent; color:#0d6efd; cursor:pointer;">
                                                 📁 {{ $row['name'] }}/
                                             </button>
                                         @elseif ($row['type'] === 'link')
@@ -58,7 +64,7 @@
                                         @else
                                             <button type="button"
                                                     wire:click="openFile('{{ addslashes($row['name']) }}')"
-                                                    class="text-primary-600 hover:text-primary-500">
+                                                    style="padding:0; border:0; background:transparent; color:#0d6efd; cursor:pointer;">
                                                 📄 {{ $row['name'] }}
                                             </button>
                                         @endif
@@ -78,7 +84,7 @@
 
                             @if (empty($rows) && $currentDir === '')
                                 <tr>
-                                    <td colspan="3" class="px-4 py-3 text-center text-gray-500 italic">
+                                    <td colspan="3" style="padding:0.85rem 1rem; text-align:center;">
                                         No installation selected, or the install root is empty.
                                     </td>
                                 </tr>
@@ -88,10 +94,10 @@
                 </div>
 
                 @if ($editingFile !== null)
-                    <div class="mt-2 flex items-center gap-2">
+                    <div style="margin-top:0.5rem; display:flex; align-items:center; gap:0.35rem;">
                         <button type="button"
                                 wire:click="closeFile"
-                                class="px-2 py-1 text-xs font-medium rounded border border-gray-300 bg-gray-50 hover:bg-gray-100 text-gray-800 dark:bg-gray-900 dark:text-gray-100 dark:border-gray-700">
+                                style="padding:0.2rem 0.45rem; border:1px solid #ced4da; border-radius:0.35rem; background:#f8f9fa; font-size:0.75rem;">
                             Close file
                         </button>
                     </div>

@@ -9,7 +9,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 /**
- * Pins the auth contract ported from PhyrePanel's ApiKeyMiddleware:
+ * Pins the ApiKeyMiddleware auth contract:
  *   - Missing / wrong / partial credentials → 401 {"error": "Unauthorized"}
  *   - Valid pair → request proceeds (health-protected stand-in: the
  *     installations index route.)

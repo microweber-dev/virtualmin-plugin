@@ -11,15 +11,10 @@ use Illuminate\Console\Command;
  * CLI entry point for dispatching an artisan/composer command against
  * one (or every) Microweber installation on this host.
  *
- * Thin wrapper around App\Jobs\RunInstallationCommands — ported from
- * Modules\Microweber\App\Console\Commands\RunInstallationCommand. Two
- * practical changes over the old one:
+ * Thin wrapper around App\Jobs\RunInstallationCommands.
  *
- * - Targets the new App\Jobs namespace (the Virtualmin port).
- * - Adds --queue (default false): the old command ran the job inline
- *   because PhyrePanel didn't always have a reliable queue worker.
- *   On this Virtualmin deployment the Supervisor-managed
- *   mw-queue-worker pool is always running, so operators running a
+ * - --queue defaults to false so a scripted call stays inline.
+ *   The Supervisor pool is available, so operators running a
  *   fleet-wide bulk command can dispatch async with --queue=true;
  *   inline remains the default so `php artisan microweber:run-command`
  *   keeps its existing semantics for anyone scripting against it.

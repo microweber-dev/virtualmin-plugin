@@ -18,9 +18,7 @@ use Illuminate\Support\Facades\Validator;
  *   POST   /api/domains              → create via `virtualmin create-domain`
  *   DELETE /api/domains/{domain}     → delete via `virtualmin delete-domain`
  *
- * Mirrors PhyrePanel's hosting-subscription CRUD shape so existing
- * integrations can drive site provisioning over HTTP. Virtualmin is
- * still the source of truth — every write call is a `virtualmin`
+ * Virtualmin is the source of truth — every write is a `virtualmin`
  * shell-out, not a synthesized DB row. The Microweber feature is
  * enabled by default on create (`with_microweber=true`); the
  * plugin's `feature_setup` then runs `install-microweber.sh`,

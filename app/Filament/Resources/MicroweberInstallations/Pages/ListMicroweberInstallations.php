@@ -288,25 +288,21 @@ class ListMicroweberInstallations extends ListRecords
     }
 
     /**
-     * Per-row "Reinstall (update to latest)" action — runs the
-     * vendor `MicroweberReinstaller` against one installation,
-     * which refreshes the per-domain tree from the shared
-     * `/usr/share/microweber/latest`. Same path PhyrePanel had
-     * for "update Microweber" on the InstallationResource.
+     * Per-row "Update installation" — runs the vendor
+     * `MicroweberReinstaller` against one installation, which
+     * refreshes the per-domain tree from
+     * `/usr/share/microweber/latest`.
      *
-     * Wraps the existing `microweber:reinstall-installations
-     * --installation=<id>` artisan command via Artisan::queue
-     * so the work runs on the supervisor worker (the operator's
-     * request returns instantly, progress visible under
+     * Wraps `microweber:reinstall-installations --installation=<id>`
+     * via Artisan::queue so the work runs on the supervisor worker
+     * (the request returns immediately; progress shows under
      * Microweber → Queue Jobs).
      *
-     * The task description "version select" maps to picking the
-     * release channel (stable/dev) on the Versions page, which
-     * controls what `/usr/share/microweber/latest` gets refreshed
-     * to via `microweber:download`. Per-install version pinning
-     * (different installs running different MW versions) is NOT
-     * supported by the shared-tree symlink model — operators
-     * wanting that should use installation_type=standalone.
+     * The shared-tree symlink model cannot pin different installs
+     * to different Microweber versions. The release channel
+     * (stable/dev) is chosen on the Versions page and applied by
+     * `microweber:download`. Operators who need a private tree
+     * should use installation_type=standalone.
      */
     protected function reinstallAction(): Action
     {
@@ -335,13 +331,11 @@ class ListMicroweberInstallations extends ListRecords
     }
 
     /**
-     * Per-row "Update installation" action — re-runs the standard
-     * post-MW-core-update sequence against ONE installation:
-     * cache:clear → microweber:vendor-assets-symlink →
-     * microweber:reload-database. PhyrePanel offered the same set
-     * via its bulk Utilities page; this brings it down to per-row
-     * granularity so an operator can refresh one site without
-     * touching the others.
+     * Per-row "Update" — re-runs the post-core-update sequence
+     * against ONE installation: cache:clear →
+     * microweber:vendor-assets-symlink →
+     * microweber:reload-database. One site can be refreshed
+     * without touching the others.
      *
      * Each command is its own queued job so a hang in one doesn't
      * block the next, and each surfaces in jobs / failed_jobs so

@@ -2,41 +2,39 @@
     <x-filament::section>
         <x-slot name="heading">PHP manager</x-slot>
         <x-slot name="description">
-            Per-domain PHP version, execution mode, and php.ini editor.
-            Picks up the current state from <code>virtualmin
-            list-domains --json</code> + <code>list-php-ini --multiline</code>;
-            applies via <code>set-php-directory</code>,
-            <code>modify-web --mode</code>, and
-            <code>modify-php-ini</code>. Each form has its own
-            "Apply" header action so you can change one thing at a
-            time without affecting the others.
+            Select a domain to manage its PHP version, mode and php.ini.
+            Apply uses the header buttons, one change at a time.
         </x-slot>
 
-        <div class="text-sm text-gray-700 dark:text-gray-200 mb-4 space-y-1">
-            <div>
-                <span class="text-gray-500">Currently running on
-                    @if ($selectedDomain)
-                        <code>{{ $selectedDomain }}</code>:
-                    @else
-                        — no domain selected:
-                    @endif
-                </span>
+        @if ($selectedDomain === null)
+            <p style="margin:0; padding:0.85rem 1rem; border:1px solid #ced4da; border-radius:0.5rem; line-height:1.45;">
+                Select a domain to manage its PHP version, mode and php.ini.
+                @if ($domains === [])
+                    Virtualmin did not return any domains yet.
+                @endif
+            </p>
+        @else
+            <div style="margin-bottom:1rem;">
+                <p style="margin:0 0 0.6rem; line-height:1.45;">
+                    Current PHP for <strong>{{ $selectedDomain }}</strong>
+                </p>
+                <div style="display:flex; flex-wrap:wrap; gap:0.75rem;">
+                    <div style="flex:1 1 12rem; padding:0.75rem 1rem; border:1px solid #ced4da; border-radius:0.5rem;">
+                        <div style="font-size:0.75rem; letter-spacing:0.04em; text-transform:uppercase; opacity:0.7;">Version</div>
+                        <div style="font-family:ui-monospace, SFMono-Regular, Menlo, monospace; font-size:1.05rem; margin-top:0.2rem;">{{ $currentVersion ?: '—' }}</div>
+                    </div>
+                    <div style="flex:1 1 12rem; padding:0.75rem 1rem; border:1px solid #ced4da; border-radius:0.5rem;">
+                        <div style="font-size:0.75rem; letter-spacing:0.04em; text-transform:uppercase; opacity:0.7;">Mode</div>
+                        <div style="font-family:ui-monospace, SFMono-Regular, Menlo, monospace; font-size:1.05rem; margin-top:0.2rem;">{{ $currentMode ?: '—' }}</div>
+                    </div>
+                    <div style="flex:1 1 12rem; padding:0.75rem 1rem; border:1px solid #ced4da; border-radius:0.5rem;">
+                        <div style="font-size:0.75rem; letter-spacing:0.04em; text-transform:uppercase; opacity:0.7;">php.ini lines</div>
+                        <div style="font-family:ui-monospace, SFMono-Regular, Menlo, monospace; font-size:1.05rem; margin-top:0.2rem;">{{ $currentIni === '' ? '0' : count(\App\Filament\Clusters\Microweber\Pages\PhpManager::parseIni($currentIni)) }}</div>
+                    </div>
+                </div>
+                <pre style="margin:0.75rem 0 0; padding:0.75rem 1rem; border:1px solid #ced4da; border-radius:0.5rem; font-family:ui-monospace, SFMono-Regular, Menlo, monospace; font-size:0.85rem; white-space:pre-wrap; line-height:1.45;">{{ $currentIni !== '' ? $currentIni : 'No php.ini directives were read for this domain.' }}</pre>
             </div>
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                <div class="px-3 py-2 rounded border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800">
-                    <div class="text-xs font-medium text-gray-500 uppercase tracking-wide">Version</div>
-                    <div class="font-mono">{{ $currentVersion ?: '—' }}</div>
-                </div>
-                <div class="px-3 py-2 rounded border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800">
-                    <div class="text-xs font-medium text-gray-500 uppercase tracking-wide">Mode</div>
-                    <div class="font-mono">{{ $currentMode ?: '—' }}</div>
-                </div>
-                <div class="px-3 py-2 rounded border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800">
-                    <div class="text-xs font-medium text-gray-500 uppercase tracking-wide">php.ini directives</div>
-                    <div class="font-mono">{{ count(\App\Filament\Clusters\Microweber\Pages\PhpManager::parseIni($currentIni)) }}</div>
-                </div>
-            </div>
-        </div>
+        @endif
 
         {{ $this->form }}
     </x-filament::section>

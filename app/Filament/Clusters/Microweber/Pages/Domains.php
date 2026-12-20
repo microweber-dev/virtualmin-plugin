@@ -37,10 +37,6 @@ use UnitEnum;
  * The heavy lifting lives in VirtualminCliService and the
  * Create/Delete jobs. After each action this page refreshes
  * its `$rows` so the table reflects the new state.
- *
- * Brings the operator-facing domain CRUD over from PhyrePanel's
- * "Hosting Subscriptions" surface — same workflow, but via
- * Virtualmin's CLI instead of PhyrePanel's bespoke pipeline.
  */
 class Domains extends Page implements HasForms
 {

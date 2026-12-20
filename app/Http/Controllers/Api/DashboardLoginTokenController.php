@@ -13,9 +13,8 @@ use Illuminate\Support\Str;
 class DashboardLoginTokenController extends ApiController
 {
     /**
-     * Port PhyrePanel's "generate login token" flow to the current
-     * operator dashboard: API-key-authenticated callers can mint a
-     * short-lived, one-time login URL for an existing dashboard user.
+     * API-key callers mint a short-lived, one-time login URL for an
+     * existing dashboard user.
      */
     public function store(User $user, Request $request): JsonResponse
     {

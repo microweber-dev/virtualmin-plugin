@@ -9,16 +9,14 @@ use Illuminate\Support\Facades\Schema;
 /**
  * Drop the legacy `domain_id` column from `microweber_installations`.
  *
- * On a fresh install this migration is a no-op because the Virtualmin
- * schema created by 2026_04_17_000001 never adds `domain_id`. The
- * column only exists on databases that were provisioned by the old
- * PhyrePanel migration, where it was a foreign key to the `domains`
- * table. Virtualmin identifies installations by `domain_name` (string)
- * instead, so `domain_id` is dead weight after the upgrade.
+ * On a fresh install this migration is a no-op because
+ * 2026_04_17_000001 never adds `domain_id`. The column only exists
+ * on databases upgraded from an older schema, where it was a foreign
+ * key to a `domains` table. Installations are identified by
+ * `domain_name` (string), so `domain_id` is unused after the upgrade.
  *
- * Guarded with Schema::hasColumn so `php artisan migrate` is safe to
- * run on either a fresh Virtualmin database or on a database migrated
- * forward from PhyrePanel.
+ * Guarded with Schema::hasColumn so `php artisan migrate` is safe
+ * on a fresh database and on one that still has the column.
  */
 return new class extends Migration
 {
@@ -37,8 +35,8 @@ return new class extends Migration
 
     public function down(): void
     {
-        // Intentionally a no-op: re-adding the legacy foreign key would
-        // reintroduce the coupling to the PhyrePanel `domains` table we
-        // just finished removing.
+        // Intentionally a no-op: re-adding the foreign key would
+        // couple installations back to a `domains` table this
+        // schema does not own.
     }
 };

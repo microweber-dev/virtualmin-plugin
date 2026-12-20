@@ -21,8 +21,7 @@ use UnitEnum;
  * KEY=VALUE textarea that gets fanned out into every install's
  * `.env` file.
  *
- * Distinct from the per-row "Edit .env" action on the
- * MicroweberInstallationResource (added in fil02): this page sets
+ * Distinct from the per-row "Edit .env" action: this page sets
  * vars that apply to ALL installs cluster-wide; the per-row
  * action edits one install's full `.env`. The two coexist because
  * the vendor `MicroweberEnvFileWebsiteApply` wraps cluster-wide

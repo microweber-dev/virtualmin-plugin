@@ -12,9 +12,7 @@ use Illuminate\Console\Command;
  * `microweber:vendor-assets-symlink` operation — the one bulk task
  * operators run often enough to deserve its own short name.
  *
- * Ported from Modules\Microweber\App\Console\Commands\
- * RunVendorAssetsSymlink. Delegates to the new App\Jobs\
- * RunInstallationCommands (the Virtualmin port) and picks up the
+ * Delegates to App\Jobs\RunInstallationCommands and picks up the
  * same --queue flag as microweber:run-command so async dispatch
  * is one option away when fanning out across a large fleet.
  */

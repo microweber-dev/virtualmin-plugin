@@ -14,11 +14,9 @@ use RuntimeException;
 use Tests\TestCase;
 
 /**
- * Pins the audit-log writes added in Phase 14.
+ * Pins audit-log writes on `virtualmin_webhook_logs`.
  *
- * The migration creates `virtualmin_webhook_logs` and PLAN/04
- * promises an audit trail; before this fix nothing wrote to the
- * table. These tests assert that:
+ * These tests assert that:
  *
  *   - middleware rejections persist a row with status=rejected
  *     and the `reason=` code in `error`
