@@ -97,6 +97,7 @@ class DownloadMicroweber implements ShouldQueue
         if ($branch !== '') {
             Log::info("DownloadMicroweber: branch mode = {$branch}");
             $this->downloadBranch($sharedApp, $branch);
+            $this->downloadExtraModules($sharedApp);
             $this->reinstallInstallations();
 
             return;
@@ -157,6 +158,8 @@ class DownloadMicroweber implements ShouldQueue
                 return $downloader->download($sharedTemplates);
             },
         );
+
+        $this->downloadExtraModules($sharedApp);
 
         $this->reinstallInstallations();
     }
@@ -265,6 +268,92 @@ class DownloadMicroweber implements ShouldQueue
         $this->buildBranchAssets($dest);
 
         Log::info("DownloadMicroweber: branch {$branch} ready at {$dest}");
+    }
+
+    /**
+     * Clone/refresh the configured extra drop-in modules into the shared
+     * tree's ExtraModules/ folder. ExtraModules/ is a gitignored scan root
+     * (config/microweber.php), so these add-ons survive the branch-mode git
+     * hard-reset, and shared-server-scripts symlinks ExtraModules/* into
+     * every install — so each site can see and enable them. They are made
+     * available only; enabling stays a per-site choice.
+     *
+     * Idempotent per module: a git checkout is fetch+hard-reset, a fresh
+     * one is a shallow clone. Best-effort — one module's failure is logged
+     * and the rest continue. `dir` is validated to a single safe path
+     * segment (no traversal) and `branch` to a conservative ref charset
+     * before either reaches git (Process escapes args anyway; a fast fail
+     * gives a clearer error).
+     */
+    protected function downloadExtraModules(string $dest): void
+    {
+        $modules = (array) config('virtualmin.extra_modules', []);
+        if ($modules === []) {
+            return;
+        }
+
+        $extraRoot = $dest.'/ExtraModules';
+        if (! is_dir($extraRoot) && ! @mkdir($extraRoot, 0755, true) && ! is_dir($extraRoot)) {
+            Log::warning("DownloadMicroweber: could not create {$extraRoot} — skipping extra modules");
+
+            return;
+        }
+
+        foreach ($modules as $module) {
+            $repo = (string) ($module['repo'] ?? '');
+            $dir = (string) ($module['dir'] ?? '');
+            $branch = trim((string) ($module['branch'] ?? 'main'));
+            if ($branch === '') {
+                $branch = 'main';
+            }
+
+            if ($repo === '' || preg_match('/^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$/', $dir) !== 1) {
+                Log::warning('DownloadMicroweber: skipping extra module with empty repo or unsafe dir', ['dir' => $dir]);
+
+                continue;
+            }
+            if (preg_match('/^[A-Za-z0-9._\/-]+$/', $branch) !== 1) {
+                Log::warning("DownloadMicroweber: skipping extra module '{$dir}' — unsafe branch '{$branch}'");
+
+                continue;
+            }
+
+            $target = $extraRoot.'/'.$dir;
+            if (is_dir($target.'/.git')) {
+                Log::info("DownloadMicroweber: refreshing extra module '{$dir}' ({$branch}) in {$target}");
+                $steps = [
+                    ['git', '-C', $target, 'fetch', '--depth', '1', 'origin', $branch],
+                    ['git', '-C', $target, 'checkout', '-B', $branch, 'FETCH_HEAD'],
+                    ['git', '-C', $target, 'reset', '--hard', 'FETCH_HEAD'],
+                ];
+            } else {
+                // A stale non-git directory would make clone fail; clear it.
+                if (is_dir($target)) {
+                    Process::timeout($this->timeout)->run(['rm', '-rf', $target]);
+                }
+                Log::info("DownloadMicroweber: cloning extra module '{$dir}' ({$branch}) → {$target}");
+                $steps = [
+                    ['git', 'clone', '--depth', '1', '--single-branch', '--branch', $branch, $repo, $target],
+                ];
+            }
+
+            $ok = true;
+            foreach ($steps as $step) {
+                $result = Process::timeout($this->timeout)->run($step);
+                if ($result->failed()) {
+                    Log::warning('DownloadMicroweber: extra module git step failed: '.implode(' ', $step), [
+                        'dir' => $dir,
+                        'exit' => $result->exitCode(),
+                        'stderr' => $result->errorOutput(),
+                    ]);
+                    $ok = false;
+                    break;
+                }
+            }
+            if ($ok) {
+                Log::info("DownloadMicroweber: extra module '{$dir}' ready at {$target}");
+            }
+        }
     }
 
     /**
