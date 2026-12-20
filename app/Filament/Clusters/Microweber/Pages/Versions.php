@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Filament\Clusters\Microweber\Pages;
 
 use App\Jobs\DownloadMicroweber;
+use App\Jobs\UpdateAll;
 use App\Jobs\UpdateTemplates;
 use App\Models\Setting;
 use BackedEnum;
@@ -124,6 +125,20 @@ class Versions extends Page implements HasForms
                 ->color('gray')
                 ->icon('heroicon-o-check')
                 ->action('saveReleaseSource'),
+            Action::make('update_all')
+                ->label('Update everything')
+                ->color('primary')
+                ->icon('heroicon-o-arrow-path-rounded-square')
+                ->requiresConfirmation()
+                ->modalDescription(fn () => 'Update + build ALL templates and the core branch ('.(trim((string) config('virtualmin.mw_release_branch', '')) ?: 'filament-5').'), then reapply to every existing install. Runs template refresh → core pull + composer + npm build + publish, in that order. Long-running; watch storage/logs/queue-worker.log.')
+                ->action(function () {
+                    UpdateAll::dispatch();
+                    Notification::make()
+                        ->title('microweber:update dispatched')
+                        ->body('Updating + building all templates and the core branch. Watch storage/logs/queue-worker.log for progress.')
+                        ->success()
+                        ->send();
+                }),
             Action::make('download')
                 ->label('Download / update shared tree')
                 ->color('primary')
