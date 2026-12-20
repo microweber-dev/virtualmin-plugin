@@ -9,6 +9,7 @@ use App\Models\MicroweberInstallation;
 use App\Services\MicroweberInstallationService;
 use App\Services\VirtualminCliService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Process;
 use Mockery;
 use RuntimeException;
 use Tests\TestCase;
@@ -26,6 +27,14 @@ class PerDomainInstallReconcileTest extends TestCase
         $this->root = sys_get_temp_dir().'/mw-scan-one-'.bin2hex(random_bytes(4));
         $this->plant($this->root.'/events', '1.2.3');
         $this->plant($this->root.'/other', '9.9.9');
+
+        // The full scan and a single-domain scan both ask Virtualmin
+        // once for the user → FQDN map. These cases cover the
+        // filesystem path, so the map is a failed call and the stored
+        // label stays put.
+        Process::fake([
+            '*' => Process::result(output: '{"status":"failure","error":"down"}', exitCode: 0),
+        ]);
     }
 
     protected function tearDown(): void

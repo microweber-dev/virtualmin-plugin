@@ -239,6 +239,72 @@ class VirtualminCliServiceTest extends TestCase
         });
     }
 
+    public function test_map_users_to_domains_prefers_the_parent_fqdn(): void
+    {
+        $payload = json_encode([
+            'status' => 'success',
+            'data' => [
+                [
+                    'name' => 'alias.events.sites.microweber.page',
+                    'values' => ['username' => ['events']],
+                ],
+                [
+                    'name' => 'events.sites.microweber.page',
+                    'values' => [
+                        'username' => ['events'],
+                        'home' => ['/home/events'],
+                    ],
+                ],
+                [
+                    'name' => 'other.sites.microweber.page',
+                    'values' => ['user' => 'other'],
+                ],
+                [
+                    'name' => 'not-a-domain',
+                    'values' => ['username' => ['skipme']],
+                ],
+                [
+                    'name' => 'home-only.example',
+                    'values' => ['home' => ['/home/lonely']],
+                ],
+            ],
+        ]);
+
+        Process::fake([
+            '*list-domains*' => Process::result(output: $payload, exitCode: 0),
+        ]);
+
+        $map = (new VirtualminCliService)->mapUsersToDomains();
+
+        $this->assertSame('events.sites.microweber.page', $map['events']);
+        $this->assertSame('other.sites.microweber.page', $map['other']);
+        $this->assertSame('home-only.example', $map['lonely']);
+        $this->assertArrayNotHasKey('skipme', $map);
+
+        Process::assertRan(function ($process) {
+            $cmd = is_array($process->command)
+                ? implode(' ', $process->command)
+                : (string) $process->command;
+
+            return str_contains($cmd, 'list-domains')
+                && str_contains($cmd, '--multiline')
+                && str_contains($cmd, '--json')
+                && ! str_contains($cmd, '--user');
+        });
+    }
+
+    public function test_map_users_to_domains_returns_empty_on_failure_status(): void
+    {
+        Process::fake([
+            '*list-domains*' => Process::result(
+                output: '{"status":"failure","error":"nope"}',
+                exitCode: 0,
+            ),
+        ]);
+
+        $this->assertSame([], (new VirtualminCliService)->mapUsersToDomains());
+    }
+
     public function test_enable_feature_renders_flag_for_feature_name(): void
     {
         Process::fake([

@@ -218,6 +218,69 @@ class VirtualminCliService
     }
 
     /**
+     * Unix user → parent domain FQDN, from one `list-domains` call.
+     * The first domain seen for a user wins (the parent virtual server).
+     *
+     * @return array<string, string>
+     */
+    public function mapUsersToDomains(): array
+    {
+        $result = $this->run('list-domains', ['multiline' => true]);
+        $status = $result['status'] ?? null;
+        if ($status === 'failure' || $status === 'error') {
+            return [];
+        }
+        $rows = $result['data'] ?? [];
+        if (! is_array($rows)) {
+            return [];
+        }
+
+        $candidates = [];
+        foreach ($rows as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+            $name = $row['name'] ?? null;
+            if (! is_string($name) || ! str_contains($name, '.')) {
+                continue;
+            }
+            $values = is_array($row['values'] ?? null) ? $row['values'] : [];
+            $user = $values['user'] ?? $values['username'] ?? null;
+            if (is_array($user)) {
+                $user = $user[0] ?? null;
+            }
+            if (! is_string($user) || trim($user) === '') {
+                $home = $values['home'] ?? null;
+                if (is_array($home)) {
+                    $home = $home[0] ?? null;
+                }
+                $user = is_string($home) ? basename(rtrim($home, '/')) : '';
+            }
+            $user = trim((string) $user);
+            if ($user === '') {
+                continue;
+            }
+            $candidates[$user][] = $name;
+        }
+
+        $map = [];
+        foreach ($candidates as $user => $names) {
+            $picked = null;
+            foreach ($names as $name) {
+                // Parent virtual servers on this host are `{user}.…`.
+                // An alias listed first (www., shop.) must not win.
+                if (str_starts_with($name, $user.'.')) {
+                    $picked = $name;
+                    break;
+                }
+            }
+            $map[$user] = $picked ?? $names[0];
+        }
+
+        return $map;
+    }
+
+    /**
      * Return the full multi-line domain record, or null if the domain
      * does not exist.
      *

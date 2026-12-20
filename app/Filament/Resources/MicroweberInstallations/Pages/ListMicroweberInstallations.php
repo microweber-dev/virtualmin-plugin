@@ -4,23 +4,28 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources\MicroweberInstallations\Pages;
 
+use App\Filament\Clusters\Microweber\Pages\Settings as MicroweberSettings;
 use App\Filament\Resources\MicroweberInstallations\MicroweberInstallationResource;
 use App\Jobs\DeleteVirtualminDomainJob;
 use App\Jobs\RunInstallationCommands;
 use App\Models\MicroweberInstallation;
 use App\Services\InstallationEnvFile;
 use App\Services\InstallationVersion;
+use App\Services\MicroweberInstallationService;
+use App\Services\VirtualminCliService;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ListRecords;
+use Filament\Support\Exceptions\Halt;
 use Filament\Tables\Columns\BadgeColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Support\Facades\Artisan;
+use Throwable;
 
 class ListMicroweberInstallations extends ListRecords
 {
@@ -84,6 +89,202 @@ class ListMicroweberInstallations extends ListRecords
                 $this->deleteAction(),
             ])
             ->defaultSort('created_at', 'desc');
+    }
+
+    protected function getHeaderActions(): array
+    {
+        return [
+            $this->createInstallationAction(),
+        ];
+    }
+
+    /**
+     * Header "Create installation". The domain must already exist in
+     * Virtualmin — create-domain would open a new virtual server and
+     * restart php-fpm. Enabling the Microweber feature provisions the
+     * chosen domain; onDomainCreated records that one row.
+     */
+    protected function createInstallationAction(): Action
+    {
+        $dbDrivers = array_combine(MicroweberSettings::DB_DRIVERS, MicroweberSettings::DB_DRIVERS);
+        $languages = array_combine(MicroweberSettings::LANGUAGES, MicroweberSettings::LANGUAGES);
+
+        return Action::make('create_installation')
+            ->label('Create installation')
+            ->color('primary')
+            ->icon('heroicon-o-plus')
+            ->modalHeading('Create a Microweber installation')
+            ->modalDescription('Uses a domain that already exists in Virtualmin. Other sites are not rescanned.')
+            ->modalSubmitActionLabel('Create installation')
+            ->fillForm(fn (): array => [
+                'domain' => null,
+                'template' => '',
+                'db_driver' => (string) config('virtualmin.default_db_driver', 'sqlite'),
+                'language' => (string) config('virtualmin.default_language', 'en'),
+                'version' => '',
+            ])
+            ->schema([
+                Select::make('domain')
+                    ->label('Virtualmin domain')
+                    ->options(fn (): array => $this->virtualminDomainOptions())
+                    ->searchable()
+                    ->required()
+                    ->helperText('Pick a domain already on this server. A name Virtualmin does not know is rejected.'),
+                TextInput::make('template')
+                    ->label('Template')
+                    ->placeholder('e.g. ziza')
+                    ->maxLength(191),
+                Select::make('db_driver')
+                    ->label('Database driver')
+                    ->options($dbDrivers)
+                    ->required(),
+                Select::make('language')
+                    ->label('Language')
+                    ->options($languages)
+                    ->required(),
+                TextInput::make('version')
+                    ->label('Version')
+                    ->placeholder('latest')
+                    ->maxLength(32)
+                    ->helperText('Blank stores the default (latest).'),
+            ])
+            ->action(function (array $data): void {
+                $this->registerChosenInstallation($data);
+            });
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    protected function registerChosenInstallation(array $data): void
+    {
+        $domain = trim((string) ($data['domain'] ?? ''));
+        $cli = app(VirtualminCliService::class);
+
+        try {
+            $known = $cli->listDomains();
+        } catch (Throwable $e) {
+            Notification::make()
+                ->title('Virtualmin is not available')
+                ->body($e->getMessage())
+                ->danger()
+                ->send();
+            throw new Halt;
+        }
+
+        if (! in_array($domain, $known, true)) {
+            Notification::make()
+                ->title('Domain rejected')
+                ->body('That domain is not on this Virtualmin server.')
+                ->danger()
+                ->send();
+            throw new Halt;
+        }
+
+        try {
+            $user = $cli->getDomainUser($domain);
+            $home = $cli->getDomainHome($domain);
+        } catch (Throwable $e) {
+            Notification::make()
+                ->title('Could not read the domain')
+                ->body($e->getMessage())
+                ->danger()
+                ->send();
+            throw new Halt;
+        }
+
+        if (! is_string($user) || trim($user) === '' || ! is_string($home) || trim($home) === '') {
+            Notification::make()
+                ->title('Could not read the domain')
+                ->body('Virtualmin did not return a unix user and home for '.$domain.'.')
+                ->danger()
+                ->send();
+            throw new Halt;
+        }
+
+        $enableFailed = false;
+        $enableError = '';
+        try {
+            $enabled = $cli->enableFeature($domain, 'virtualmin-microweber');
+            $status = $enabled['status'] ?? null;
+            if ($status === 'failure' || $status === 'error') {
+                $enableFailed = true;
+                $enableError = (string) ($enabled['error'] ?? $enabled['output'] ?? 'enable-feature failed');
+            }
+        } catch (Throwable $e) {
+            $enableFailed = true;
+            $enableError = $e->getMessage();
+        }
+
+        $extras = [
+            'db_driver' => (string) ($data['db_driver'] ?? 'sqlite'),
+            'language' => (string) ($data['language'] ?? 'en'),
+        ];
+        $template = trim((string) ($data['template'] ?? ''));
+        if ($template !== '') {
+            $extras['template'] = $template;
+        }
+        $version = trim((string) ($data['version'] ?? ''));
+        if ($version !== '') {
+            $extras['app_version'] = $version;
+        }
+
+        try {
+            app(MicroweberInstallationService::class)->onDomainCreated(
+                $domain,
+                trim($user),
+                rtrim(trim($home), '/'),
+                $extras,
+            );
+        } catch (Throwable $e) {
+            Notification::make()
+                ->title('Could not record the installation')
+                ->body($e->getMessage())
+                ->danger()
+                ->send();
+            throw new Halt;
+        }
+
+        if ($enableFailed) {
+            Notification::make()
+                ->title("Installation recorded for {$domain}")
+                ->body('The Microweber feature could not be enabled ('.$enableError.'). The row is registered so you can retry provisioning.')
+                ->warning()
+                ->send();
+
+            return;
+        }
+
+        Notification::make()
+            ->title("Installation created for {$domain}")
+            ->success()
+            ->send();
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    protected function virtualminDomainOptions(): array
+    {
+        try {
+            $domains = app(VirtualminCliService::class)->listDomains();
+        } catch (Throwable $e) {
+            return [];
+        }
+
+        $options = [];
+        foreach ($domains as $domain) {
+            if (! is_string($domain)) {
+                continue;
+            }
+            $domain = trim($domain);
+            if ($domain === '' || ! str_contains($domain, '.')) {
+                continue;
+            }
+            $options[$domain] = $domain;
+        }
+
+        return $options;
     }
 
     /**
@@ -278,7 +479,7 @@ class ListMicroweberInstallations extends ListRecords
                         ->title(".env saved for {$record->domain_name}")
                         ->success()
                         ->send();
-                } catch (\Throwable $e) {
+                } catch (Throwable $e) {
                     Notification::make()
                         ->title('Failed to save .env')
                         ->body($e->getMessage())
