@@ -18,7 +18,10 @@
 #      `/etc/webmin/virtual-server/config` plugins= line so
 #      Virtualmin treats us as a real feature.
 #   5. Restarts webmin.
-#   6. Runs the operator's own scripts/verify-plugin-registration.sh
+#   6. Drops an apache2 systemd override ProtectHome=false. Ubuntu
+#      26.04 ships ProtectHome=read-only, which 500s every site
+#      under /home with "Read-only file system".
+#   7. Runs the operator's own scripts/verify-plugin-registration.sh
 #      against the installed copy so the operator gets the same
 #      green tree the maintainer sees in CI.
 #
@@ -77,6 +80,40 @@ REPO_URL="${REPO_URL:-https://github.com/${DEFAULT_REPO}}"
 log()  { printf '\033[1;34m[install]\033[0m %s\n' "$*"; }
 ok()   { printf '  \033[1;32m✓\033[0m %s\n' "$*"; }
 fail() { printf '  \033[1;31m✗\033[0m %s\n' "$*" >&2; exit 1; }
+
+# Ubuntu 26.04 apache2 ships ProtectHome=read-only. PHP then cannot
+# write sites under /home and every vhost returns 500
+# "Read-only file system". The drop-in is exactly:
+#   [Service]
+#   ProtectHome=false
+# MW_APACHE_PROTECTHOME_DROPIN overrides the path (tests). systemctl
+# runs only for the real apache2 drop-in path.
+apply_apache_protecthome() {
+    local dropin="${MW_APACHE_PROTECTHOME_DROPIN:-/etc/systemd/system/apache2.service.d/override.conf}"
+    local dir changed=0
+    dir="$(dirname "$dropin")"
+    if [[ -f "$dropin" ]] && grep -qE '^[[:space:]]*ProtectHome=false[[:space:]]*$' "$dropin"; then
+        ok "apache2 ProtectHome=false already set ($dropin)"
+        return 0
+    fi
+    mkdir -p "$dir" || { log "Could not create $dir — skipping ProtectHome drop-in"; return 0; }
+    if [[ ! -f "$dropin" ]]; then
+        printf '%s\n' '[Service]' 'ProtectHome=false' > "$dropin" \
+            || { log "Could not write $dropin — skipping ProtectHome drop-in"; return 0; }
+        changed=1
+    else
+        printf '\n%s\n' '[Service]' 'ProtectHome=false' >> "$dropin" \
+            || { log "Could not update $dropin — skipping ProtectHome drop-in"; return 0; }
+        changed=1
+    fi
+    ok "apache2 ProtectHome=false written to $dropin"
+    if [[ "$changed" -eq 1 && "$dropin" == "/etc/systemd/system/apache2.service.d/override.conf" ]]; then
+        if command -v systemctl >/dev/null 2>&1; then
+            systemctl daemon-reload || log "systemctl daemon-reload failed (non-fatal)"
+            systemctl try-restart apache2 || log "apache2 try-restart failed (non-fatal)"
+        fi
+    fi
+}
 
 # ---------------------------------------------------------------
 # Detect Webmin paths
@@ -247,6 +284,12 @@ if [[ $WITH_DASHBOARD -eq 1 ]]; then
     "$DASHBOARD_CLONE_DIR/scripts/install-microweber-manager.sh" \
         --source="$DASHBOARD_CLONE_DIR"
 fi
+
+# ---------------------------------------------------------------
+# Apache ProtectHome — sites under /home must be writable
+# ---------------------------------------------------------------
+log "Applying apache2 ProtectHome=false drop-in"
+apply_apache_protecthome
 
 # ---------------------------------------------------------------
 # Summary

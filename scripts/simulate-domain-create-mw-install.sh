@@ -79,6 +79,7 @@ step "Build fake shared tree with stub artisan"
 # and .env (those must be per-domain and writable). public/ and
 # config/ must exist here as real dirs so the symlinks land somewhere.
 mkdir -p "$TEST_SHARED/public/build/assets" \
+         "$TEST_SHARED/public/templates/dream" \
          "$TEST_SHARED/config"              \
          "$TEST_SHARED/app"                 \
          "$TEST_SHARED/bootstrap"           \
@@ -91,6 +92,7 @@ echo '<?php // microweber stub'      > "$TEST_SHARED/public/index.php"
 echo 'stub-favicon-bytes'            > "$TEST_SHARED/public/favicon.ico"
 echo '{"stub": "manifest"}'          > "$TEST_SHARED/public/build/manifest.json"
 echo '/* stub asset */'              > "$TEST_SHARED/public/build/assets/admin-app-stub.js"
+echo 'shared-template-asset'         > "$TEST_SHARED/public/templates/dream/hero.jpg"
 echo '<?php return [];'              > "$TEST_SHARED/config/microweber.php"
 echo 'stub-bootstrap'                > "$TEST_SHARED/bootstrap/app.php"
 echo 'shared-media-placeholder'      > "$TEST_SHARED/userfiles/media/.keep"
@@ -206,11 +208,12 @@ if [[ -d "$TEST_INSTALL/public" && ! -L "$TEST_INSTALL/public" ]]; then
 else
     fail "public/ must be a real dir, not a symlink"
 fi
-# Static assets inside public/ must also be real files — Apache
-# vhosts ship with Options +SymLinksIfOwnerMatch, so a domain-user
-# symlink into a root-owned shared tree 403s on direct static serve
-# (breaks /favicon.ico, /build/manifest.json, and every /build/
-# asset — which blocks the admin panel + LiveEdit).
+# favicon and /build stay real files. Apache's default
+# +SymLinksIfOwnerMatch 403s a domain-user symlink at a root-owned
+# shared file, which blocks the admin panel and LiveEdit.
+# public/templates is the one allowed symlink: it points at the
+# shared tree, and the installer switches that vhost to
+# +FollowSymLinks so those assets are served.
 if [[ -f "$TEST_INSTALL/public/favicon.ico" && ! -L "$TEST_INSTALL/public/favicon.ico" ]]; then
     ok "public/favicon.ico is a real file (Apache serves directly)"
 else
@@ -225,6 +228,21 @@ if [[ -d "$TEST_INSTALL/public/build" && ! -L "$TEST_INSTALL/public/build" ]]; t
     ok "public/build is a real per-domain dir (admin/live-edit assets)"
 else
     fail "public/build must be a real dir, not a symlink"
+fi
+if [[ -L "$TEST_INSTALL/public/templates" ]]; then
+    templates_target=$(readlink "$TEST_INSTALL/public/templates")
+    if [[ "$templates_target" == "$TEST_SHARED/public/templates" ]]; then
+        ok "public/templates symlinks to the shared tree"
+    else
+        fail "public/templates points to $templates_target (expected $TEST_SHARED/public/templates)"
+    fi
+else
+    fail "public/templates must be a symlink to the shared tree"
+fi
+if [[ -f "$TEST_SHARED/public/templates/dream/hero.jpg" ]]; then
+    ok "shared template asset was not deleted by the per-site install"
+else
+    fail "shared template asset is missing — install must not delete the shared tree"
 fi
 # config/ must be a real per-domain dir — MW's install controller
 # rewrites config/app.php, per-site modules edit config/* at runtime.

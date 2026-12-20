@@ -44,8 +44,59 @@ readonly DB_DRIVER="${9:-sqlite}"
 readonly LANGUAGE="${10:-en}"
 readonly TEMPLATE="${11:-default}"
 
+# Set when symlink-mode replaces public/templates with the shared tree.
+USE_SHARED_TEMPLATES=0
+
 log() { printf '[install-microweber] %s\n' "$*"; }
 die() { printf '[install-microweber][ERROR] %s\n' "$*" >&2; exit 1; }
+
+# True when the shared tree already has published files for this template.
+# template:publish writes resources/assets to public/templates/<lower-slug>/.
+shared_template_asset_ready() {
+    local slug="$1"
+    local lower candidate contents
+    lower=$(printf '%s' "$slug" | tr '[:upper:]' '[:lower:]')
+    for candidate in \
+        "$SHARED_PATH/public/templates/$slug" \
+        "$SHARED_PATH/public/templates/$lower"
+    do
+        [[ -d "$candidate" ]] || continue
+        contents=$(ls -A "$candidate" 2>/dev/null || true)
+        if [[ -n "$contents" ]]; then
+            return 0
+        fi
+    done
+    return 1
+}
+
+# Virtualmin ships Options +SymLinksIfOwnerMatch. That 403s the one
+# cross-owner link public/templates -> root-owned shared assets.
+# favicon and /build stay real domain-owned copies and do not need this.
+enable_shared_template_follow_symlinks() {
+    local vh prev_nullglob
+    local -a matches=()
+    if [[ ! -d /etc/apache2/sites-available ]]; then
+        log "No /etc/apache2/sites-available — FollowSymLinks not applied for $DOMAIN"
+        return 0
+    fi
+    # shopt -p exits 1 when the option is off. Do not let set -e abort the install.
+    prev_nullglob=$(shopt -p nullglob || true)
+    shopt -s nullglob
+    matches=(/etc/apache2/sites-available/*"${DOMAIN}"*)
+    eval "$prev_nullglob"
+    if [[ ${#matches[@]} -eq 0 ]]; then
+        log "No Apache vhost for $DOMAIN — FollowSymLinks not applied"
+        return 0
+    fi
+    for vh in "${matches[@]}"; do
+        if grep -q '+SymLinksIfOwnerMatch' "$vh"; then
+            sed -i 's/+SymLinksIfOwnerMatch/+FollowSymLinks/g' "$vh"
+            log "vhost $vh: Options +FollowSymLinks (shared template assets)"
+        else
+            log "vhost $vh: SymLinksIfOwnerMatch not present"
+        fi
+    done
+}
 
 [[ -d "$SHARED_PATH" ]] || die "Shared Microweber path not found: $SHARED_PATH"
 [[ -f "$SHARED_PATH/artisan" ]] || die "Shared tree is missing artisan: $SHARED_PATH/artisan"
@@ -135,18 +186,34 @@ else
         cp -a "$SHARED_PATH/config" "$INSTALL_PATH/config"
     fi
 
-    # public/ — FULL per-domain copy (~13MB, mostly Vite build/).
-    # We can't symlink entries into the shared tree here because
-    # Virtualmin's Apache vhost uses `Options +SymLinksIfOwnerMatch`,
-    # which blocks a domain-user-owned symlink that points at a
-    # root-owned shared file. That manifests as 403 on favicon,
-    # /build/manifest.json, and every /build/assets/*.js — which
-    # breaks the Filament admin panel and the LiveEdit overlay
-    # (admin-app-*.js, live-edit-app-*.js, etc.). Copying the whole
-    # tree makes every file domain-owned, so Apache serves them
-    # directly without needing SymLinks permission.
+    # public/ — per-domain copy of favicon, /build, and the other
+    # small static files. Those must stay domain-owned: Virtualmin's
+    # default Options +SymLinksIfOwnerMatch 403s a domain-user symlink
+    # at a root-owned shared file, and that 403 kills the admin panel
+    # and LiveEdit (admin-app-*.js, live-edit-app-*.js).
+    #
+    # public/templates is the exception. A full copy is ~1.2GB of
+    # identical assets per site. After the copy below, that one
+    # directory is replaced with a symlink to the shared tree and the
+    # vhost is switched to +FollowSymLinks so Apache will serve it.
     if [[ ! -d "$INSTALL_PATH/public" ]]; then
         cp -a "$SHARED_PATH/public" "$INSTALL_PATH/public"
+    fi
+
+    # Replace ONLY public/templates. rm without a trailing slash so a
+    # symlink is unlinked and the shared tree is not deleted.
+    if [[ -d "$INSTALL_PATH/public" && -d "$SHARED_PATH/public/templates" ]]; then
+        local_templates="$INSTALL_PATH/public/templates"
+        shared_templates="$SHARED_PATH/public/templates"
+        if [[ -L "$local_templates" && "$(readlink "$local_templates")" == "$shared_templates" ]]; then
+            log "public/templates already symlinked to $shared_templates"
+        else
+            rm -rf "$local_templates"
+            ln -s "$shared_templates" "$local_templates"
+            log "public/templates → $shared_templates"
+        fi
+        chown -h "$DOMAIN_USER:$DOMAIN_GROUP" "$local_templates"
+        USE_SHARED_TEMPLATES=1
     fi
 
     # userfiles/ — shared code (templates, modules, elements, fonts)
@@ -233,14 +300,21 @@ sudo -u "$DOMAIN_USER" -H \
     || log "microweber:install reported non-zero — files are laid out, operator can finish via https://${DOMAIN}/"
 
 # Publish the active template's assets (resources/assets -> public/templates/
-# <slug>) so a self-contained template ships its OWN layout/demo images rather
-# than borrowing another template's (template_asset() falls back to Big only
-# when a template hasn't published its copy). public/ is a per-domain copy so
-# this writes into this install only. Best-effort; safe to re-run.
+# <slug>) when this install has its own public/templates copy. Once that
+# directory is a symlink into the shared tree, a per-site publish would
+# write through the link into the root-owned tree (and fail as the domain
+# user). DownloadMicroweber publishes every template there after the
+# branch build; skip this step when that asset is already present.
 if [[ -n "$TEMPLATE" && "$TEMPLATE" != "default" ]]; then
-    log "Publishing template assets for $TEMPLATE"
-    sudo -u "$DOMAIN_USER" -H "$PHP_BIN" "$INSTALL_PATH/artisan" template:publish "$TEMPLATE" 2>&1 \
-        | sed 's/^/[mw:publish] /' || log "template:publish $TEMPLATE reported non-zero (non-fatal)"
+    if shared_template_asset_ready "$TEMPLATE"; then
+        log "Skipping template:publish $TEMPLATE — shared tree already has the asset"
+    elif [[ "$USE_SHARED_TEMPLATES" -eq 1 ]]; then
+        log "Skipping template:publish $TEMPLATE — public/templates is the shared symlink and $SHARED_PATH/public/templates/$TEMPLATE is not published yet"
+    else
+        log "Publishing template assets for $TEMPLATE"
+        sudo -u "$DOMAIN_USER" -H "$PHP_BIN" "$INSTALL_PATH/artisan" template:publish "$TEMPLATE" 2>&1 \
+            | sed 's/^/[mw:publish] /' || log "template:publish $TEMPLATE reported non-zero (non-fatal)"
+    fi
 fi
 
 # ---------------------------------------------------------------
@@ -293,5 +367,13 @@ fi
 
 # Also reset ownership on the symlink so Apache/Nginx sees the right user.
 chown -h "$DOMAIN_USER:$DOMAIN_GROUP" "$PUBLIC_HTML"
+
+# chown -R does not follow the templates symlink into the shared tree
+# (GNU chown -P). Re-apply -h so the link itself stays domain-owned,
+# then allow Apache to serve that cross-owner link.
+if [[ "$USE_SHARED_TEMPLATES" -eq 1 && -L "$INSTALL_PATH/public/templates" ]]; then
+    chown -h "$DOMAIN_USER:$DOMAIN_GROUP" "$INSTALL_PATH/public/templates"
+    enable_shared_template_follow_symlinks
+fi
 
 log "Microweber installed successfully for $DOMAIN"

@@ -363,6 +363,68 @@ class DownloadMicroweberTest extends TestCase
         }
     }
 
+    public function test_download_branch_publishes_every_template_after_build(): void
+    {
+        Config::set('virtualmin.mw_branch_build', true);
+        $dest = sys_get_temp_dir().'/mw-publish-'.bin2hex(random_bytes(4));
+        @mkdir($dest.'/Templates/Dream', 0755, true);
+        @mkdir($dest.'/Templates/base', 0755, true);
+        @mkdir($dest.'/Templates/bootstrap', 0755, true);
+        file_put_contents($dest.'/package.json', '{"scripts":{"build":"node run-build.js"}}');
+        file_put_contents($dest.'/artisan', "<?php\n");
+
+        try {
+            $this->invoke(new DownloadMicroweber(null, 'filament-5'), 'downloadBranch', [$dest, 'filament-5']);
+
+            foreach (['Dream', 'base', 'bootstrap'] as $name) {
+                Process::assertRan(fn ($p) => is_array($p->command)
+                    && in_array('artisan', $p->command, true)
+                    && in_array('template:publish', $p->command, true)
+                    && in_array($name, $p->command, true)
+                    && in_array('--no-interaction', $p->command, true));
+            }
+        } finally {
+            @unlink($dest.'/package.json');
+            @unlink($dest.'/artisan');
+            @rmdir($dest.'/Templates/Dream');
+            @rmdir($dest.'/Templates/base');
+            @rmdir($dest.'/Templates/bootstrap');
+            @rmdir($dest.'/Templates');
+            @rmdir($dest);
+        }
+    }
+
+    public function test_download_branch_does_not_publish_when_build_fails(): void
+    {
+        Config::set('virtualmin.mw_branch_build', true);
+        Process::fake(function ($process) {
+            $cmd = $process->command;
+            if (is_array($cmd) && ($cmd[0] ?? null) === 'npm' && in_array('build', $cmd, true)) {
+                return Process::result(errorOutput: 'build failed', exitCode: 1);
+            }
+
+            return Process::result(exitCode: 0);
+        });
+
+        $dest = sys_get_temp_dir().'/mw-nopublish-'.bin2hex(random_bytes(4));
+        @mkdir($dest.'/Templates/Dream', 0755, true);
+        file_put_contents($dest.'/package.json', '{"scripts":{"build":"x"}}');
+        file_put_contents($dest.'/artisan', "<?php\n");
+
+        try {
+            $this->invoke(new DownloadMicroweber(null, 'filament-5'), 'downloadBranch', [$dest, 'filament-5']);
+
+            Process::assertNotRan(fn ($p) => is_array($p->command)
+                && in_array('template:publish', $p->command, true));
+        } finally {
+            @unlink($dest.'/package.json');
+            @unlink($dest.'/artisan');
+            @rmdir($dest.'/Templates/Dream');
+            @rmdir($dest.'/Templates');
+            @rmdir($dest);
+        }
+    }
+
     public function test_download_branch_skips_build_when_disabled(): void
     {
         Config::set('virtualmin.mw_branch_build', false);

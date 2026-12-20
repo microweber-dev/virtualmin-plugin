@@ -316,7 +316,64 @@ class DownloadMicroweber implements ShouldQueue
             }
         }
 
+        // npm run build compiles JS/CSS. Template images and other
+        // resources/assets are copied into public/templates/<slug> by
+        // template:publish. Per-site installs symlink that directory,
+        // so it has to be populated here, in the shared tree, before
+        // any domain is created.
+        $this->publishSharedTemplateAssets($dest);
+
         Log::info("DownloadMicroweber: branch assets built at {$dest}");
+    }
+
+    /**
+     * Run `php artisan template:publish <dir>` for every template
+     * directory in the shared tree. Best-effort: one template that
+     * has nothing to publish does not stop the others. Directory
+     * names that are not a safe artisan argument are skipped.
+     */
+    protected function publishSharedTemplateAssets(string $dest): void
+    {
+        $templatesDir = $dest.'/Templates';
+        if (! is_dir($templatesDir)) {
+            Log::info("DownloadMicroweber: no Templates/ at {$dest} — skipping template:publish");
+
+            return;
+        }
+        if (! is_file($dest.'/artisan')) {
+            Log::warning("DownloadMicroweber: no artisan at {$dest} — skipping template:publish");
+
+            return;
+        }
+
+        $dirs = glob($templatesDir.'/*', GLOB_ONLYDIR) ?: [];
+        sort($dirs);
+        if ($dirs === []) {
+            Log::info("DownloadMicroweber: Templates/ at {$dest} is empty — skipping template:publish");
+
+            return;
+        }
+
+        foreach ($dirs as $dir) {
+            $name = basename($dir);
+            if (preg_match('/^[A-Za-z0-9._-]+$/', $name) !== 1) {
+                Log::warning("DownloadMicroweber: skipping unsafe template directory name '{$name}'");
+
+                continue;
+            }
+
+            $result = Process::path($dest)->timeout($this->timeout)->run([
+                PHP_BINARY, 'artisan', 'template:publish', $name, '--no-interaction',
+            ]);
+            if ($result->failed()) {
+                Log::warning("DownloadMicroweber: template:publish {$name} failed (non-fatal): "
+                    .$result->errorOutput());
+
+                continue;
+            }
+
+            Log::info("DownloadMicroweber: template:publish {$name} → {$dest}/public/templates");
+        }
     }
 
     /**

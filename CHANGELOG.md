@@ -4,6 +4,33 @@ All notable changes to virtualmin-microweber are recorded here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 the project follows semver.
 
+## [Unreleased]
+
+### Added
+
+- **Top-level account provisioning** — `scripts/provision-account.sh`
+  creates a Virtualmin account with its own unix user
+  (`--unix --dir --web --webmin --quota UNLIMITED --uquota UNLIMITED`,
+  no `--parent`, no DNS, no mail). `provision-subdomain.sh` stays the
+  sub-server path; sub-servers share the parent user's quota.
+- **Shared template assets** — symlink-mode installs keep a per-domain
+  copy of `public/` (favicon, `/build`) and replace only
+  `public/templates` with a symlink to `$SHARED_PATH/public/templates`.
+  The account vhost is switched from `+SymLinksIfOwnerMatch` to
+  `+FollowSymLinks` so Apache serves those root-owned assets. Per-site
+  `template:publish` is skipped when the shared tree already has the
+  asset.
+- **Publish every shared template** — after a branch `npm run build`,
+  `DownloadMicroweber` runs `php artisan template:publish` for each
+  directory under `Templates/` so the shared `public/templates` tree
+  the symlink points at is fully populated.
+- **Apache `ProtectHome=false`** — `scripts/install.sh` and
+  `scripts/install-microweber-manager.sh` write
+  `/etc/systemd/system/apache2.service.d/override.conf` with
+  `[Service]` / `ProtectHome=false`. Ubuntu 26.04 apache2 ships
+  `ProtectHome=read-only`, which makes every site under `/home`
+  return 500 `Read-only file system`.
+
 ## [1.1.0] — 2026-04-24
 
 Six days of post-v1.0.0 hardening: webhook audit trail, Filament
