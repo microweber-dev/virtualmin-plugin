@@ -5,53 +5,40 @@ declare(strict_types=1);
 namespace App\Console\Commands;
 
 use App\Models\MicroweberInstallation;
+use App\Services\InstallationReconciler;
+use App\Services\VirtualminCliService;
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
  * Walks the Virtualmin home-root looking for Microweber installs and
  * reconciles what it finds against the microweber_installations table.
  *
- * Created fresh for the Virtualmin migration. There is no PhyrePanel
- * equivalent — under the old panel a Domain record was the source of
- * truth for "what's installed"; under Virtualmin the filesystem itself
- * is, so we need a way to (re)populate our dashboard's view of reality
- * after a manual intervention or a migration from an older panel.
+ * With no --domain, every home under --home-root is visited. With
+ * --domain, only that one home is read (/home/<user>/microweber or the
+ * home already stored for that domain). The rest of the tree is not
+ * listed.
  *
- * Behaviour:
- *
- *  - Scans {home-root}/{user}/microweber/config/microweber.php. If the
- *    config file exists the install is considered present. Version is
- *    read from the first of {version.txt, VERSION, src/version.txt}
- *    that's readable, trimmed and capped at 32 chars.
- *  - For each hit the command upserts a MicroweberInstallation row by
- *    domain_name — the Virtualmin domain owning that home directory.
- *    Domain → home mapping is derived by matching the home path to a
- *    MicroweberInstallation row if one exists, otherwise falling back
- *    to the unix username as the domain label so the operator can see
- *    the orphan and fix it.
- *  - Installations in the DB that *don't* show up on disk aren't
- *    deleted. Instead `--prune` will mark them status=error so the
- *    Filament Domains page surfaces the drift; without --prune the
- *    command just reports them.
- *  - `--dry-run` reports what *would* happen without writing anything,
- *    so an operator can inspect the plan before committing.
+ * Installations in the DB that don't show up on disk aren't deleted.
+ * `--prune` marks them status=error. A single-domain run never prunes
+ * any other domain.
  */
 class ScanInstallations extends Command
 {
     protected $signature = 'microweber:scan-installations
                             {--home-root=/home : Parent directory to scan for per-user installs}
+                            {--domain= : Reconcile only this domain or unix user. Does not walk the rest of home-root.}
                             {--dry-run : Report findings without touching the database}
                             {--prune : Mark DB rows absent from disk as status=error}';
 
     protected $description = 'Scan the filesystem for Microweber installations and reconcile DB state';
 
-    public function handle(): int
+    public function handle(InstallationReconciler $reconciler): int
     {
         $homeRoot = (string) $this->option('home-root');
         $dryRun = (bool) $this->option('dry-run');
         $prune = (bool) $this->option('prune');
+        $only = trim((string) $this->option('domain'));
 
         if (! is_dir($homeRoot)) {
             $this->error("home-root is not a directory: {$homeRoot}");
@@ -59,8 +46,15 @@ class ScanInstallations extends Command
             return self::FAILURE;
         }
 
-        $found = $this->scanDisk($homeRoot);
-        $byPath = array_column($found, null, 'install_path');
+        if ($only !== '') {
+            return $this->scanOne($reconciler, $homeRoot, $only, $dryRun, $prune);
+        }
+
+        $found = $reconciler->scanHomeRoot($homeRoot);
+        $byPath = [];
+        foreach ($found as $row) {
+            $byPath[$row['install_path']] = $row;
+        }
 
         $this->info(sprintf('Found %d Microweber install(s) under %s', count($found), $homeRoot));
 
@@ -68,23 +62,22 @@ class ScanInstallations extends Command
         $updated = 0;
 
         foreach ($found as $row) {
-            [$op, $inst] = $this->reconcileFoundRow($row, $dryRun);
-            match ($op) {
-                'create' => $created++,
-                'update' => $updated++,
-                default => null,
-            };
+            [$op] = $reconciler->upsertScanned($row, $dryRun);
+            if ($op === 'create') {
+                $created++;
+            } elseif ($op === 'update') {
+                $updated++;
+            }
 
             $this->line(sprintf(
                 '  %-8s %-30s %-25s %s',
                 $op,
                 $row['domain_name'] ?? '(none)',
-                $row['system_username'] ?? '-',
+                $row['system_username'],
                 $row['install_path'],
             ));
         }
 
-        // Find DB rows that no longer exist on disk.
         $missing = MicroweberInstallation::query()
             ->whereNotIn('installation_path', array_keys($byPath))
             ->get();
@@ -92,7 +85,7 @@ class ScanInstallations extends Command
         $flagged = 0;
         foreach ($missing as $installation) {
             if ($installation->status === MicroweberInstallation::STATUS_ERROR) {
-                continue; // already flagged
+                continue;
             }
 
             if ($prune && ! $dryRun) {
@@ -121,119 +114,89 @@ class ScanInstallations extends Command
         return self::SUCCESS;
     }
 
-    /**
-     * Walk home-root and return one assoc-array per detected install.
-     *
-     * @return array<int, array<string, string|null>>
-     */
-    protected function scanDisk(string $homeRoot): array
-    {
-        $entries = glob(rtrim($homeRoot, '/').'/*', GLOB_ONLYDIR) ?: [];
-        $results = [];
+    private function scanOne(
+        InstallationReconciler $reconciler,
+        string $homeRoot,
+        string $domain,
+        bool $dryRun,
+        bool $prune,
+    ): int {
+        if (preg_match('/^[A-Za-z0-9][A-Za-z0-9._-]{0,253}$/', $domain) !== 1) {
+            $this->error('Invalid --domain value.');
 
-        foreach ($entries as $home) {
-            $installPath = $home.'/microweber';
-            if (! is_file($installPath.'/config/microweber.php')) {
-                continue;
-            }
-
-            $results[] = [
-                'home' => $home,
-                'system_username' => basename($home),
-                'install_path' => $installPath,
-                'version' => $this->readVersion($installPath),
-                // domain_name is enriched against the DB below if we
-                // already know this install by path.
-                'domain_name' => null,
-            ];
+            return self::FAILURE;
         }
 
-        // Enrich with domain_name from any existing DB row that matches
-        // the install path exactly. This lets an orphan install keep
-        // its domain when its row is present under a different user.
-        if ($results !== []) {
-            $paths = array_column($results, 'install_path');
-            $byPath = MicroweberInstallation::query()
-                ->whereIn('installation_path', $paths)
-                ->get()
-                ->keyBy('installation_path');
+        $home = $reconciler->resolveHome($domain, $homeRoot) ?? $this->homeFromVirtualmin($domain, $homeRoot);
+        if ($home === null) {
+            $this->error("No home directory for {$domain}. The rest of {$homeRoot} was not scanned.");
 
-            foreach ($results as &$row) {
-                $existing = $byPath->get($row['install_path']);
-                if ($existing) {
-                    $row['domain_name'] = $existing->domain_name;
-                }
-            }
-            unset($row);
+            return self::FAILURE;
         }
 
-        return $results;
+        $this->info("Reconciling only {$home}");
+
+        [$op, $installation] = $reconciler->reconcileHome($home, $domain, $dryRun);
+
+        if ($op === 'missing') {
+            $this->warn("No Microweber install under {$home}");
+            $flagged = 0;
+            if ($prune && ! $dryRun) {
+                $flagged = MicroweberInstallation::query()
+                    ->where(function ($query) use ($domain, $home): void {
+                        $query->where('domain_name', $domain)
+                            ->orWhere('system_username', $domain)
+                            ->orWhere('home_directory', $home);
+                    })
+                    ->where('status', '!=', MicroweberInstallation::STATUS_ERROR)
+                    ->update(['status' => MicroweberInstallation::STATUS_ERROR]);
+            }
+            $this->info(sprintf(
+                'Summary: created=0 updated=0 orphaned=%d flagged=%d%s',
+                $flagged > 0 ? 1 : 0,
+                $flagged,
+                $dryRun ? ' (dry-run, nothing written)' : '',
+            ));
+
+            return self::SUCCESS;
+        }
+
+        $this->line(sprintf(
+            '  %-8s %-30s %s',
+            $op,
+            $installation?->domain_name ?? $domain,
+            $home.'/microweber',
+        ));
+        $this->info(sprintf(
+            'Summary: created=%d updated=%d orphaned=0 flagged=0%s',
+            $op === 'create' ? 1 : 0,
+            $op === 'update' ? 1 : 0,
+            $dryRun ? ' (dry-run, nothing written)' : '',
+        ));
+
+        return self::SUCCESS;
     }
 
-    protected function readVersion(string $installPath): ?string
+    private function homeFromVirtualmin(string $domain, string $homeRoot): ?string
     {
-        foreach (['version.txt', 'VERSION', 'src/version.txt'] as $candidate) {
-            $path = $installPath.'/'.$candidate;
-            if (is_readable($path)) {
-                $raw = @file_get_contents($path);
-                if (is_string($raw)) {
-                    $version = trim(strtok($raw, "\n") ?: '');
-                    if ($version !== '') {
-                        return substr($version, 0, 32);
-                    }
-                }
+        try {
+            $cli = app(VirtualminCliService::class);
+            $home = $cli->getDomainHome($domain);
+            if (is_string($home) && $home !== '' && is_dir($home)) {
+                return $home;
             }
+            $user = $cli->getDomainUser($domain);
+            if (! is_string($user) || preg_match('/^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$/', $user) !== 1) {
+                return null;
+            }
+            $candidate = rtrim($homeRoot, '/').'/'.$user;
+            if (is_dir($candidate)) {
+                return $candidate;
+            }
+        } catch (Throwable $e) {
+            $this->warn('Virtualmin lookup failed: '.$e->getMessage());
         }
 
         return null;
-    }
-
-    /**
-     * Upsert a MicroweberInstallation row for a scanned install.
-     *
-     * @param  array<string, string|null>  $row
-     * @return array{0: string, 1: ?MicroweberInstallation}
-     */
-    protected function reconcileFoundRow(array $row, bool $dryRun): array
-    {
-        $domain = $row['domain_name'] ?? $row['system_username'] ?? null;
-        if ($domain === null || $domain === '') {
-            return ['skip', null];
-        }
-
-        try {
-            $existing = MicroweberInstallation::query()
-                ->where('installation_path', $row['install_path'])
-                ->first();
-
-            $attrs = [
-                'domain_name' => $domain,
-                'system_username' => $row['system_username'] ?? '',
-                'home_directory' => $row['home'] ?? '',
-                'installation_path' => $row['install_path'],
-                'app_version' => $row['version'],
-                'status' => MicroweberInstallation::STATUS_ACTIVE,
-            ];
-
-            if ($existing !== null) {
-                if (! $dryRun) {
-                    $existing->update($attrs);
-                }
-
-                return ['update', $existing];
-            }
-
-            if (! $dryRun) {
-                $created = MicroweberInstallation::create($attrs);
-
-                return ['create', $created];
-            }
-
-            return ['create', null];
-        } catch (Throwable $e) {
-            Log::warning("scan-installations: reconcile failed for {$row['install_path']}: ".$e->getMessage());
-
-            return ['skip', null];
-        }
     }
 }
