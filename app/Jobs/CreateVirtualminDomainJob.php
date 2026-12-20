@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Jobs;
 
+use App\Services\MicroweberInstallationService;
 use App\Services\VirtualminCliService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -99,6 +100,32 @@ class CreateVirtualminDomainJob implements ShouldQueue
             }
         } catch (Throwable $e) {
             Log::warning("CreateVirtualminDomainJob: DKIM generate threw for {$this->domain}: ".$e->getMessage());
+        }
+
+        $this->registerCreatedDomain($virtualmin);
+    }
+
+    /**
+     * Record just this domain. The webhook does the same upsert when
+     * Virtualmin fires `installed`; panel-created domains do not always
+     * get that webhook, and a full /home scan is too slow to be the
+     * fallback. A lookup failure does not fail the create.
+     */
+    private function registerCreatedDomain(VirtualminCliService $virtualmin): void
+    {
+        try {
+            $user = $virtualmin->getDomainUser($this->domain);
+            $home = $virtualmin->getDomainHome($this->domain);
+            if (! is_string($user) || $user === '' || ! is_string($home) || $home === '') {
+                Log::warning("CreateVirtualminDomainJob: skipped install register for {$this->domain} — user or home missing");
+
+                return;
+            }
+
+            app(MicroweberInstallationService::class)->onDomainCreated($this->domain, $user, $home);
+            Log::info("CreateVirtualminDomainJob: registered installation for {$this->domain}");
+        } catch (Throwable $e) {
+            Log::warning("CreateVirtualminDomainJob: install register failed for {$this->domain}: ".$e->getMessage());
         }
     }
 }
