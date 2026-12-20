@@ -43,6 +43,10 @@ class UpdateTemplatesTest extends TestCase
         Config::set('virtualmin.templates', ['Events', 'Fitpower']);
         Config::set('virtualmin.templates_org', 'microweber-templates');
         Config::set('virtualmin.templates_channel', 'v3');
+        // This test pins the git-clone path; with a package server configured
+        // (the config default) install-template takes the dist-zip/curl path
+        // instead, so disable it explicitly here.
+        Config::set('virtualmin.package_server', '');
         Process::fake(['*' => Process::result(output: '', exitCode: 0)]);
 
         try {

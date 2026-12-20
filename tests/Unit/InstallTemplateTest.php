@@ -19,6 +19,9 @@ class InstallTemplateTest extends TestCase
     {
         $root = sys_get_temp_dir().'/mwroot-'.bin2hex(random_bytes(4));
         @mkdir($root.'/Templates', 0755, true);
+        // Pin the git-clone path; a configured package server (the config
+        // default) would route install-template through the dist-zip path.
+        config(['virtualmin.package_server' => '']);
         Process::fake(['*' => Process::result(output: 'Cloning…', exitCode: 0)]);
 
         try {
@@ -51,6 +54,7 @@ class InstallTemplateTest extends TestCase
     {
         $root = sys_get_temp_dir().'/mwroot-'.bin2hex(random_bytes(4));
         @mkdir($root.'/Templates', 0755, true);
+        config(['virtualmin.package_server' => '']);
         Process::fake(['*' => Process::result(output: '', exitCode: 0)]);
 
         try {
