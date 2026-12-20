@@ -89,7 +89,7 @@ class Versions extends Page implements HasForms
                     ->label('Release channel')
                     ->options(self::RELEASE_OPTIONS)
                     ->required()
-                    ->helperText('Saved on Save. Used by the next "Download / update shared tree" run AND by `php artisan microweber:download`.'),
+                    ->helperText('Saved with the release channel. The next Download shared tree run and `php artisan microweber:download` both use this choice.'),
             ]);
     }
 
@@ -140,8 +140,8 @@ class Versions extends Page implements HasForms
                         ->send();
                 }),
             Action::make('download')
-                ->label('Download / update shared tree')
-                ->color('primary')
+                ->label('Download shared tree')
+                ->color('gray')
                 ->icon('heroicon-o-arrow-down-tray')
                 ->requiresConfirmation()
                 ->modalDescription(fn () => 'Will download the '.Setting::get('microweber.release_source', DownloadMicroweber::RELEASE_STABLE).' channel into '.$this->sharedPath.'. Existing files are overwritten.')
@@ -155,7 +155,7 @@ class Versions extends Page implements HasForms
                 }),
             Action::make('update_templates')
                 ->label('Update templates')
-                ->color('primary')
+                ->color('gray')
                 ->icon('heroicon-o-swatch')
                 ->requiresConfirmation()
                 ->modalDescription(fn () => 'Install/update '.count((array) config('virtualmin.templates', [])).' self-contained template repos (github.com/'.config('virtualmin.templates_org').'/<Name>-'.config('virtualmin.templates_channel').') into '.$this->sharedPath.'/Templates, then reapply to existing installs. Edit the list in config/virtualmin.php (templates).')
@@ -169,7 +169,7 @@ class Versions extends Page implements HasForms
                 }),
             Action::make('reinstall')
                 ->label('Reapply to existing installs')
-                ->color('info')
+                ->color('gray')
                 ->icon('heroicon-o-arrow-path')
                 ->requiresConfirmation()
                 ->action(function () {

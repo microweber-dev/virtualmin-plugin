@@ -240,12 +240,12 @@ class Whitelabel extends Page implements HasForms
     {
         return [
             Action::make('save')
-                ->label('Save + apply to all installs')
+                ->label('Save and apply')
                 ->color('primary')
                 ->icon('heroicon-o-check')
                 ->action('save'),
             Action::make('apply')
-                ->label('Re-apply to all installs (without editing)')
+                ->label('Re-apply')
                 ->color('gray')
                 ->icon('heroicon-o-arrow-path')
                 ->requiresConfirmation()

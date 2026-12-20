@@ -1,29 +1,22 @@
 <x-filament-panels::page>
     <x-filament::section>
-        <x-slot name="heading">Shared Microweber tree</x-slot>
         <x-slot name="description">
-            Per-domain installs symlink into this tree, so refreshing
-            it propagates the new core / modules / templates to every
-            install on the next reinstall pass.
+            Per-domain installs symlink into this tree. Refreshing it updates every install on the next reinstall.
         </x-slot>
 
-        <dl style="margin:0; display:grid; grid-template-columns:10rem 1fr; gap:0.45rem 1rem; align-items:baseline;">
-            <dt style="margin:0; font-size:0.85rem; opacity:0.7;">Path</dt>
-            <dd style="margin:0;"><code>{{ $sharedPath }}</code></dd>
-            <dt style="margin:0; font-size:0.85rem; opacity:0.7;">Detected version</dt>
-            <dd style="margin:0;">{{ $sharedVersion ?: '— not present (run "Download / update shared tree")' }}</dd>
+        <dl class="grid grid-cols-1 gap-2 sm:grid-cols-[14rem_minmax(0,1fr)]">
+            <dt class="text-sm font-medium text-gray-700 dark:text-gray-200">Path</dt>
+            <dd class="font-mono text-xs break-all text-gray-900 dark:text-gray-100">{{ $sharedPath }}</dd>
+            <dt class="text-sm font-medium text-gray-700 dark:text-gray-200">Detected version</dt>
+            <dd class="text-sm text-gray-900 dark:text-gray-100">{{ $sharedVersion ?: 'Not present. Run Download shared tree.' }}</dd>
         </dl>
     </x-filament::section>
 
     <x-filament::section>
         <x-slot name="heading">Release channel</x-slot>
         <x-slot name="description">
-            Choose which Microweber release channel the next download
-            will pull from. The vendor downloader supports two:
-            <code>stable</code> (production) and <code>dev</code>
-            (latest pre-release). The selection persists in the
-            <code>microweber_settings</code> table and is also picked
-            up by <code>php artisan microweber:download</code>.
+            Stable is the production channel. Dev is the latest pre-release.
+            The next download and <code>php artisan microweber:download</code> both use this choice.
         </x-slot>
 
         {{ $this->form }}

@@ -38,11 +38,11 @@ class Utilities extends Page
     {
         return [
             $this->bulkAction('cache:clear',
-                'Clear cache', 'success', 'heroicon-o-trash'),
+                'Clear cache', 'gray', 'heroicon-o-trash'),
             $this->bulkAction('microweber:vendor-assets-symlink',
-                'Re-symlink vendor assets', 'info', 'heroicon-o-link'),
+                'Re-symlink vendor assets', 'gray', 'heroicon-o-link'),
             $this->bulkAction('microweber:reload-database',
-                'Reload database', 'warning', 'heroicon-o-arrow-path'),
+                'Reload database', 'gray', 'heroicon-o-arrow-path'),
             $this->bulkAction('composer:dump',
                 'Composer dump-autoload', 'gray', 'heroicon-o-archive-box'),
             $this->bulkAction('composer:publish-assets',
