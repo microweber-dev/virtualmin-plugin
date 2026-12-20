@@ -454,7 +454,7 @@ sudo ln -s /path/to/git/checkout/plugin /usr/share/webmin/virtualmin-microweber
 
 # Add the dev path to FPM open_basedir (nginx forwards
 # $realpath_root, which resolves through the symlink)
-sudo sed -i 's|^php_admin_value\[open_basedir\] = /usr/share/microweber:/tmp|php_admin_value[open_basedir] = /usr/share/microweber:/path/to/git/checkout:/tmp|' \
+sudo sed -i 's|^php_admin_value\[open_basedir\] = /usr/share/microweber:/home:/tmp|php_admin_value[open_basedir] = /usr/share/microweber:/home:/path/to/git/checkout:/tmp|' \
     /etc/php/8.4/fpm/pool.d/microweber-dashboard.conf
 
 # Preserve the live .env into the dev tree (gitignored), reload

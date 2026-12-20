@@ -328,6 +328,9 @@ ExecStart=
 ExecStart=${ORIG_EXECSTART} -R
 EOF
 
+# Restart after the pool file is copied so a re-run applies
+# open_basedir and the other php_admin_value settings.
+# Debian unit is php${MW_PHP_VERSION}-fpm; RHEL is php-fpm.
 systemctl daemon-reload
 systemctl enable --now "$FPM_SERVICE"
 systemctl restart "$FPM_SERVICE"
