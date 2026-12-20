@@ -69,6 +69,14 @@ return [
 
     'app_path' => env('MW_APP_PATH', '/usr/share/microweber/virtualmin-plugin'),
     'shared_mw_path' => env('MW_SHARED_APP', '/usr/share/microweber/latest'),
+
+    /*
+    | Installed Microweber modules. The filament-5 shared tree keeps
+    | them in Modules/ next to Templates/. This checkout has no
+    | config('microweber.sharedPaths.modules'). Leave MW_MODULES_PATH
+    | empty to use {shared_mw_path}/Modules.
+    */
+    'modules_path' => env('MW_MODULES_PATH', ''),
     'api_override_dir' => env('MW_VIRTUALMIN_OVERRIDE_DIR', '/tmp/mw-virtualmin-overrides'),
 
     /*

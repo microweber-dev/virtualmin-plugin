@@ -7,6 +7,7 @@ namespace Tests\Feature;
 use App\Models\User;
 use App\Providers\Filament\AdminPanelProvider;
 use Filament\Facades\Filament;
+use Filament\Support\Colors\Color;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Route;
 use Tests\TestCase;
@@ -107,6 +108,21 @@ class AdminPanelProviderTest extends TestCase
         $this->actingAs($user)
             ->get('/admin')
             ->assertSuccessful();   // Filament Dashboard page
+    }
+
+    public function test_panel_uses_the_microweber_brand(): void
+    {
+        $panel = Filament::getPanel('admin');
+
+        $this->assertSame('Microweber Manager', $panel->getBrandName());
+        $this->assertNotNull($panel->getBrandLogo());
+        $this->assertNotNull($panel->getDarkModeBrandLogo());
+        $this->assertNotNull($panel->getFavicon());
+        $this->assertSame(Color::hex('#0d6efd'), $panel->getColors()['primary']);
+        $this->assertFileExists(public_path('favicon.ico'));
+        $this->assertFileExists(public_path('favicon.png'));
+        $this->assertFileExists(public_path('images/microweber-logo.svg'));
+        $this->assertGreaterThan(100, filesize(public_path('favicon.ico')));
     }
 
     public function test_authenticated_user_can_load_the_filament_profile_page(): void

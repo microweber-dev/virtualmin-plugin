@@ -724,4 +724,297 @@ class VirtualminCliService
             $feature => true,
         ]);
     }
+
+    // ================================================================
+    // Mailboxes and aliases
+    // ================================================================
+
+    /**
+     * Mailboxes on one virtual server.
+     *
+     * `list-users --json` is the stable shape (the table view truncates
+     * long names). Each row is user, address, quota, and usage when
+     * Virtualmin sent them.
+     *
+     * @return array<int, array{user: string, address: string, quota: string, usage: string, real: string}>
+     */
+    public function listMailUsers(string $domain): array
+    {
+        $this->assertDomainName($domain);
+        $result = $this->run('list-users', ['domain' => $domain]);
+        $this->assertCliOk($result);
+
+        return $this->parseMailUsers($result, $domain);
+    }
+
+    /**
+     * Add a mailbox.
+     *
+     * Virtualmin's create-user.pl has no `--mail-only` flag. The
+     * default user is an email account; `--ftp` is what adds FTP.
+     * `--shell /dev/null` is the switch Virtualmin's maintainers
+     * document for denying SSH so the account stays mail-only.
+     *
+     * @return array<string, mixed>
+     */
+    public function createMailUser(string $domain, string $user, string $password, ?string $quota = null): array
+    {
+        $this->assertDomainName($domain);
+        $this->assertMailboxUser($user);
+        $this->assertMailboxPassword($password);
+
+        $params = [
+            'domain' => $domain,
+            'user' => $user,
+            'pass' => $password,
+            'shell' => '/dev/null',
+        ];
+        if ($quota !== null && $quota !== '') {
+            $this->assertMailboxQuota($quota);
+            $params['quota'] = $quota;
+        }
+
+        return $this->executeRawAsArray('create-user', $params);
+    }
+
+    /**
+     * Change a mailbox password and/or quota. At least one is required.
+     * Quota is Virtualmin's unit: 1 kB blocks, or the literal UNLIMITED.
+     *
+     * @return array<string, mixed>
+     */
+    public function modifyMailUser(string $domain, string $user, ?string $password = null, ?string $quota = null): array
+    {
+        $this->assertDomainName($domain);
+        $this->assertMailboxUser($user);
+
+        $params = [
+            'domain' => $domain,
+            'user' => $user,
+        ];
+        if ($password !== null && $password !== '') {
+            $this->assertMailboxPassword($password);
+            $params['pass'] = $password;
+        }
+        if ($quota !== null && $quota !== '') {
+            $this->assertMailboxQuota($quota);
+            $params['quota'] = $quota;
+        }
+        if (! isset($params['pass']) && ! isset($params['quota'])) {
+            throw new \InvalidArgumentException('A new password or quota is required.');
+        }
+
+        return $this->executeRawAsArray('modify-user', $params);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function deleteMailUser(string $domain, string $user): array
+    {
+        $this->assertDomainName($domain);
+        $this->assertMailboxUser($user);
+
+        return $this->executeRawAsArray('delete-user', [
+            'domain' => $domain,
+            'user' => $user,
+        ]);
+    }
+
+    /**
+     * @return array<int, array{from: string, to: string}>
+     */
+    public function listMailAliases(string $domain): array
+    {
+        $this->assertDomainName($domain);
+        $result = $this->run('list-aliases', ['domain' => $domain]);
+        $this->assertCliOk($result);
+
+        return $this->parseMailAliases($result);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function createMailAlias(string $domain, string $from, string $to): array
+    {
+        $this->assertDomainName($domain);
+        $this->assertAliasFrom($from);
+        $this->assertAliasTo($to);
+
+        return $this->executeRawAsArray('create-alias', [
+            'domain' => $domain,
+            'from' => $from,
+            'to' => $to,
+        ]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function deleteMailAlias(string $domain, string $from): array
+    {
+        $this->assertDomainName($domain);
+        $this->assertAliasFrom($from);
+
+        return $this->executeRawAsArray('delete-alias', [
+            'domain' => $domain,
+            'from' => $from,
+        ]);
+    }
+
+    /**
+     * Virtualmin JSON uses status "failure" even when the exit code is 0.
+     * A non-JSON failure envelope from run() uses status "error".
+     *
+     * @param  array<string, mixed>  $result
+     */
+    protected function assertCliOk(array $result): void
+    {
+        $status = $result['status'] ?? null;
+        if ($status !== 'failure' && $status !== 'error') {
+            return;
+        }
+        $detail = trim((string) ($result['error'] ?? $result['output'] ?? ''));
+        throw new \RuntimeException($detail !== '' ? $detail : 'Virtualmin rejected the request.');
+    }
+
+    protected function assertDomainName(string $domain): void
+    {
+        if (preg_match('/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i', $domain) !== 1) {
+            throw new \InvalidArgumentException('Invalid domain name.');
+        }
+    }
+
+    protected function assertMailboxUser(string $user): void
+    {
+        if (preg_match('/^[a-z0-9][a-z0-9._-]{0,31}$/i', $user) !== 1) {
+            throw new \InvalidArgumentException('Invalid mailbox name.');
+        }
+    }
+
+    protected function assertMailboxPassword(string $password): void
+    {
+        if (strlen($password) < 8 || strlen($password) > 128 || preg_match('/[\x00-\x1F\x7F]/', $password) === 1) {
+            throw new \InvalidArgumentException('Password must be 8 to 128 characters with no control characters.');
+        }
+    }
+
+    protected function assertMailboxQuota(string $quota): void
+    {
+        if (preg_match('/^(?:UNLIMITED|[0-9]{1,12})$/', $quota) !== 1) {
+            throw new \InvalidArgumentException('Quota must be a number of KB blocks or UNLIMITED.');
+        }
+    }
+
+    protected function assertAliasFrom(string $from): void
+    {
+        if ($from === '*') {
+            return;
+        }
+        $this->assertMailboxUser($from);
+    }
+
+    protected function assertAliasTo(string $to): void
+    {
+        if (preg_match('/^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}$/', $to) !== 1) {
+            throw new \InvalidArgumentException('Alias destination must be an email address.');
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $result
+     * @return array<int, array{user: string, address: string, quota: string, usage: string, real: string}>
+     */
+    protected function parseMailUsers(array $result, string $domain): array
+    {
+        $rows = $result['data'] ?? [];
+        if (! is_array($rows)) {
+            return [];
+        }
+        if ($rows !== [] && (isset($rows['values']) || isset($rows['user']))) {
+            $rows = [$rows];
+        }
+
+        $out = [];
+        foreach ($rows as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+            $values = is_array($row['values'] ?? null) ? $row['values'] : $row;
+            $user = $this->firstCliString($values['user'] ?? $row['name'] ?? null);
+            if ($user === null || $user === '') {
+                continue;
+            }
+            $email = $this->firstCliString($values['email'] ?? $values['email_address'] ?? null);
+            if ($email === null || ! str_contains($email, '@')) {
+                $email = $user.'@'.$domain;
+            }
+            $out[] = [
+                'user' => $user,
+                'address' => $email,
+                'quota' => $this->firstCliString($values['quota'] ?? null) ?? '—',
+                'usage' => $this->firstCliString($values['quota_used'] ?? $values['mail_size'] ?? null) ?? '—',
+                'real' => $this->firstCliString($values['real'] ?? $values['real_name'] ?? null) ?? '',
+            ];
+        }
+
+        return $out;
+    }
+
+    /**
+     * @param  array<string, mixed>  $result
+     * @return array<int, array{from: string, to: string}>
+     */
+    protected function parseMailAliases(array $result): array
+    {
+        $rows = $result['data'] ?? [];
+        if (! is_array($rows)) {
+            return [];
+        }
+        if ($rows !== [] && (isset($rows['values']) || isset($rows['from']))) {
+            $rows = [$rows];
+        }
+
+        $out = [];
+        foreach ($rows as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+            $values = is_array($row['values'] ?? null) ? $row['values'] : $row;
+            $from = $this->firstCliString($values['from'] ?? $row['name'] ?? null);
+            if ($from === null || $from === '') {
+                continue;
+            }
+            $to = $values['to'] ?? $values['email'] ?? '';
+            if (is_array($to)) {
+                $parts = [];
+                foreach ($to as $part) {
+                    $text = $this->firstCliString($part);
+                    if ($text !== null && $text !== '') {
+                        $parts[] = $text;
+                    }
+                }
+                $to = implode(', ', $parts);
+            } else {
+                $to = $this->firstCliString($to) ?? '';
+            }
+            $out[] = ['from' => $from, 'to' => $to];
+        }
+
+        return $out;
+    }
+
+    protected function firstCliString(mixed $value): ?string
+    {
+        if (is_array($value)) {
+            $value = $value[0] ?? null;
+        }
+        if (! is_scalar($value)) {
+            return null;
+        }
+        $text = trim((string) $value);
+
+        return $text === '' ? null : $text;
+    }
 }
