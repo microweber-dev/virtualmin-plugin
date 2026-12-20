@@ -80,6 +80,13 @@ class MicroweberInstallationService
         if ($template !== null) {
             $attributes['template'] = $template;
         }
+        // The webhook and the Installations "Create" action both pass
+        // db_driver. There is no db_driver column; db_engine is the
+        // stored field. Only an explicit extra is written, so a payload
+        // that omits it does not overwrite a driver already on the row.
+        if (array_key_exists('db_driver', $extras) && $extras['db_driver'] !== null && $extras['db_driver'] !== '') {
+            $attributes['db_engine'] = (string) $extras['db_driver'];
+        }
 
         // Upsert — the operator can re-fire an install webhook
         // (disable + re-enable the feature) without duplicating rows.

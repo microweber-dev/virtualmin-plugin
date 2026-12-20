@@ -13,11 +13,18 @@ use Throwable;
 /**
  * Walks the Virtualmin home-root looking for Microweber installs and
  * reconciles what it finds against the microweber_installations table.
+ * The filesystem is the source of truth, so this rebuilds dashboard
+ * rows after a manual install.
  *
  * With no --domain, every home under --home-root is visited. With
  * --domain, only that one home is read (/home/<user>/microweber or the
  * home already stored for that domain). The rest of the tree is not
  * listed.
+ *
+ * A full scan asks Virtualmin once for the unix-user → FQDN map and
+ * stores that domain. A name that already contains a dot is left as
+ * it is. The unix username is only used when Virtualmin has no domain
+ * for that user.
  *
  * Installations in the DB that don't show up on disk aren't deleted.
  * `--prune` marks them status=error. A single-domain run never prunes
@@ -50,7 +57,7 @@ class ScanInstallations extends Command
             return $this->scanOne($reconciler, $homeRoot, $only, $dryRun, $prune);
         }
 
-        $found = $reconciler->scanHomeRoot($homeRoot);
+        $found = $reconciler->scanHomeRoot($homeRoot, $this->userDomainMap());
         $byPath = [];
         foreach ($found as $row) {
             $byPath[$row['install_path']] = $row;
@@ -127,6 +134,7 @@ class ScanInstallations extends Command
             return self::FAILURE;
         }
 
+        $userDomains = $this->userDomainMap();
         $home = $reconciler->resolveHome($domain, $homeRoot) ?? $this->homeFromVirtualmin($domain, $homeRoot);
         if ($home === null) {
             $this->error("No home directory for {$domain}. The rest of {$homeRoot} was not scanned.");
@@ -136,7 +144,7 @@ class ScanInstallations extends Command
 
         $this->info("Reconciling only {$home}");
 
-        [$op, $installation] = $reconciler->reconcileHome($home, $domain, $dryRun);
+        [$op, $installation] = $reconciler->reconcileHome($home, $domain, $dryRun, $userDomains);
 
         if ($op === 'missing') {
             $this->warn("No Microweber install under {$home}");
@@ -198,5 +206,22 @@ class ScanInstallations extends Command
         }
 
         return null;
+    }
+
+    /**
+     * One list-domains call. A failure leaves the map empty so the
+     * scan still records the unix username.
+     *
+     * @return array<string, string>
+     */
+    private function userDomainMap(): array
+    {
+        try {
+            return app(VirtualminCliService::class)->mapUsersToDomains();
+        } catch (Throwable $e) {
+            $this->warn('Could not resolve Virtualmin domains: '.$e->getMessage());
+
+            return [];
+        }
     }
 }

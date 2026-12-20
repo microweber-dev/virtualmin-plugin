@@ -20,9 +20,10 @@ class InstallationReconciler
     /**
      * Every install under a home root. This is the full scan.
      *
+     * @param  array<string, string>  $userDomains  unix user => FQDN
      * @return array<int, array{home: string, system_username: string, install_path: string, version: ?string, domain_name: ?string}>
      */
-    public function scanHomeRoot(string $homeRoot): array
+    public function scanHomeRoot(string $homeRoot, array $userDomains = []): array
     {
         $entries = glob(rtrim($homeRoot, '/').'/*', GLOB_ONLYDIR) ?: [];
         $results = [];
@@ -45,7 +46,11 @@ class InstallationReconciler
 
         foreach ($results as &$row) {
             $existing = $byPath->get($row['install_path']);
-            $row['domain_name'] = $existing?->domain_name;
+            $row['domain_name'] = $this->preferFqdn(
+                $existing?->domain_name,
+                $row['system_username'],
+                $userDomains,
+            );
         }
         unset($row);
 
@@ -59,9 +64,10 @@ class InstallationReconciler
      * short label (the unix user). A value that contains a dot is a
      * domain and replaces the stored label.
      *
+     * @param  array<string, string>  $userDomains  unix user => FQDN
      * @return array{0: string, 1: ?MicroweberInstallation}
      */
-    public function reconcileHome(string $home, ?string $domain, bool $dryRun): array
+    public function reconcileHome(string $home, ?string $domain, bool $dryRun, array $userDomains = []): array
     {
         $row = $this->detect($home);
         if ($row === null) {
@@ -72,11 +78,12 @@ class InstallationReconciler
             ->where('installation_path', $row['install_path'])
             ->first();
 
-        $row['domain_name'] = $this->chooseDomain(
+        $chosen = $this->chooseDomain(
             $domain,
             $existing?->domain_name,
             $row['system_username'],
         );
+        $row['domain_name'] = $this->preferFqdn($chosen, $row['system_username'], $userDomains);
 
         return $this->upsertScanned($row, $dryRun);
     }
@@ -187,6 +194,33 @@ class InstallationReconciler
         }
         if ($explicit !== '') {
             return $explicit;
+        }
+
+        return $username;
+    }
+
+    /**
+     * Keep a stored or chosen FQDN. Otherwise use the Virtualmin domain
+     * for this unix user. The username is only the last resort, so a
+     * rescan replaces rows that were labeled with the unix name.
+     * An explicit FQDN passed in by the caller is already in $stored
+     * (chooseDomain puts it there) and is not replaced.
+     *
+     * @param  array<string, string>  $userDomains
+     */
+    private function preferFqdn(?string $stored, string $username, array $userDomains): string
+    {
+        $stored = trim((string) $stored);
+        if ($stored !== '' && str_contains($stored, '.')) {
+            return $stored;
+        }
+
+        $mapped = $userDomains[$username] ?? null;
+        if (is_string($mapped) && str_contains($mapped, '.')) {
+            return $mapped;
+        }
+        if ($stored !== '') {
+            return $stored;
         }
 
         return $username;

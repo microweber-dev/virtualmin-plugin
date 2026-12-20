@@ -154,6 +154,8 @@ class MicroweberInstallationServiceTest extends TestCase
         $this->assertSame('/home/baruser/microweber', $row->installation_path);
         $this->assertSame('standalone', $row->installation_type);
         $this->assertSame('latest', $row->app_version);
+        $this->assertSame('mysql', $row->db_engine);
+        $this->assertSame('business', $row->template);
         $this->assertSame(MicroweberInstallation::STATUS_ACTIVE, $row->status);
     }
 
