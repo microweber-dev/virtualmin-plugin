@@ -1,3 +1,35 @@
+{{-- The panel theme is Tailwind source(none), so utility classes on this
+     img never ship. A fixed box is what keeps a full-page screenshot
+     from stretching the table row. --}}
+<style>
+    .mw-template-thumb {
+        display: inline-block;
+        width: 180px;
+        height: 108px;
+        overflow: hidden;
+        border-radius: 6px;
+        border: 1px solid #cbd5e1;
+        background: #f8fafc;
+        line-height: 0;
+        vertical-align: middle;
+    }
+
+    .dark .mw-template-thumb {
+        border-color: #475569;
+        background: #0f172a;
+    }
+
+    .mw-template-thumb img {
+        display: block;
+        width: 180px;
+        height: 108px;
+        max-width: 180px;
+        max-height: 108px;
+        object-fit: cover;
+        object-position: top center;
+    }
+</style>
+
 <x-filament-panels::page>
     <x-filament::section>
         <x-slot name="heading">Shared templates</x-slot>
@@ -36,9 +68,16 @@
                                 </td>
                                 <td class="px-4 py-2">
                                     @if ($row['has_thumbnail'])
-                                        <img src="{{ route('shared-tree.preview', ['name' => $row['name']]) }}"
-                                             alt="{{ $row['name'] }} screenshot"
-                                             class="h-16 w-auto max-w-[8rem] rounded border border-gray-200 object-cover object-top dark:border-gray-600">
+                                        <a href="{{ route('shared-tree.preview', ['name' => $row['name']]) }}"
+                                           class="mw-template-thumb"
+                                           target="_blank"
+                                           rel="noopener"
+                                           title="Open the full screenshot">
+                                            <img src="{{ route('shared-tree.preview', ['name' => $row['name']]) }}"
+                                                 alt="{{ $row['name'] }} screenshot"
+                                                 width="180"
+                                                 height="108">
+                                        </a>
                                     @else
                                         <span class="text-gray-500 dark:text-gray-400">—</span>
                                     @endif
