@@ -32,6 +32,20 @@ class ServerStatusWidget extends StatsOverviewWidget
     protected ?string $heading = 'Server status';
 
     /**
+     * Four stats. Filament's default for a count of 4 is four columns
+     * from the @xl container (36rem), which clips the version card
+     * once the sidebar is on screen. Stay at 1 then 2 until the
+     * widget itself is @7xl (80rem / 1280px) wide.
+     *
+     * @var int | array<string, ?int> | null
+     */
+    protected int|array|null $columns = [
+        'default' => 1,
+        '@md' => 2,
+        '@7xl' => 4,
+    ];
+
+    /**
      * Cache TTL for VirtualminCliService::listDomains() results.
      */
     protected const DOMAIN_CACHE_TTL = 60;
@@ -68,7 +82,7 @@ class ServerStatusWidget extends StatsOverviewWidget
                 ->color($unhealthy === 0 ? 'success' : ($errored > 0 ? 'danger' : 'warning')),
 
             Stat::make('Shared MW version', $sharedVersion ?? '—')
-                ->description('/usr/share/microweber/latest')
+                ->description((string) config('virtualmin.shared_mw_path', '/usr/share/microweber/latest'))
                 ->icon('heroicon-o-archive-box')
                 ->color($sharedVersion === null ? 'gray' : 'primary'),
         ];

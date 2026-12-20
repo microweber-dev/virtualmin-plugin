@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\DashboardLoginTokenController;
+use App\Http\Controllers\SharedTreePreviewController;
 use App\Models\MicroweberInstallation;
 use Illuminate\Support\Facades\Route;
 
@@ -49,3 +50,7 @@ Route::get('/', function () {
 Route::get('/users/{user}/login-with-token', DashboardLoginTokenController::class)
     ->whereNumber('user')
     ->name('users.login-with-token');
+
+Route::get('/shared-preview/template/{name}', SharedTreePreviewController::class)
+    ->where('name', '[A-Za-z0-9][A-Za-z0-9._-]{0,80}')
+    ->name('shared-tree.preview');

@@ -14,6 +14,7 @@ use Filament\Pages\Dashboard;
 use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Colors\Color;
+use Filament\View\PanelsRenderHook;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
@@ -43,12 +44,21 @@ class AdminPanelProvider extends PanelProvider
             ->profile()
             ->multiFactorAuthentication([
                 AppAuthentication::make()
-                    ->brandName(config('app.name'))
+                    ->brandName('Microweber Manager')
                     ->recoverable(),
             ], isRequired: false)
+            ->brandName('Microweber Manager')
+            ->brandLogo(fn (): string => asset('images/microweber-logo.svg'))
+            ->darkModeBrandLogo(fn (): string => asset('images/microweber-logo-dark.svg'))
+            ->brandLogoHeight('2rem')
+            ->favicon(fn (): string => asset('favicon.ico'))
             ->colors([
-                'primary' => Color::Indigo,
+                'primary' => Color::hex('#0d6efd'),
             ])
+            ->renderHook(
+                PanelsRenderHook::STYLES_AFTER,
+                fn (): string => view('filament.hooks.admin-polish')->render(),
+            )
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\\Filament\\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\\Filament\\Pages')
             ->discoverClusters(in: app_path('Filament/Clusters'), for: 'App\\Filament\\Clusters')
