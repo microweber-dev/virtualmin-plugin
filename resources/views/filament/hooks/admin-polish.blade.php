@@ -1,3 +1,4 @@
+{{-- Filament owns the stat markup, so these two wraps cannot be utility classes on our blades. --}}
 <style>
     .fi-wi-stats-overview-stat {
         min-width: 0;

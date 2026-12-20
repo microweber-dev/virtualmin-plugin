@@ -33,7 +33,7 @@
             @if ($accounts === [])
                 <p class="rounded-lg border border-gray-300 p-4 leading-relaxed dark:border-gray-600">No mailboxes on {{ $selectedDomain }}.</p>
             @else
-                <div class="overflow-x-auto">
+                <div class="overflow-x-auto rounded-lg border border-gray-200 dark:border-gray-700">
                     <table class="w-full border-collapse text-sm">
                         <thead>
                             <tr>
@@ -88,7 +88,7 @@
             @if ($aliases === [])
                 <p class="rounded-lg border border-gray-300 p-4 leading-relaxed dark:border-gray-600">No aliases on {{ $selectedDomain }}.</p>
             @else
-                <div class="overflow-x-auto">
+                <div class="overflow-x-auto rounded-lg border border-gray-200 dark:border-gray-700">
                     <table class="w-full border-collapse text-sm">
                         <thead>
                             <tr>

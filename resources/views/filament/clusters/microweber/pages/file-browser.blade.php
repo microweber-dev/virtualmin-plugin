@@ -10,7 +10,7 @@
             <div class="mt-4">
                 <p class="font-mono text-xs break-all text-gray-700 dark:text-gray-200">{{ $currentDir === '' ? 'Install root' : $currentDir }}</p>
 
-                <div class="mt-3 overflow-x-auto">
+                <div class="mt-3 overflow-x-auto rounded-lg border border-gray-200 dark:border-gray-700">
                     <table class="w-full border-collapse text-sm">
                         <thead>
                             <tr>

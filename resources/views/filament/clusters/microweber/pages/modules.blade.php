@@ -8,7 +8,7 @@
         @if ($rows === [])
             <p class="rounded-lg border border-gray-300 p-4 leading-relaxed dark:border-gray-600">No modules found at that path.</p>
         @else
-            <div class="overflow-x-auto">
+            <div class="overflow-x-auto rounded-lg border border-gray-200 dark:border-gray-700">
                 <table class="w-full border-collapse text-sm">
                     <thead>
                         <tr>

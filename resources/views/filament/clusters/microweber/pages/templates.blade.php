@@ -1,35 +1,3 @@
-{{-- Thumbnail box is plain CSS so its size does not depend on a utility.
-     The wrapper and empty state keep max-h-[32rem], rounded-lg, and bg-white
-     so the panel theme build test still has classes to emit. --}}
-<style>
-    .mw-template-thumb {
-        display: inline-block;
-        width: 180px;
-        height: 108px;
-        overflow: hidden;
-        border-radius: 6px;
-        border: 1px solid #cbd5e1;
-        background: #f8fafc;
-        line-height: 0;
-        vertical-align: middle;
-    }
-
-    .dark .mw-template-thumb {
-        border-color: #475569;
-        background: #0f172a;
-    }
-
-    .mw-template-thumb img {
-        display: block;
-        width: 180px;
-        height: 108px;
-        max-width: 180px;
-        max-height: 108px;
-        object-fit: cover;
-        object-position: top center;
-    }
-</style>
-
 <x-filament-panels::page>
     <x-filament::section>
         <x-slot name="description">
@@ -39,11 +7,11 @@
         </x-slot>
 
         @if ($rows === [])
-            <p class="max-h-[32rem] rounded-lg bg-white p-4 text-sm text-gray-600 dark:bg-gray-900 dark:text-gray-300">
+            <p class="max-h-[32rem] rounded-lg border border-gray-200 bg-white p-4 text-sm text-gray-600 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300">
                 No templates found. Run Update templates, or check that the shared path is mounted.
             </p>
         @else
-            <div class="max-h-[32rem] overflow-x-auto rounded-lg bg-white dark:bg-gray-900">
+            <div class="max-h-[32rem] overflow-x-auto rounded-lg border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-900">
                 <table class="w-full border-collapse text-sm">
                     <thead>
                         <tr>
@@ -68,12 +36,13 @@
                                 <td class="border-b border-gray-200 px-3 py-2 align-middle dark:border-gray-700">
                                     @if ($row['has_thumbnail'])
                                         <a href="{{ route('shared-tree.preview', ['name' => $row['name']]) }}"
-                                           class="mw-template-thumb"
+                                           class="inline-block h-[108px] w-[180px] overflow-hidden rounded-md border border-slate-300 bg-slate-50 align-middle leading-none dark:border-slate-600 dark:bg-slate-900"
                                            target="_blank"
                                            rel="noopener"
                                            title="Open the full screenshot">
                                             <img src="{{ route('shared-tree.preview', ['name' => $row['name']]) }}"
                                                  alt="{{ $row['name'] }} screenshot"
+                                                 class="block h-[108px] w-[180px] max-h-[108px] max-w-[180px] object-cover object-top"
                                                  width="180"
                                                  height="108">
                                         </a>

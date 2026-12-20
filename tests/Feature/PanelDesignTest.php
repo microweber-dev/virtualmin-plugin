@@ -79,10 +79,14 @@ class PanelDesignTest extends TestCase
         $templates = file_get_contents(resource_path('views/filament/clusters/microweber/pages/templates.blade.php'));
         $this->assertIsString($templates);
         $this->assertStringContainsString('max-h-[32rem]', $templates);
+        $this->assertStringContainsString('h-[108px]', $templates);
+        $this->assertStringContainsString('w-[180px]', $templates);
+        $this->assertStringContainsString('max-h-[108px]', $templates);
+        $this->assertStringContainsString('object-cover', $templates);
         $this->assertStringContainsString('rounded-lg', $templates);
         $this->assertStringContainsString('bg-white', $templates);
-        $this->assertStringContainsString('mw-template-thumb', $templates);
-        $withoutThumb = str_replace('mw-template-thumb', '', $templates);
-        $this->assertStringNotContainsString('class="mw-', $withoutThumb);
+        $this->assertStringNotContainsString('<style', $templates);
+        $this->assertStringNotContainsString('style=', $templates);
+        $this->assertStringNotContainsString('class="mw-', $templates);
     }
 }
