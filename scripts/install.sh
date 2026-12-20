@@ -281,6 +281,9 @@ if [[ $WITH_DASHBOARD -eq 1 ]]; then
         git clone --depth=1 --branch="$DEFAULT_BRANCH" "$REPO_URL" "$DASHBOARD_CLONE_DIR" \
             || fail "git clone failed"
     fi
+    # Also the dashboard update path. The manager script rsyncs the app
+    # and runs `npm ci --include=dev && npm run build` so the Filament
+    # panel theme exists under public/build. Node.js 22 is expected.
     "$DASHBOARD_CLONE_DIR/scripts/install-microweber-manager.sh" \
         --source="$DASHBOARD_CLONE_DIR"
 fi

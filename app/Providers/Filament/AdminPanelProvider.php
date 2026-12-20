@@ -39,6 +39,9 @@ class AdminPanelProvider extends PanelProvider
         return $panel
             ->id('admin')
             ->path('admin')
+            // Stock Filament CSS is Tailwind source(none). This Vite build
+            // is what emits utility classes used by the custom pages.
+            ->viteTheme('resources/css/filament/admin/theme.css')
             ->default()
             ->login()
             ->profile()

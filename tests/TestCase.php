@@ -20,5 +20,18 @@ abstract class TestCase extends BaseTestCase
         parent::setUp();
 
         Process::preventStrayProcesses();
+
+        // The admin panel theme is a Vite entry. public/build is
+        // gitignored and produced on deploy, so the suite must not
+        // require the manifest. FilamentPanelThemeBuildTest opts out
+        // and skips itself when the build is absent.
+        if ($this->shouldFakeVite()) {
+            $this->withoutVite();
+        }
+    }
+
+    protected function shouldFakeVite(): bool
+    {
+        return true;
     }
 }
