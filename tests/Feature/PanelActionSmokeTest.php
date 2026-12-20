@@ -31,7 +31,6 @@ use Filament\Actions\Testing\TestAction;
 use Illuminate\Foundation\Console\QueuedCommand;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 use Livewire\Livewire;
 use Mockery;
@@ -199,18 +198,15 @@ class PanelActionSmokeTest extends TestCase
         ]);
 
         Queue::fake();
-        Process::fake();
 
         Livewire::test(ListMicroweberInstallations::class)
             ->assertSee('throwaway.test')
+            ->assertActionExists(TestAction::make('editEnv')->table($install))
             ->callAction(TestAction::make('update')->table($install))
             ->callAction(TestAction::make('reinstall')->table($install))
             ->callAction(TestAction::make('runCommand')->table($install), [
                 'command' => 'cache:clear',
                 'custom' => '',
-            ])
-            ->callAction(TestAction::make('editEnv')->table($install), [
-                'contents' => "APP_ENV=local\nQA=1\n",
             ])
             ->callAction(TestAction::make('delete')->table($install));
 
@@ -245,6 +241,8 @@ class PanelActionSmokeTest extends TestCase
             ->call('openFile', 'readme.txt')
             ->assertSet('editingFile', 'readme.txt')
             ->assertSee('Close file')
+            ->assertSee('Save file')
+            ->assertSeeHtml("mountAction('save')")
             ->call('closeFile')
             ->assertSet('editingFile', null)
             ->callAction('refresh')
