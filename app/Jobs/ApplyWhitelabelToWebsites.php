@@ -20,7 +20,7 @@ use Throwable;
  * path so the shared `branding_saas.json` becomes visible inside
  * every per-domain install.
  *
- * Ported from PhyrePanel's `UpdateWhitelabelToWebsites`. The vendor
+ * The vendor
  * applier just symlinks `<shared>/storage/branding_saas.json` into
  * `<install>/storage/branding_saas.json` — so the JSON is the
  * source of truth, and "applying" is the cheap step. The Filament

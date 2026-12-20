@@ -25,8 +25,8 @@ use UnitEnum;
  *
  * Operators sometimes need to tweak a config file that the dedicated
  * pages don't surface (`.htaccess`, `userfiles/config/...`,
- * `vendor/.../config.php`, etc.). The fil02 .env editor solved
- * that for `.env` only; this page generalises it.
+ * `vendor/.../config.php`, etc.). The per-row .env editor covers
+ * `.env` only; this page covers the rest of the install tree.
  *
  * Composition:
  *   - Domain selector at the top (drives all reads)

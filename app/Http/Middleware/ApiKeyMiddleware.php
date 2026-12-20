@@ -10,10 +10,10 @@ use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Gate for `/api/*` endpoints. Ports PhyrePanel's ApiKeyMiddleware
- * signature: caller sends `X-Api-Key` + `X-Api-Secret` headers, we
- * look up the matching ApiKey row, optionally check IP allowlist,
- * and return 401 `{"error": "Unauthorized"}` on any failure.
+ * Gate for `/api/*` endpoints. The caller sends `X-Api-Key` and
+ * `X-Api-Secret`. We look up the matching ApiKey row, optionally
+ * check the IP allowlist, and return 401 `{"error": "Unauthorized"}`
+ * on any failure.
  *
  * Note: this middleware is explicit-per-route (bound in routes/api.php
  * under a `Route::middleware(...)` group), not global — the Virtualmin

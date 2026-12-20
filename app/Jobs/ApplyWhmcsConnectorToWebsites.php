@@ -20,11 +20,9 @@ use Throwable;
  * connector settings (`<install>/userfiles/modules/whmcs-connector/
  * settings.json`) via the vendor `MicroweberWhmcsConnector`.
  *
- * In PhyrePanel this lived under "Settings → Website manager
- * (WHMCS/MW SaaS)". The settings.json the connector writes is
- * read by Microweber's `whmcs-connector` module to drive
- * cross-site SaaS features (template propagation, customer-portal
- * synchronisation).
+ * The settings.json the connector writes is read by Microweber's
+ * `whmcs-connector` module (template propagation, customer-portal
+ * sync).
  *
  * Reads the URL from `Setting::get('microweber.whmcs_url')`. If
  * empty, the job logs and returns early — no point apply'ing an

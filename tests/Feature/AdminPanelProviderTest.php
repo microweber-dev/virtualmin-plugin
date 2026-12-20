@@ -15,8 +15,8 @@ use Tests\TestCase;
 /**
  * Regression guard for the Filament admin panel.
  *
- * Phase 13 added `App\Providers\Filament\AdminPanelProvider` because
- * `/admin` was 404'ing in production — Filament discovers panels
+ * `App\Providers\Filament\AdminPanelProvider` exists because
+ * `/admin` 404s without it — Filament discovers panels
  * through registered service providers and the Laravel skeleton
  * shipped without one. There is nothing structural stopping someone
  * from removing the provider again during a refactor; that would

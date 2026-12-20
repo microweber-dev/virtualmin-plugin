@@ -9,8 +9,8 @@
         </x-slot>
 
         @if ($domains === [])
-            <p class="text-sm text-gray-600 dark:text-gray-300">
-                No Virtualmin domains were returned.
+            <p style="margin:0; padding:0.85rem 1rem; border:1px solid #ced4da; border-radius:0.5rem; line-height:1.45;">
+                No Virtualmin domains were returned. Pick a domain after Refresh once Virtualmin lists one.
                 @if ($loadError)
                     {{ $loadError }}
                 @endif
@@ -36,7 +36,7 @@
         <x-filament::section>
             <x-slot name="heading">Mailboxes</x-slot>
             @if ($accounts === [])
-                <p class="text-sm text-gray-600 dark:text-gray-300">No mailboxes on {{ $selectedDomain }}.</p>
+                <p style="margin:0; padding:0.85rem 1rem; border:1px solid #ced4da; border-radius:0.5rem; line-height:1.45;">No mailboxes on {{ $selectedDomain }}. Use Create mailbox to add one.</p>
             @else
                 <div class="overflow-x-auto">
                     <table class="min-w-full divide-y divide-gray-200 text-sm dark:divide-gray-700">
@@ -60,16 +60,16 @@
                                     <td class="px-4 py-2 font-mono text-xs text-gray-700 dark:text-gray-300">{{ $account['quota'] }}</td>
                                     <td class="px-4 py-2 font-mono text-xs text-gray-700 dark:text-gray-300">{{ $account['usage'] }}</td>
                                     <td class="px-4 py-2">
-                                        <div class="flex gap-2">
+                                        <div style="display:flex; flex-wrap:wrap; gap:0.35rem; align-items:center;">
                                             <button type="button"
                                                     wire:click="editMailbox(@js($account['user']))"
-                                                    class="rounded border border-blue-300 bg-blue-50 px-2 py-1 text-xs font-medium text-blue-800 dark:border-blue-700 dark:bg-blue-950 dark:text-blue-100">
+                                                    style="padding:0.2rem 0.45rem; border:1px solid #9ec5fe; border-radius:0.35rem; background:#cfe2ff; color:#084298; font-size:0.75rem;">
                                                 Change password
                                             </button>
                                             <button type="button"
                                                     wire:click="deleteMailbox(@js($account['user']))"
                                                     wire:confirm="Delete mailbox {{ $account['address'] }}?"
-                                                    class="rounded border border-red-300 bg-red-50 px-2 py-1 text-xs font-medium text-red-800 dark:border-red-700 dark:bg-red-950 dark:text-red-100">
+                                                    style="padding:0.2rem 0.45rem; border:1px solid #f1aeb5; border-radius:0.35rem; background:#f8d7da; color:#842029; font-size:0.75rem;">
                                                 Delete
                                             </button>
                                         </div>
@@ -85,7 +85,7 @@
         <x-filament::section>
             <x-slot name="heading">Aliases</x-slot>
             @if ($aliases === [])
-                <p class="text-sm text-gray-600 dark:text-gray-300">No aliases on {{ $selectedDomain }}.</p>
+                <p style="margin:0; padding:0.85rem 1rem; border:1px solid #ced4da; border-radius:0.5rem; line-height:1.45;">No aliases on {{ $selectedDomain }}. Use Create alias to add one.</p>
             @else
                 <div class="overflow-x-auto">
                     <table class="min-w-full divide-y divide-gray-200 text-sm dark:divide-gray-700">
@@ -105,7 +105,7 @@
                                         <button type="button"
                                                 wire:click="deleteAlias(@js($alias['from']))"
                                                 wire:confirm="Delete alias {{ $alias['from'] }}?"
-                                                class="rounded border border-red-300 bg-red-50 px-2 py-1 text-xs font-medium text-red-800 dark:border-red-700 dark:bg-red-950 dark:text-red-100">
+                                                style="padding:0.2rem 0.45rem; border:1px solid #f1aeb5; border-radius:0.35rem; background:#f8d7da; color:#842029; font-size:0.75rem;">
                                             Delete
                                         </button>
                                     </td>

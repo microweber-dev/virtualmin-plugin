@@ -184,11 +184,9 @@ class MicroweberInstallationService
     protected function applyEnvVars(MicroweberInstallation $installation): void
     {
         try {
-            // Source of truth post-phy03: the Setting row written by
-            // the Microweber → Global Env Vars Filament page. Falls
-            // back to the legacy `setting('microweber.env_vars')`
-            // helper if it happens to be present (PhyrePanel days);
-            // returns early if neither is set.
+            // The Setting row written by Microweber → Global Env Vars.
+            // Falls back to setting('microweber.env_vars') when that
+            // helper exists, and returns early when neither is set.
             // Storage key matches `Filament\…\Pages\EnvVars::SETTING_KEY`.
             $textarea = Setting::get('microweber.env_vars', '') ?? '';
             if ($textarea === '' && function_exists('setting')) {

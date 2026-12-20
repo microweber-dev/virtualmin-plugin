@@ -9,11 +9,9 @@ use Illuminate\Http\JsonResponse;
 /**
  * Public health probe — `GET /api/health`.
  *
- * Returns 200 unconditionally; the point is to prove the dashboard is
- * up and reachable (load balancer / monitoring probe). Mirrors
- * PhyrePanel's HealthController so existing monitoring that pointed
- * at PhyrePanel's /api/health still works against the Virtualmin
- * dashboard without client changes.
+ * Returns 200 unconditionally; the point is to prove the dashboard
+ * is up (load balancer / monitoring). The path stays `/api/health`
+ * so existing probes keep working.
  */
 class HealthController extends ApiController
 {

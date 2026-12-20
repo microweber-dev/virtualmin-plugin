@@ -7,9 +7,8 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Re-introduces PhyrePanel's `api_keys` table in the Virtualmin
- * dashboard. Same columns, same semantics: a key/secret pair plus
- * optional comma-separated IP allowlist. Consumed by
+ * `api_keys` stores a key/secret pair plus an optional
+ * comma-separated IP allowlist. Consumed by
  * `App\Http\Middleware\ApiKeyMiddleware`.
  */
 return new class extends Migration

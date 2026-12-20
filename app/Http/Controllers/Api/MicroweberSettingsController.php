@@ -16,8 +16,7 @@ use Illuminate\Support\Facades\Validator;
 use Throwable;
 
 /**
- * REST API surface for the operator-facing Microweber Filament
- * pages added in phy01 / phy02 / phy03 / 0431a4.
+ * REST API for the operator-facing Microweber settings.
  *
  * Three resources, each with read + write endpoints:
  *

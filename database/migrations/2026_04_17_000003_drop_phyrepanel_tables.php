@@ -6,13 +6,12 @@ use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Drop every table the old PhyrePanel module owned.
+ * Drop leftover panel tables this dashboard does not use.
  *
- * On a fresh Virtualmin install none of these exist, so the migration
- * is a no-op. It matters only for databases forked forward from a
- * PhyrePanel deployment, where these tables are load-bearing for the
- * panel the project has stopped using. Carrying them along indefinitely
- * risks ORM code or ad-hoc queries rediscovering them by accident.
+ * On a fresh install none of these exist, so the migration is a
+ * no-op. It matters only when a database already contains them.
+ * Leaving them in place risks ORM code or ad-hoc queries picking
+ * them up by accident.
  *
  * Each DROP is guarded by Schema::hasTable so the migration is safe
  * to re-run and safe on any subset of legacy state.
@@ -62,8 +61,7 @@ return new class extends Migration
 
     public function down(): void
     {
-        // Intentionally a no-op. Re-creating the PhyrePanel schema
-        // would require dozens of columns of legacy shape; anyone
-        // who truly needs them should restore from backup.
+        // Intentionally a no-op. Recreating these tables would need
+        // the old column shapes; restore from backup if they are required.
     }
 };

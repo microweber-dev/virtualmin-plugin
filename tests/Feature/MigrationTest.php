@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
 /**
- * Schema validation for the Phase 5 migrations.
+ * Schema validation for the Virtualmin tables.
  *
  * The contract enforced here is what every other layer (the
  * MicroweberInstallation model, the webhook handler, the Filament
@@ -23,7 +23,7 @@ use Tests\TestCase;
  *
  *   - microweber_installations: 22 columns, status default 'active',
  *     unique(domain_name), indexes on system_username and status,
- *     no PhyrePanel-era domain_id column.
+ *     no legacy domain_id column.
  *   - virtualmin_webhook_logs: 11 columns including source_ip and
  *     payload, with the (domain, event) compound index plus the
  *     created_at and status singletons.

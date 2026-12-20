@@ -16,18 +16,10 @@ use Throwable;
  * (or one selected) MicroweberInstallation row so an out-of-sync
  * per-domain tree gets refreshed from /usr/share/microweber/latest.
  *
- * Ported from Modules\Microweber\App\Console\Commands\
- * ReinstallMicroweberInstallations with the PhyrePanel-isms stripped:
- *
- * - The old version chained installation → domain → hosting_subscription
- *   to retrieve the unix user. Virtualmin puts system_username on the
- *   installation row directly, so the lookup collapses to a property
- *   read — and this command no longer touches any PhyrePanel model.
- * - The chmod +x call against the shared-server-scripts shell-scripts
- *   dir used to be a plain shell_exec on a hard-coded
- *   /usr/local/phyre/... path; it's replaced with Process::run and
- *   base_path() so the command works wherever the dashboard is
- *   deployed.
+ * The unix user is `system_username` on the installation row.
+ * The shared-script directory is made executable with Process::run
+ * and base_path(), so the command works wherever the dashboard is
+ * deployed.
  * - Installation type honours the record's `installation_type`
  *   (symlink vs standalone) rather than hard-coding symlink.
  * - --installation= lets an operator repair a single domain without
@@ -106,8 +98,7 @@ class ReinstallInstallations extends Command
 
     /**
      * Ensure the shared-server-scripts shell helpers are executable.
-     * Runs as-is on any deploy path because we resolve through
-     * base_path(), unlike the old hard-coded /usr/local/phyre/... path.
+     * Resolved through base_path() so the command works at any deploy path.
      */
     protected function chmodShellScripts(): void
     {

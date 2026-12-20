@@ -12,11 +12,9 @@ use MicroweberPackages\SharedServerScripts\MicroweberDownloader;
  * `microweber-packages/composer-client` + `shared-server-scripts`
  * packages.
  *
- * The PhyrePanel module shipped a same-named helper under its own
- * namespace; the migration kept that public surface (the job probes
- * for two candidate FQNs and bails to a Log::warning if neither
- * exists) so we can drop a project-local replacement in here without
- * touching the job. Without this class the job's runDownloader()
+ * The job probes for two candidate FQNs and logs a warning if
+ * neither exists, so a project-local helper can stand in without
+ * editing the job. Without this class the job's runDownloader()
  * stages all early-return and the shared MW tree at
  * /usr/share/microweber/latest stays empty — every domain create
  * then fails with "Shared tree is missing artisan".

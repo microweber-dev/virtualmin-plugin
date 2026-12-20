@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Providers\Filament;
 
+use App\Filament\Auth\Login;
 use App\Filament\Widgets\ServerStatusWidget;
 use Filament\Auth\MultiFactor\App\AppAuthentication;
 use Filament\Http\Middleware\Authenticate;
@@ -43,7 +44,7 @@ class AdminPanelProvider extends PanelProvider
             // is what emits utility classes used by the custom pages.
             ->viteTheme('resources/css/filament/admin/theme.css')
             ->default()
-            ->login()
+            ->login(Login::class)
             ->profile()
             ->multiFactorAuthentication([
                 AppAuthentication::make()

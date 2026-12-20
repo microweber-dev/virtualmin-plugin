@@ -7,16 +7,12 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Create the microweber_installations table with the Virtualmin-era
- * schema.
+ * Create the microweber_installations table.
  *
- * The migration plan (PLAN/08) originally described this as "add
- * columns to the existing PhyrePanel table". In this greenfield
- * repository there is no PhyrePanel table to mutate, so the four
- * Virtualmin fields (domain_name, system_username, home_directory,
- * status) are created up-front alongside the Microweber install
- * metadata that the MicroweberInstallationService and the Filament
- * installation resource both depend on.
+ * Virtualmin identity (domain_name, system_username, home_directory,
+ * status) is created with the Microweber install metadata that
+ * MicroweberInstallationService and the Filament installation
+ * resource both depend on.
  */
 return new class extends Migration
 {
@@ -25,7 +21,7 @@ return new class extends Migration
         Schema::create('microweber_installations', function (Blueprint $table): void {
             $table->id();
 
-            // --- Virtualmin identity (the four columns this task names) ---
+            // --- Virtualmin identity ---
             $table->string('domain_name');
             $table->string('system_username');
             $table->string('home_directory');

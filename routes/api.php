@@ -42,8 +42,8 @@ Route::post('/virtualmin/webhook', [VirtualminWebhookController::class, 'handle'
 // ----------------------------------------------------------------------------
 //
 // No auth — load balancers and monitoring probes hit this to confirm
-// the dashboard is up. Mirrors PhyrePanel's /api/health so existing
-// monitoring keeps working after the migration.
+// the dashboard is up. Monitoring that already calls /api/health
+// keeps working.
 Route::get('/health', [HealthController::class, 'index'])->name('api.health');
 
 // ----------------------------------------------------------------------------
@@ -59,8 +59,7 @@ Route::middleware(ApiKeyMiddleware::class)->group(function () {
     Route::get('/installations', [InstallationsController::class, 'index'])->name('api.installations.index');
     Route::get('/installations/{id}', [InstallationsController::class, 'show'])->whereNumber('id')->name('api.installations.show');
 
-    // Virtualmin domains — read + write via the CLI service. Mirrors
-    // PhyrePanel's hosting-subscription CRUD surface so external
+    // Virtualmin domains — read + write via the CLI service so external
     // tooling can provision MW sites over HTTP. POST defaults to
     // `with_microweber=true` so the plugin's `feature_setup` runs
     // install-microweber.sh + auto-fcgid + dashboard webhook in turn.
@@ -73,8 +72,7 @@ Route::middleware(ApiKeyMiddleware::class)->group(function () {
     Route::delete('/domains/{domain}', [DomainsController::class, 'destroy'])->where('domain', '[A-Za-z0-9.\-]+')->name('api.domains.destroy');
 
     // External systems (for example WHMCS/SaaS) can mint a one-time
-    // dashboard login URL for an operator user, mirroring the old
-    // PhyrePanel customer token-login flow.
+    // dashboard login URL for an operator user.
     Route::match(['GET', 'POST'], '/users/{user}/generate-login-token', [DashboardLoginTokenController::class, 'store'])
         ->whereNumber('user')
         ->name('api.users.generate-login-token');
@@ -83,7 +81,7 @@ Route::middleware(ApiKeyMiddleware::class)->group(function () {
     Route::get('/webhook-logs', [WebhookLogsController::class, 'index'])->name('api.webhook-logs.index');
 
     // Microweber operator-facing config — same source of truth as the
-    // Filament pages added in phy01 / phy02 / phy03 / 0431a4. POSTing
+    // Filament settings pages. POSTing
     // here writes the underlying Setting row (or branding_saas.json
     // for whitelabel) AND dispatches the relevant fan-out job, so an
     // external CI/CD or customer-portal can drive the cluster without
