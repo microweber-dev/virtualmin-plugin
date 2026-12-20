@@ -1,6 +1,7 @@
-{{-- The panel theme is Tailwind source(none), so utility classes on this
-     img never ship. A fixed box is what keeps a full-page screenshot
-     from stretching the table row. --}}
+{{-- Fixed box so a full-page screenshot cannot stretch the row.
+     The panel theme (resources/css/filament/admin/theme.css) compiles
+     utility classes in this view. The box itself stays plain CSS so
+     its size does not depend on a utility. --}}
 <style>
     .mw-template-thumb {
         display: inline-block;
@@ -40,11 +41,11 @@
         </x-slot>
 
         @if ($rows === [])
-            <p class="text-sm text-gray-600 dark:text-gray-300">
+            <p class="max-h-[32rem] rounded-lg bg-white text-sm text-gray-600 dark:bg-gray-900 dark:text-gray-300">
                 No templates found. Run Update templates, or check that the shared path is mounted.
             </p>
         @else
-            <div class="overflow-x-auto">
+            <div class="max-h-[32rem] overflow-x-auto rounded-lg bg-white dark:bg-gray-900">
                 <table class="min-w-full divide-y divide-gray-200 text-sm dark:divide-gray-700">
                     <thead class="bg-gray-50 dark:bg-gray-800">
                         <tr>

@@ -1,0 +1,10 @@
+@import '../../../../vendor/filament/filament/resources/css/theme.css';
+
+/*
+ * Filament's own theme imports Tailwind with source(none), so classes
+ * written in this app are not generated unless we list the files here.
+ * Paths are relative to this file.
+ */
+@source '../../../../app/Filament/**/*';
+@source '../../../../resources/views/**/*.blade.php';
+@source '../../../../resources/views/filament/**/*';

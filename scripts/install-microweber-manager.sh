@@ -518,6 +518,23 @@ php artisan migrate --force || err "Migrations failed — will need manual inter
 # itself is up.
 php artisan filament:assets || err "filament:assets failed — UI will render without styles"
 
+# Filament's published CSS is Tailwind source(none). Utility classes in
+# the custom pages only exist after this Vite build writes public/build.
+# Re-running this script is the update path (rsync above, then this).
+# scripts/install.sh --with-dashboard chains in here, so that path
+# builds the theme too. Node.js 22 is already on the host — do not
+# apt-install the distro nodejs package. vendor/filament must exist
+# first because the theme CSS imports it.
+command -v npm >/dev/null 2>&1 || die "npm is not on PATH. Install Node.js 22 (this host uses node v22 / npm 9) and re-run. Without public/build the admin panel cannot load its theme."
+command -v node >/dev/null 2>&1 || die "node is not on PATH. Install Node.js 22 and re-run."
+[[ -f package-lock.json ]] || die "package-lock.json is missing in ${MW_APP_DIR} — npm ci cannot install the panel theme."
+[[ -d vendor/filament ]] || die "vendor/filament is missing. composer install must succeed before npm run build."
+log "  Building the Filament panel theme (npm ci --include=dev && npm run build)..."
+# Vite and Tailwind live in devDependencies. NODE_ENV=production would
+# make a plain `npm ci` skip them, and the panel would have no theme.
+npm ci --include=dev || die "npm ci failed — the admin panel theme dependencies were not installed."
+npm run build || die "npm run build failed — public/build is missing and the admin panel will not load its theme."
+
 # Optimize
 php artisan config:cache || true
 php artisan route:cache || true

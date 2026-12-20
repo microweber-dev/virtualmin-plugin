@@ -122,12 +122,40 @@ prefixes track progress:
 | 8/10  | Creates a MySQL database + user, generates a 32-char password, persists     |
 |       | both into the dashboard `.env`                                              |
 | 9/10  | rsync's the Laravel app from the source dir, runs `composer install`,       |
-|       | `php artisan key:generate`, `php artisan migrate --force`                   |
+|       | `npm ci --include=dev && npm run build`, `php artisan key:generate`,        |
+|       | `php artisan migrate --force`                                               |
 | 10/10 | Prints an "Installation Complete" summary with the dashboard URL            |
 
 You can override any of the install paths via env var — see the
 top of `scripts/install-microweber-manager.sh`. Most operators
 take the defaults.
+
+### Panel theme (install and update)
+
+Filament's stock CSS does not include Tailwind classes written in
+this app. Phase 9 compiles `resources/css/filament/admin/theme.css`
+into `public/build`. The host already has Node.js 22 (node v22.22.1 /
+npm 9.2.0 on the current server). The script does not apt-install
+Node, because the distro package is too old.
+
+Re-running `scripts/install-microweber-manager.sh` is the update
+path: it rsyncs the app and runs the same build.
+`scripts/install.sh --with-dashboard` chains into that script, so a
+plugin install that also deploys the dashboard builds the theme too.
+
+`node_modules` and `public/build` are gitignored. A git pull does not
+bring the CSS. After the code is in the deployed app directory
+(default `/usr/share/microweber/virtualmin-plugin`), and after
+`vendor/` exists:
+
+```bash
+npm ci --include=dev && npm run build
+```
+
+`--include=dev` is required. Vite and Tailwind are devDependencies,
+and a plain `npm ci` on a host with `NODE_ENV=production` would skip
+them. `npm ci` reads the committed `package-lock.json`. The theme CSS
+imports Filament from `vendor/`, so Composer has to have run first.
 
 ### Environment overrides at a glance
 
