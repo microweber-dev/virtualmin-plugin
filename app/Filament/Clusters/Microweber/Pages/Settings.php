@@ -5,9 +5,13 @@ declare(strict_types=1);
 namespace App\Filament\Clusters\Microweber\Pages;
 
 use App\Models\Setting;
+use App\Services\WildcardSslService;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Forms\Components\Checkbox;
+use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
 use Filament\Forms\Concerns\InteractsWithForms;
 use Filament\Forms\Contracts\HasForms;
 use Filament\Notifications\Notification;
@@ -132,6 +136,88 @@ class Settings extends Page implements HasForms
                 ->color('primary')
                 ->icon('heroicon-o-check')
                 ->action('save'),
+
+            $this->wildcardSslAction(),
         ];
+    }
+
+    /**
+     * Microweber → Settings → "Wildcard SSL": set up or renew the single
+     * `*.base_domain` cert that covers every hosted subdomain (and the
+     * catch-all default vhost), so unprovisioned / brand-new subdomains
+     * never show a cert-mismatch warning. Drives WildcardSslService, which
+     * issues via certbot DNS-01 (Cloudflare) and installs onto the default
+     * vhost. The Cloudflare API token is read from the server-side
+     * credentials file only — it is never entered or stored here.
+     */
+    private function wildcardSslAction(): Action
+    {
+        $svc = app(WildcardSslService::class);
+        $s = $svc->status();
+
+        $summary = collect([
+            'Base domain' => $s['base_domain'] ?: '— (not set)',
+            'Cert present' => $s['cert_exists'] ? 'yes' : 'no',
+            'Expires' => $s['cert_expires'] ?: '—',
+            'dns-cloudflare plugin' => $s['plugin_installed'] ? 'installed' : 'missing',
+            'Credentials file readable' => $s['credentials_ok'] ? 'yes' : 'no',
+            'Prefer for new sites' => $s['prefer_for_new_sites'] ? 'yes' : 'no',
+        ])->map(fn ($v, $k) => "{$k}: {$v}")->implode("\n");
+
+        return Action::make('wildcardSsl')
+            ->label('Wildcard SSL')
+            ->color($s['cert_exists'] ? 'success' : 'warning')
+            ->icon('heroicon-o-lock-closed')
+            ->modalHeading('Wildcard SSL for the SaaS base domain')
+            ->modalDescription('Issue/renew *.'.($s['base_domain'] ?: 'base-domain').' and install it on the default (catch-all) vhost. The Cloudflare API token is read from the server credentials file — never entered here.')
+            ->modalSubmitActionLabel($s['cert_exists'] ? 'Renew & re-install' : 'Set up now')
+            ->schema([
+                Placeholder::make('status')
+                    ->label('Current status')
+                    ->content($summary),
+                TextInput::make('base_domain')
+                    ->label('Base domain')
+                    ->default($s['base_domain'])
+                    ->helperText('All sites are subdomains of this. A wildcard *.<base> + the apex is issued.')
+                    ->required(),
+                TextInput::make('cloudflare_credentials')
+                    ->label('Cloudflare credentials file (server path)')
+                    ->default($svc->credentialsPath())
+                    ->helperText('Root-owned 0600 INI containing dns_cloudflare_api_token = …  Never the token itself.')
+                    ->required(),
+                Checkbox::make('force')
+                    ->label('Force renewal even if a valid cert already exists')
+                    ->default(false),
+                Checkbox::make('staging')
+                    ->label('Use Let\'s Encrypt staging (testing only — not browser-trusted)')
+                    ->default(false),
+            ])
+            ->action(function (array $data): void {
+                config([
+                    'virtualmin.wildcard_ssl.base_domain' => $data['base_domain'],
+                    'virtualmin.wildcard_ssl.cloudflare_credentials' => $data['cloudflare_credentials'],
+                ]);
+
+                $result = app(WildcardSslService::class)->setup([
+                    'force' => (bool) ($data['force'] ?? false),
+                    'staging' => (bool) ($data['staging'] ?? false),
+                ]);
+
+                if ($result['ok']) {
+                    Notification::make()
+                        ->title('Wildcard SSL set up')
+                        ->body(implode("\n", $result['steps']))
+                        ->success()
+                        ->persistent()
+                        ->send();
+                } else {
+                    Notification::make()
+                        ->title('Wildcard SSL failed')
+                        ->body(($result['error'] ?? 'unknown error')."\n\n".implode("\n", $result['steps']))
+                        ->danger()
+                        ->persistent()
+                        ->send();
+                }
+            });
     }
 }

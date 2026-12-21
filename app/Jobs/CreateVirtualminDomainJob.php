@@ -6,6 +6,7 @@ namespace App\Jobs;
 
 use App\Services\MicroweberInstallationService;
 use App\Services\VirtualminCliService;
+use App\Services\WildcardSslService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -81,6 +82,26 @@ class CreateVirtualminDomainJob implements ShouldQueue
         }
 
         Log::info("CreateVirtualminDomainJob: create-domain succeeded for {$this->domain}");
+
+        // Prefer the shared wildcard cert over per-host Let's Encrypt
+        // issuance when we already have one that covers this subdomain.
+        // This gives the new site valid HTTPS immediately (no HTTP-01
+        // round-trip or LE rate-limit exposure). Best-effort: a failure
+        // here just means the site keeps whatever cert the Virtualmin
+        // template issued, so never fail the create over it.
+        try {
+            $wildcard = app(WildcardSslService::class);
+            if ($wildcard->preferForNewSites() && $wildcard->certExists() && $wildcard->covers($this->domain)) {
+                $res = $wildcard->installOnDomain($this->domain);
+                if ($res['ok']) {
+                    Log::info("CreateVirtualminDomainJob: installed shared wildcard cert onto {$this->domain}");
+                } else {
+                    Log::warning("CreateVirtualminDomainJob: wildcard install onto {$this->domain} skipped: {$res['message']}");
+                }
+            }
+        } catch (Throwable $e) {
+            Log::warning("CreateVirtualminDomainJob: wildcard install threw for {$this->domain}: ".$e->getMessage());
+        }
 
         // Post-create: generate a per-domain DKIM key so outgoing mail
         // is signed. Server-wide DKIM should already be on (the install
