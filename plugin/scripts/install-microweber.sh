@@ -245,6 +245,20 @@ mkdir -p "$INSTALL_PATH/storage/app"           \
          "$INSTALL_PATH/storage/framework/sessions" \
          "$INSTALL_PATH/storage/framework/views" \
          "$INSTALL_PATH/storage/logs"
+mkdir -p "$INSTALL_PATH/storage/app/public"
+
+# public/storage MUST point at THIS domain's storage/app/public, not the
+# shared tree's. The per-site public/ is created by copying the shared tree
+# (cp -a, in both standalone and symlink modes), which preserves the shared
+# public/storage symlink's ABSOLUTE target (…/latest/storage/app/public).
+# Microweber serves userfiles at site_url('storage/userfiles/…') and every
+# uploaded/restored image lives under the per-domain storage/app/public, so
+# a public/storage that still points at the shared tree makes all media 404
+# (not in the shared tree) or 403 (Apache +SymLinksIfOwnerMatch on the
+# root-owned shared target). Re-point it to the domain-owned storage.
+rm -rf "$INSTALL_PATH/public/storage"
+ln -s "$INSTALL_PATH/storage/app/public" "$INSTALL_PATH/public/storage"
+chown -h "$DOMAIN_USER:$DOMAIN_GROUP" "$INSTALL_PATH/public/storage"
 
 # ---------------------------------------------------------------
 # 2. .env with sane per-domain defaults + Microweber install
