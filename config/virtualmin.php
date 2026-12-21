@@ -216,4 +216,76 @@ return [
         ],
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Wildcard SSL for the SaaS base domain
+    |--------------------------------------------------------------------------
+    |
+    | Every hosted site is a subdomain of `base_domain` (e.g.
+    | foo.sites.microweber.page) and DNS is a wildcard A record, so ANY
+    | subdomain — provisioned or not, and a brand-new site in the window
+    | before its own cert issues — resolves to this host. Without a cert
+    | that matches, Apache's default vhost serves a name-mismatched cert
+    | and the browser shows "Your connection is not private".
+    |
+    | A single wildcard cert `*.base_domain` (+ the apex) installed on the
+    | default vhost covers every subdomain at once and sidesteps Let's
+    | Encrypt's per-registered-domain rate limit (50 certs/week) that
+    | per-site issuance would hit at SaaS scale.
+    |
+    | Wildcards REQUIRE the DNS-01 challenge. DNS for microweber.page is on
+    | Cloudflare, so `WildcardSslService` drives certbot's dns-cloudflare
+    | plugin with an API token (scoped to Zone:DNS:Edit + Zone:Zone:Read).
+    | The token lives in a root-owned 0600 credentials file referenced by
+    | `cloudflare_credentials` — NEVER in this config or the DB.
+    |
+    | Set up / renew from the dashboard (Microweber → Settings → "Wildcard
+    | SSL") or the CLI: `php artisan microweber:setup-wildcard-ssl`.
+    |
+    | When `prefer_for_new_sites` is on, a freshly created site vhost gets
+    | the existing wildcard installed onto it instead of triggering its own
+    | per-host Let's Encrypt issuance — "prefer the wildcard if we have one,
+    | otherwise fall back to per-host".
+    |
+    */
+    'wildcard_ssl' => [
+        'enabled' => (bool) env('MW_WILDCARD_SSL_ENABLED', true),
+
+        // Base domain all sites live under. Empty = derive from the
+        // Virtualmin default (catch-all) vhost's ServerName at runtime.
+        'base_domain' => env('MW_WILDCARD_SSL_BASE_DOMAIN', 'sites.microweber.page'),
+
+        // Virtualmin domain to install the wildcard onto (the catch-all
+        // default vhost). Empty = same as base_domain.
+        'install_domain' => env('MW_WILDCARD_SSL_INSTALL_DOMAIN', ''),
+
+        // DNS provider for the ACME DNS-01 challenge. Only 'cloudflare'
+        // is wired today.
+        'dns_provider' => env('MW_WILDCARD_SSL_DNS_PROVIDER', 'cloudflare'),
+
+        // Path to the certbot dns-cloudflare credentials INI
+        // (dns_cloudflare_api_token = ...). Root-owned, chmod 600.
+        'cloudflare_credentials' => env('MW_WILDCARD_SSL_CF_CREDENTIALS', '/root/.secrets/cloudflare.ini'),
+
+        // Seconds certbot waits for the TXT record to propagate before
+        // asking Let's Encrypt to validate.
+        'propagation_seconds' => (int) env('MW_WILDCARD_SSL_PROPAGATION', 30),
+
+        // ECDSA keeps the cert small/fast; set 'rsa' if a legacy client
+        // on this base domain needs it.
+        'key_type' => env('MW_WILDCARD_SSL_KEY_TYPE', 'ecdsa'),
+
+        // Contact email for the ACME account (''‌ = register without one).
+        'email' => env('MW_WILDCARD_SSL_EMAIL', ''),
+
+        // Prefer an existing wildcard over per-host issuance for new sites.
+        'prefer_for_new_sites' => (bool) env('MW_WILDCARD_SSL_PREFER_NEW', true),
+
+        // certbot binary + the deploy-hook script the service writes (runs
+        // after each renewal to reinstall the cert into Virtualmin + reload
+        // Apache, since Virtualmin keeps its own copy of the cert files).
+        'certbot_path' => env('MW_WILDCARD_SSL_CERTBOT', 'certbot'),
+        'deploy_hook_path' => env('MW_WILDCARD_SSL_DEPLOY_HOOK', '/usr/local/sbin/mw-wildcard-cert-deploy.sh'),
+    ],
+
 ];

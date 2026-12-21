@@ -714,6 +714,24 @@ class VirtualminCliService
         ]);
     }
 
+    /**
+     * Install an already-obtained SSL cert (cert/key/chain file paths)
+     * onto a Virtualmin domain's web vhost. Used to push the shared
+     * wildcard cert onto the default/catch-all vhost and onto freshly
+     * created sites (prefer-wildcard), and by the renewal deploy hook.
+     *
+     * @return array<string, mixed>
+     */
+    public function installCert(string $domain, string $certFile, string $keyFile, string $caFile): array
+    {
+        return $this->executeRawAsArray('install-cert', [
+            'domain' => $domain,
+            'cert' => $certFile,
+            'key' => $keyFile,
+            'ca' => $caFile,
+        ]);
+    }
+
     // ================================================================
     // Backup management
     // ================================================================
