@@ -28,7 +28,7 @@ set -euo pipefail
 # Argument parsing
 # ---------------------------------------------------------------
 if [[ $# -lt 7 ]]; then
-    echo "Usage: $0 <install_path> <shared_path> <public_html> <user> <group> <php_bin> <domain> [install_type] [db_driver] [language] [template]" >&2
+    echo "Usage: $0 <install_path> <shared_path> <public_html> <user> <group> <php_bin> <domain> [install_type] [db_driver] [language] [template] [default_content]" >&2
     exit 2
 fi
 
@@ -43,6 +43,10 @@ readonly INSTALL_TYPE="${8:-symlink}"
 readonly DB_DRIVER="${9:-sqlite}"
 readonly LANGUAGE="${10:-en}"
 readonly TEMPLATE="${11:-default}"
+# Install the template's default content (starter pages + their images) so a
+# freshly provisioned site is not blank. Defaults ON; pass "0" to leave the
+# site empty for operators who import their own content afterwards.
+readonly WITH_DEFAULT_CONTENT="${12:-1}"
 
 # Set when symlink-mode replaces public/templates with the shared tree.
 USE_SHARED_TEMPLATES=0
@@ -291,6 +295,12 @@ MW_INSTALL_ARGS=(
 )
 if [[ -n "$TEMPLATE" && "$TEMPLATE" != "default" ]]; then
     MW_INSTALL_ARGS+=(--template="$TEMPLATE")
+fi
+# Without --default-content the non-lazy installer leaves the DB empty (0
+# pages, 0 media) and the site renders blank. Ship the default template's
+# starter content + images unless the caller explicitly opted out with "0".
+if [[ "$WITH_DEFAULT_CONTENT" != "0" ]]; then
+    MW_INSTALL_ARGS+=(--default-content=1)
 fi
 
 sudo -u "$DOMAIN_USER" -H \

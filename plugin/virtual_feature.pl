@@ -160,6 +160,7 @@ sub feature_setup {
         quotemeta($db_driver),
         quotemeta($language),
         quotemeta($template),
+        quotemeta(plan_setting($d, 'default_content', '1')),
     );
 
     my $output = &backquote_logged("$cmd 2>&1");
