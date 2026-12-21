@@ -323,6 +323,33 @@ sudo -u "$DOMAIN_USER" -H \
     "${MW_INSTALL_ARGS[@]}" 2>&1 | sed 's/^/[mw:install] /' \
     || log "microweber:install reported non-zero — files are laid out, operator can finish via https://${DOMAIN}/"
 
+# Enable every bundled template in the activator statuses file. microweber:
+# install sets the `current_template` option but does NOT enable that template
+# in storage/templates_statuses.json, and on a fresh per-site DB the templates
+# activation table is absent — so the activator falls back to the statuses file,
+# which lists only the base template. The active template's view namespace
+# (templates.<name>) is then never registered and EVERY frontend page 500s with
+# "No hint path defined for [templates.<name>]". Seed the file with every
+# on-disk template enabled (matches a fully-scanned install) so the active
+# template — and any the user later switches to — resolves.
+log "Enabling bundled templates in templates_statuses.json for $DOMAIN"
+sudo -u "$DOMAIN_USER" -H "$PHP_BIN" -r '
+$base = $argv[1];
+$dir  = $base . "/Templates";
+$out  = array();
+if (is_dir($dir)) {
+    foreach (scandir($dir) as $t) {
+        if ($t === "." || $t === ".." || $t[0] === ".") continue;
+        if (is_dir($dir . "/" . $t)) $out[$t] = true;
+    }
+}
+if ($out) {
+    file_put_contents($base . "/storage/templates_statuses.json", json_encode($out, JSON_PRETTY_PRINT));
+    fwrite(STDOUT, "enabled: " . implode(",", array_keys($out)) . "\n");
+}
+' "$INSTALL_PATH" 2>&1 | sed 's/^/[mw:templates] /' \
+    || log "templates_statuses.json seed reported non-zero (non-fatal)"
+
 # Publish the active template's assets (resources/assets -> public/templates/
 # <slug>) when this install has its own public/templates copy. Once that
 # directory is a symlink into the shared tree, a per-site publish would
