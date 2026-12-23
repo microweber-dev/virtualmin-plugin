@@ -102,6 +102,82 @@ enable_shared_template_follow_symlinks() {
     done
 }
 
+# ---------------------------------------------------------------
+# AI Live-Edit SSE stream: raise the mod_fcgid FastCGI timeouts
+# ---------------------------------------------------------------
+# The Live-Edit AI chat (/api/ai/agent-chat-stream) is a long-lived
+# Server-Sent-Events stream that waits on cloud inference. Virtualmin
+# derives IPCCommTimeout from PHP max_execution_time + 1 (= 31s); if a
+# single inference stays silent longer than that, mod_fcgid kills the
+# FastCGI connection -> Apache 500 -> "Sorry, something went wrong".
+# Raise IPCCommTimeout and FcgidIOTimeout to 300s in BOTH the :80 and
+# :443 VirtualHost blocks. These directives are ONLY valid in server /
+# virtualhost context (never <Location>/<Directory>), and a per-vhost
+# value overrides the global, so they are set per-vhost. Idempotent and
+# soft-fail (the install already succeeded); Virtualmin also reloads
+# Apache again at the end of domain creation.
+AI_STREAM_FCGID_TIMEOUT="${AI_STREAM_FCGID_TIMEOUT:-300}"
+ai_stream_fcgid_timeout() {
+    local vh prev_nullglob vh_changed changed=0
+    local -a matches=()
+    local t="$AI_STREAM_FCGID_TIMEOUT"
+    if [[ ! -d /etc/apache2/sites-available ]]; then
+        log "No /etc/apache2/sites-available - AI-stream fcgid timeout not applied for $DOMAIN"
+        return 0
+    fi
+    prev_nullglob=$(shopt -p nullglob || true)
+    shopt -s nullglob
+    matches=(/etc/apache2/sites-available/*"${DOMAIN}"*)
+    eval "$prev_nullglob"
+    if [[ ${#matches[@]} -eq 0 ]]; then
+        log "No Apache vhost for $DOMAIN - AI-stream fcgid timeout not applied"
+        return 0
+    fi
+    for vh in "${matches[@]}"; do
+        vh_changed=0
+        # Bump an existing IPCCommTimeout (the Virtualmin default is 31) to t,
+        # in every VirtualHost block. If none exists, add one before each
+        # closing </VirtualHost> tag.
+        if grep -qE '^[[:space:]]*IPCCommTimeout[[:space:]]+[0-9]+' "$vh"; then
+            if ! grep -qE "^[[:space:]]*IPCCommTimeout[[:space:]]+${t}([[:space:]]|\$)" "$vh"; then
+                sed -i -E "s/^([[:space:]]*)IPCCommTimeout[[:space:]]+[0-9].*/\\1IPCCommTimeout ${t}/" "$vh"
+                vh_changed=1
+            fi
+        else
+            sed -i -E "s#^([[:space:]]*)</VirtualHost>#\\1    IPCCommTimeout ${t}\\n\\1</VirtualHost>#" "$vh"
+            vh_changed=1
+        fi
+        # Ensure FcgidIOTimeout is present (add right after each IPCCommTimeout),
+        # or bump it to t if an older/lower value is present.
+        if ! grep -qE '^[[:space:]]*FcgidIOTimeout[[:space:]]+[0-9]+' "$vh"; then
+            sed -i -E "/^[[:space:]]*IPCCommTimeout[[:space:]]+[0-9]+/a\\    FcgidIOTimeout ${t}" "$vh"
+            vh_changed=1
+        elif ! grep -qE "^[[:space:]]*FcgidIOTimeout[[:space:]]+${t}([[:space:]]|\$)" "$vh"; then
+            sed -i -E "s/^([[:space:]]*)FcgidIOTimeout[[:space:]]+[0-9].*/\\1FcgidIOTimeout ${t}/" "$vh"
+            vh_changed=1
+        fi
+        if [[ "$vh_changed" -eq 1 ]]; then
+            changed=1
+            log "vhost $vh: IPCCommTimeout/FcgidIOTimeout set to ${t}s (AI SSE stream)"
+        else
+            log "vhost $vh: AI-stream fcgid timeout already ${t}s"
+        fi
+    done
+    # Apply immediately if the config is valid; Virtualmin reloads again at
+    # the end of create, so a transient failure here is non-fatal.
+    if [[ "$changed" -eq 1 ]]; then
+        if apache2ctl configtest >/dev/null 2>&1; then
+            systemctl reload apache2 >/dev/null 2>&1 \
+                || apache2ctl graceful >/dev/null 2>&1 \
+                || log "Apache reload failed - Virtualmin will reload at end of create"
+        else
+            log "Apache configtest failed - leaving reload to Virtualmin"
+        fi
+    fi
+    return 0
+}
+
+
 [[ -d "$SHARED_PATH" ]] || die "Shared Microweber path not found: $SHARED_PATH"
 [[ -f "$SHARED_PATH/artisan" ]] || die "Shared tree is missing artisan: $SHARED_PATH/artisan"
 command -v "$PHP_BIN" >/dev/null 2>&1 || die "PHP binary not found: $PHP_BIN"
@@ -427,4 +503,5 @@ if [[ "$USE_SHARED_TEMPLATES" -eq 1 && -L "$INSTALL_PATH/public/templates" ]]; t
     enable_shared_template_follow_symlinks
 fi
 
+ai_stream_fcgid_timeout
 log "Microweber installed successfully for $DOMAIN"
