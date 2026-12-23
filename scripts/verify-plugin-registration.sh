@@ -193,6 +193,20 @@ else
 fi
 
 # ---------------------------------------------------------------
+# 6b. Webmin ACL grants root access to the module
+# ---------------------------------------------------------------
+step "Webmin module ACL (root access)"
+WEBMIN_ACL="$WEBMIN_CONFIG_DIR/webmin.acl"
+if [[ ! -f "$WEBMIN_ACL" ]]; then
+    printf '  %s—%s webmin.acl not found at %s — cannot verify module access\n' "$C_BLUE" "$C_RESET" "$WEBMIN_ACL"
+elif awk -F: -v m="$MODULE_NAME" \
+        '/^root:/{n=split($2,a," ");for(i=1;i<=n;i++)if(a[i]==m){f=1}}END{exit f?0:1}' "$WEBMIN_ACL"; then
+    ok "root granted ${MODULE_NAME} in webmin.acl"
+else
+    fail "root is missing ${MODULE_NAME} in $WEBMIN_ACL — Webmin will 'Access denied' the module (run install.sh or re-install the .wbm.gz to grant it)"
+fi
+
+# ---------------------------------------------------------------
 # 7. webmin service is active (best effort)
 # ---------------------------------------------------------------
 if [[ $SKIP_SYSTEMCTL -eq 0 ]] && command -v systemctl >/dev/null 2>&1; then
