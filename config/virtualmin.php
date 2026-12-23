@@ -58,6 +58,35 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Default PHP execution mode for API-created domains
+    |--------------------------------------------------------------------------
+    |
+    | `virtualmin create-domain` provisions each new domain in whatever PHP
+    | execution mode the Virtualmin server template dictates — on a stock
+    | install that is FPM, which spins up a per-domain php-fpm pool and
+    | triggers a system-wide `systemctl restart php8.4-fpm` to register it.
+    | That restart is exactly what 502s in-flight requests (hence creates
+    | run from the queue, see CreateVirtualminDomainJob).
+    |
+    | For hosted Microweber sites we want the durable mode to be a
+    | CGI-family mode (fcgid, else plain cgi) — no long-lived fpm pool, no
+    | restart-on-every-create at steady state. The webmin plugin's
+    | `feature_setup` already flips the mode (plugin/config `php_mode`),
+    | but that only fires when the Microweber webmin FEATURE is enabled on
+    | the domain. Domains created straight through this dashboard's API do
+    | not always go through that path, so we flip the mode here too.
+    |
+    | Value is a space-separated, ordered preference list (mirrors the Perl
+    | plugin's `php_mode`): we try `modify-web --mode <m>` for each in turn
+    | and stop at the first that sticks, so a host without fcgid falls back
+    | to cgi. The flip is best-effort — it never fails a create. Set to an
+    | empty string (or just `fpm`) to leave create-domain's mode untouched.
+    |
+    */
+    'php_default_mode' => env('VIRTUALMIN_PHP_DEFAULT_MODE', 'fcgid cgi'),
+
+    /*
+    |--------------------------------------------------------------------------
     | Filesystem paths
     |--------------------------------------------------------------------------
     |

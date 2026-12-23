@@ -83,6 +83,13 @@ class CreateVirtualminDomainJob implements ShouldQueue
 
         Log::info("CreateVirtualminDomainJob: create-domain succeeded for {$this->domain}");
 
+        // Flip the domain to the configured CGI-family PHP mode (fcgid,
+        // else cgi) so it does not keep a long-lived php-fpm pool. The
+        // webmin plugin's feature_setup does this too, but only when the
+        // Microweber feature is enabled on the domain — doing it here as
+        // well covers API-only creates. Best-effort: never fail a create.
+        $this->ensurePhpMode($virtualmin);
+
         // Prefer the shared wildcard cert over per-host Let's Encrypt
         // issuance when we already have one that covers this subdomain.
         // This gives the new site valid HTTPS immediately (no HTTP-01
@@ -124,6 +131,49 @@ class CreateVirtualminDomainJob implements ShouldQueue
         }
 
         $this->registerCreatedDomain($virtualmin);
+    }
+
+    /**
+     * Flip the freshly-created domain to the configured PHP execution
+     * mode. `virtualmin.php_default_mode` is a space-separated, ordered
+     * preference list (e.g. "fcgid cgi"): we try `modify-web --mode <m>`
+     * for each and stop at the first that sticks, so a host without
+     * fcgid falls back to cgi. An empty list (or one that only names the
+     * create-domain default) leaves the domain untouched.
+     *
+     * Best-effort by design — a mode flip failing never fails the create
+     * (the site still serves, just under whatever mode create-domain
+     * left it in).
+     */
+    private function ensurePhpMode(VirtualminCliService $virtualmin): void
+    {
+        $preference = (string) config('virtualmin.php_default_mode', '');
+        $modes = array_values(array_filter(
+            preg_split('/\s+/', trim($preference)) ?: [],
+            static fn (string $m): bool => $m !== '',
+        ));
+
+        if ($modes === []) {
+            return;
+        }
+
+        $lastError = null;
+        foreach ($modes as $mode) {
+            try {
+                $res = $virtualmin->setPhpMode($this->domain, $mode);
+                if ((string) ($res['status'] ?? 'error') === 'success') {
+                    Log::info("CreateVirtualminDomainJob: set PHP mode '{$mode}' for {$this->domain}");
+
+                    return;
+                }
+                $lastError = trim((string) ($res['error'] ?? '')) ?: trim((string) ($res['output'] ?? '')) ?: 'unknown';
+            } catch (Throwable $e) {
+                $lastError = $e->getMessage();
+            }
+            Log::warning("CreateVirtualminDomainJob: PHP mode '{$mode}' did not stick for {$this->domain}: {$lastError}");
+        }
+
+        Log::warning("CreateVirtualminDomainJob: no PHP mode applied for {$this->domain} (tried: ".implode(' ', $modes).")");
     }
 
     /**
