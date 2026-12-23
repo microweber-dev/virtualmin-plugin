@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api;
 
+use App\Jobs\AddVirtualminAliasJob;
 use App\Jobs\CreateVirtualminDomainJob;
 use App\Services\VirtualminCliService;
 use Illuminate\Http\JsonResponse;
@@ -179,6 +180,64 @@ class DomainsController extends ApiController
         if ($bytes === false) {
             throw new \RuntimeException("Failed to write Virtualmin override file for {$domain}");
         }
+    }
+
+    /**
+     * Connect a customer CUSTOM domain to an existing site as a Virtualmin
+     * alias (same web root as the parent). The customer points their domain's
+     * A/ALIAS record at this host; the alias makes the web server answer for
+     * it and a per-host Let's Encrypt cert is requested best-effort.
+     *
+     * {domain} is the parent (the *.sites.microweber.page site); the custom
+     * domain is the `alias_domain` body field.
+     */
+    public function addAlias(Request $request, string $domain): JsonResponse
+    {
+        $v = Validator::make($request->all(), [
+            'alias_domain' => ['required', 'string', 'regex:/^[a-z0-9]([a-z0-9\-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9\-]*[a-z0-9])?)+$/i', 'max:253'],
+        ]);
+        if ($v->fails()) {
+            return $this->error('Validation failed', 422, ['errors' => $v->errors()->toArray()]);
+        }
+
+        $alias = strtolower($request->string('alias_domain')->toString());
+
+        // The alias must not itself be a provisioned site, and can't equal the
+        // parent — both would make Virtualmin reject or clobber a server.
+        if ($alias === strtolower($domain)) {
+            return $this->error('The custom domain must differ from the site domain', 422);
+        }
+
+        try {
+            $parent = $this->virtualmin->getDomain($domain);
+        } catch (\Throwable $e) {
+            return $this->error('Virtualmin CLI failed: '.$e->getMessage(), 502);
+        }
+        if (! $parent) {
+            return $this->error('Parent domain not found', 404);
+        }
+
+        try {
+            if ($this->virtualmin->getDomain($alias)) {
+                return $this->error('That domain already exists on this server', 409);
+            }
+        } catch (\Throwable $e) {
+            return $this->error('Virtualmin CLI failed: '.$e->getMessage(), 502);
+        }
+
+        // Queued for the same php-fpm-restart reason as store().
+        AddVirtualminAliasJob::dispatch($alias, $domain);
+
+        return $this->ok(
+            'Alias create queued',
+            [
+                'parent' => $domain,
+                'alias_domain' => $alias,
+                'status' => 'accepted',
+                'note' => 'Point an A record for the custom domain at this host. HTTPS is issued automatically once DNS resolves here.',
+            ],
+            202,
+        );
     }
 
     public function update(Request $request, string $domain): JsonResponse

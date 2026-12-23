@@ -349,6 +349,32 @@ class VirtualminCliService
     }
 
     /**
+     * Create an ALIAS domain that serves the same website as an existing
+     * ("parent") virtual server. This is how a customer connects a custom
+     * domain to a site they already provisioned under *.sites.microweber.page:
+     * the alias shares the parent's unix user, home and document root, so the
+     * web server answers for the custom domain with no second install.
+     *
+     * We deliberately do NOT create a DNS zone (`--dns`) or a unix user
+     * (`--unix`) for the alias: the customer owns the custom domain's DNS and
+     * points an A/ALIAS record at this host, and the alias reuses the parent's
+     * account. `web` is the only feature an alias needs to route HTTP(S).
+     *
+     * @param  array<string, string|bool|int|float>  $extra
+     * @return array<string, mixed>
+     */
+    public function createAliasDomain(string $alias, string $parent, array $extra = []): array
+    {
+        $params = array_merge([
+            'domain' => $alias,
+            'alias' => $parent,
+            'web' => true,
+        ], $extra);
+
+        return $this->executeRawAsArray('create-domain', $params);
+    }
+
+    /**
      * @return array<string, mixed>
      */
     public function deleteDomain(string $domain): array
