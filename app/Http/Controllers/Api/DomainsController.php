@@ -6,9 +6,11 @@ namespace App\Http\Controllers\Api;
 
 use App\Jobs\AddVirtualminAliasJob;
 use App\Jobs\CreateVirtualminDomainJob;
+use App\Models\MicroweberInstallation;
 use App\Services\VirtualminCliService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Validator;
 
 /**
@@ -394,5 +396,49 @@ class DomainsController extends ApiController
         $this->removeOverrideFile($domain);
 
         return $this->ok('Domain deleted', ['domain' => $domain]);
+    }
+
+    /**
+     * Mint a one-click SSO login URL into the tenant site's own admin by
+     * running the site's LoginWithToken CLI, so the SaaS panel can hand a
+     * freshly-provisioned owner straight into their site (e.g. Live Edit).
+     */
+    public function adminLoginToken(string $domain): JsonResponse
+    {
+        $installation = MicroweberInstallation::where('domain_name', $domain)->first();
+        if (! $installation) {
+            return $this->error('Installation not found for domain.', 404);
+        }
+
+        $artisan = rtrim((string) $installation->installation_path, '/').'/artisan';
+        $user = (string) $installation->system_username;
+
+        // Freshly-provisioned sites ship the LoginWithToken module disabled;
+        // enable + migrate it (idempotent, best-effort) before minting a token.
+        Process::timeout(90)->run(['sudo', '-u', $user, '-H', 'php', $artisan, 'module:enable', 'LoginWithToken']);
+        Process::timeout(90)->run(['sudo', '-u', $user, '-H', 'php', $artisan, 'module:migrate', 'LoginWithToken', '--force']);
+        Process::timeout(60)->run(['sudo', '-u', $user, '-H', 'php', $artisan, 'cache:clear']);
+        // Mark first-run setup complete so the site opens straight into Live Edit
+        // (this endpoint is only hit on the AI-build hand-off, so non-AI provisions
+        // still get the normal setup wizard).
+        Process::timeout(60)->run(['sudo', '-u', $user, '-H', 'php', $artisan, 'microweber:option', '--option_key=setup_wizard_completed', '--option_value=1', '--option_group=template']);
+
+        $result = Process::timeout(60)->run([
+            'sudo', '-u', $user, '-H', 'php', $artisan, 'microweber:generate-admin-login-token',
+        ]);
+
+        if (! $result->successful()) {
+            return $this->error('Failed to generate site login token.', 500, [
+                'detail' => trim($result->errorOutput() ?: $result->output()),
+            ]);
+        }
+
+        if (! preg_match('/Token:\s*(\S+)/', $result->output(), $m)) {
+            return $this->error('Could not parse site login token.', 500);
+        }
+
+        $loginUrl = 'https://'.$domain.'/api/login_with_secret_key?key='.rawurlencode($m[1]);
+
+        return $this->ok('Site login token generated', ['login_url' => $loginUrl]);
     }
 }

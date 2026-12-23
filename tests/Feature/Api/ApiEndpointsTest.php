@@ -11,6 +11,7 @@ use App\Models\MicroweberInstallation;
 use App\Models\VirtualminWebhookLog;
 use App\Services\VirtualminCliService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 use Mockery;
 use Tests\TestCase;
@@ -475,6 +476,76 @@ class ApiEndpointsTest extends TestCase
                 'alias_domain' => 'taken.acme.com',
             ])
             ->assertStatus(409);
+    }
+
+    public function test_admin_login_token_404s_when_installation_missing(): void
+    {
+        $this->withHeaders($this->authHeaders)
+            ->postJson(route('api.domains.admin-login-token', ['domain' => 'ghost.sites.microweber.page']))
+            ->assertStatus(404);
+    }
+
+    public function test_admin_login_token_returns_login_url_on_success(): void
+    {
+        MicroweberInstallation::create([
+            'domain_name' => 'tenant.sites.microweber.page',
+            'system_username' => 'tenant',
+            'home_directory' => '/home/tenant',
+            'installation_path' => '/home/tenant/microweber',
+            'status' => 'active',
+        ]);
+
+        Process::fake([
+            '*generate-admin-login-token*' => Process::result(output: 'Token: abc123XYZ'),
+            '*' => Process::result(output: 'ok'),
+        ]);
+
+        $this->withHeaders($this->authHeaders)
+            ->postJson(route('api.domains.admin-login-token', ['domain' => 'tenant.sites.microweber.page']))
+            ->assertOk()
+            ->assertJsonPath('status', 'ok')
+            ->assertJsonPath('data.login_url', 'https://tenant.sites.microweber.page/api/login_with_secret_key?key=abc123XYZ');
+    }
+
+    public function test_admin_login_token_500s_when_token_cannot_be_parsed(): void
+    {
+        MicroweberInstallation::create([
+            'domain_name' => 'noparse.sites.microweber.page',
+            'system_username' => 'noparse',
+            'home_directory' => '/home/noparse',
+            'installation_path' => '/home/noparse/microweber',
+            'status' => 'active',
+        ]);
+
+        Process::fake([
+            '*generate-admin-login-token*' => Process::result(output: 'no token here'),
+            '*' => Process::result(output: 'ok'),
+        ]);
+
+        $this->withHeaders($this->authHeaders)
+            ->postJson(route('api.domains.admin-login-token', ['domain' => 'noparse.sites.microweber.page']))
+            ->assertStatus(500);
+    }
+
+    public function test_admin_login_token_500s_when_cli_fails(): void
+    {
+        MicroweberInstallation::create([
+            'domain_name' => 'clifail.sites.microweber.page',
+            'system_username' => 'clifail',
+            'home_directory' => '/home/clifail',
+            'installation_path' => '/home/clifail/microweber',
+            'status' => 'active',
+        ]);
+
+        Process::fake([
+            '*generate-admin-login-token*' => Process::result(output: '', errorOutput: 'boom', exitCode: 1),
+            '*' => Process::result(output: 'ok'),
+        ]);
+
+        $this->withHeaders($this->authHeaders)
+            ->postJson(route('api.domains.admin-login-token', ['domain' => 'clifail.sites.microweber.page']))
+            ->assertStatus(500)
+            ->assertJsonPath('detail', 'boom');
     }
 
     public function test_webhook_logs_index_returns_newest_first_and_filters(): void
