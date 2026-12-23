@@ -71,6 +71,7 @@ Route::middleware(ApiKeyMiddleware::class)->group(function () {
     Route::post('/domains/{domain}/disable', [DomainsController::class, 'disable'])->where('domain', '[A-Za-z0-9.\-]+')->name('api.domains.disable');
     Route::post('/domains/{domain}/enable', [DomainsController::class, 'enable'])->where('domain', '[A-Za-z0-9.\-]+')->name('api.domains.enable');
     Route::delete('/domains/{domain}', [DomainsController::class, 'destroy'])->where('domain', '[A-Za-z0-9.\-]+')->name('api.domains.destroy');
+    Route::post('/domains/{domain}/admin-login-token', [DomainsController::class, 'adminLoginToken'])->where('domain', '[A-Za-z0-9.\-]+')->name('api.domains.admin-login-token');
 
     // External systems (for example WHMCS/SaaS) can mint a one-time
     // dashboard login URL for an operator user.
