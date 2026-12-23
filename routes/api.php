@@ -67,6 +67,7 @@ Route::middleware(ApiKeyMiddleware::class)->group(function () {
     Route::post('/domains', [DomainsController::class, 'store'])->name('api.domains.store');
     Route::get('/domains/{domain}', [DomainsController::class, 'show'])->where('domain', '[A-Za-z0-9.\-]+')->name('api.domains.show');
     Route::patch('/domains/{domain}', [DomainsController::class, 'update'])->where('domain', '[A-Za-z0-9.\-]+')->name('api.domains.update');
+    Route::post('/domains/{domain}/aliases', [DomainsController::class, 'addAlias'])->where('domain', '[A-Za-z0-9.\-]+')->name('api.domains.aliases.store');
     Route::post('/domains/{domain}/disable', [DomainsController::class, 'disable'])->where('domain', '[A-Za-z0-9.\-]+')->name('api.domains.disable');
     Route::post('/domains/{domain}/enable', [DomainsController::class, 'enable'])->where('domain', '[A-Za-z0-9.\-]+')->name('api.domains.enable');
     Route::delete('/domains/{domain}', [DomainsController::class, 'destroy'])->where('domain', '[A-Za-z0-9.\-]+')->name('api.domains.destroy');

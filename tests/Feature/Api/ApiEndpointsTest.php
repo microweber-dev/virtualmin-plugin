@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Api;
 
+use App\Jobs\AddVirtualminAliasJob;
 use App\Jobs\CreateVirtualminDomainJob;
 use App\Models\ApiKey;
 use App\Models\MicroweberInstallation;
@@ -412,6 +413,68 @@ class ApiEndpointsTest extends TestCase
             ->assertOk();
 
         $this->assertFileDoesNotExist($path, 'destroy() should remove the per-call override scratch file');
+    }
+
+    public function test_domains_add_alias_queues_job_when_parent_exists(): void
+    {
+        Queue::fake();
+
+        $cli = Mockery::mock(VirtualminCliService::class);
+        // parent lookup -> exists; alias lookup -> does not exist yet
+        $cli->shouldReceive('getDomain')->once()->with('site.sites.microweber.page')->andReturn(['domain' => 'site.sites.microweber.page']);
+        $cli->shouldReceive('getDomain')->once()->with('shop.acme.com')->andReturn(null);
+        $this->app->instance(VirtualminCliService::class, $cli);
+
+        $this->withHeaders($this->authHeaders)
+            ->postJson(route('api.domains.aliases.store', ['domain' => 'site.sites.microweber.page']), [
+                'alias_domain' => 'shop.acme.com',
+            ])
+            ->assertStatus(202)
+            ->assertJsonPath('status', 'ok')
+            ->assertJsonPath('data.parent', 'site.sites.microweber.page')
+            ->assertJsonPath('data.alias_domain', 'shop.acme.com')
+            ->assertJsonPath('data.status', 'accepted');
+
+        Queue::assertPushed(AddVirtualminAliasJob::class, function ($job) {
+            return $job->alias === 'shop.acme.com' && $job->parent === 'site.sites.microweber.page';
+        });
+    }
+
+    public function test_domains_add_alias_validates_alias_domain_format(): void
+    {
+        $this->withHeaders($this->authHeaders)
+            ->postJson(route('api.domains.aliases.store', ['domain' => 'site.sites.microweber.page']), [
+                'alias_domain' => 'not a domain!',
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('status', 'error');
+    }
+
+    public function test_domains_add_alias_404s_when_parent_missing(): void
+    {
+        $cli = Mockery::mock(VirtualminCliService::class);
+        $cli->shouldReceive('getDomain')->once()->with('ghost.sites.microweber.page')->andReturn(null);
+        $this->app->instance(VirtualminCliService::class, $cli);
+
+        $this->withHeaders($this->authHeaders)
+            ->postJson(route('api.domains.aliases.store', ['domain' => 'ghost.sites.microweber.page']), [
+                'alias_domain' => 'shop.acme.com',
+            ])
+            ->assertStatus(404);
+    }
+
+    public function test_domains_add_alias_409s_when_alias_already_exists(): void
+    {
+        $cli = Mockery::mock(VirtualminCliService::class);
+        $cli->shouldReceive('getDomain')->once()->with('site.sites.microweber.page')->andReturn(['domain' => 'site.sites.microweber.page']);
+        $cli->shouldReceive('getDomain')->once()->with('taken.acme.com')->andReturn(['domain' => 'taken.acme.com']);
+        $this->app->instance(VirtualminCliService::class, $cli);
+
+        $this->withHeaders($this->authHeaders)
+            ->postJson(route('api.domains.aliases.store', ['domain' => 'site.sites.microweber.page']), [
+                'alias_domain' => 'taken.acme.com',
+            ])
+            ->assertStatus(409);
     }
 
     public function test_webhook_logs_index_returns_newest_first_and_filters(): void
