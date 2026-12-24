@@ -102,6 +102,82 @@ enable_shared_template_follow_symlinks() {
     done
 }
 
+# ---------------------------------------------------------------
+# AI Live-Edit SSE stream: raise the mod_fcgid FastCGI timeouts
+# ---------------------------------------------------------------
+# The Live-Edit AI chat (/api/ai/agent-chat-stream) is a long-lived
+# Server-Sent-Events stream that waits on cloud inference. Virtualmin
+# derives IPCCommTimeout from PHP max_execution_time + 1 (= 31s); if a
+# single inference stays silent longer than that, mod_fcgid kills the
+# FastCGI connection -> Apache 500 -> "Sorry, something went wrong".
+# Raise IPCCommTimeout and FcgidIOTimeout to 300s in BOTH the :80 and
+# :443 VirtualHost blocks. These directives are ONLY valid in server /
+# virtualhost context (never <Location>/<Directory>), and a per-vhost
+# value overrides the global, so they are set per-vhost. Idempotent and
+# soft-fail (the install already succeeded); Virtualmin also reloads
+# Apache again at the end of domain creation.
+AI_STREAM_FCGID_TIMEOUT="${AI_STREAM_FCGID_TIMEOUT:-300}"
+ai_stream_fcgid_timeout() {
+    local vh prev_nullglob vh_changed changed=0
+    local -a matches=()
+    local t="$AI_STREAM_FCGID_TIMEOUT"
+    if [[ ! -d /etc/apache2/sites-available ]]; then
+        log "No /etc/apache2/sites-available - AI-stream fcgid timeout not applied for $DOMAIN"
+        return 0
+    fi
+    prev_nullglob=$(shopt -p nullglob || true)
+    shopt -s nullglob
+    matches=(/etc/apache2/sites-available/*"${DOMAIN}"*)
+    eval "$prev_nullglob"
+    if [[ ${#matches[@]} -eq 0 ]]; then
+        log "No Apache vhost for $DOMAIN - AI-stream fcgid timeout not applied"
+        return 0
+    fi
+    for vh in "${matches[@]}"; do
+        vh_changed=0
+        # Bump an existing IPCCommTimeout (the Virtualmin default is 31) to t,
+        # in every VirtualHost block. If none exists, add one before each
+        # closing </VirtualHost> tag.
+        if grep -qE '^[[:space:]]*IPCCommTimeout[[:space:]]+[0-9]+' "$vh"; then
+            if ! grep -qE "^[[:space:]]*IPCCommTimeout[[:space:]]+${t}([[:space:]]|\$)" "$vh"; then
+                sed -i -E "s/^([[:space:]]*)IPCCommTimeout[[:space:]]+[0-9].*/\\1IPCCommTimeout ${t}/" "$vh"
+                vh_changed=1
+            fi
+        else
+            sed -i -E "s#^([[:space:]]*)</VirtualHost>#\\1    IPCCommTimeout ${t}\\n\\1</VirtualHost>#" "$vh"
+            vh_changed=1
+        fi
+        # Ensure FcgidIOTimeout is present (add right after each IPCCommTimeout),
+        # or bump it to t if an older/lower value is present.
+        if ! grep -qE '^[[:space:]]*FcgidIOTimeout[[:space:]]+[0-9]+' "$vh"; then
+            sed -i -E "/^[[:space:]]*IPCCommTimeout[[:space:]]+[0-9]+/a\\    FcgidIOTimeout ${t}" "$vh"
+            vh_changed=1
+        elif ! grep -qE "^[[:space:]]*FcgidIOTimeout[[:space:]]+${t}([[:space:]]|\$)" "$vh"; then
+            sed -i -E "s/^([[:space:]]*)FcgidIOTimeout[[:space:]]+[0-9].*/\\1FcgidIOTimeout ${t}/" "$vh"
+            vh_changed=1
+        fi
+        if [[ "$vh_changed" -eq 1 ]]; then
+            changed=1
+            log "vhost $vh: IPCCommTimeout/FcgidIOTimeout set to ${t}s (AI SSE stream)"
+        else
+            log "vhost $vh: AI-stream fcgid timeout already ${t}s"
+        fi
+    done
+    # Apply immediately if the config is valid; Virtualmin reloads again at
+    # the end of create, so a transient failure here is non-fatal.
+    if [[ "$changed" -eq 1 ]]; then
+        if apache2ctl configtest >/dev/null 2>&1; then
+            systemctl reload apache2 >/dev/null 2>&1 \
+                || apache2ctl graceful >/dev/null 2>&1 \
+                || log "Apache reload failed - Virtualmin will reload at end of create"
+        else
+            log "Apache configtest failed - leaving reload to Virtualmin"
+        fi
+    fi
+    return 0
+}
+
+
 [[ -d "$SHARED_PATH" ]] || die "Shared Microweber path not found: $SHARED_PATH"
 [[ -f "$SHARED_PATH/artisan" ]] || die "Shared tree is missing artisan: $SHARED_PATH/artisan"
 command -v "$PHP_BIN" >/dev/null 2>&1 || die "PHP binary not found: $PHP_BIN"
@@ -190,34 +266,46 @@ else
         cp -a "$SHARED_PATH/config" "$INSTALL_PATH/config"
     fi
 
-    # public/ — per-domain copy of favicon, /build, and the other
+    # public/ — per-domain copy of favicon, /build, index.php and the other
     # small static files. Those must stay domain-owned: Virtualmin's
     # default Options +SymLinksIfOwnerMatch 403s a domain-user symlink
     # at a root-owned shared file, and that 403 kills the admin panel
     # and LiveEdit (admin-app-*.js, live-edit-app-*.js).
     #
-    # public/templates is the exception. A full copy is ~1.2GB of
-    # identical assets per site. After the copy below, that one
-    # directory is replaced with a symlink to the shared tree and the
-    # vhost is switched to +FollowSymLinks so Apache will serve it.
+    # The large, read-only SHARED asset dirs are the exception. A full
+    # per-site copy is ~1.2GB for templates alone plus ~97MB more for
+    # vendor/modules/js/packages/css/fonts/live-edit-quick-settings —
+    # byte-identical across every site. After the copy below, each of
+    # those directories is replaced with a symlink to the shared tree
+    # and the vhost is switched to +FollowSymLinks (see
+    # enable_shared_template_follow_symlinks) so Apache serves the
+    # cross-owner links. This also means a shared-tree update (e.g. a
+    # rebuilt admin/LiveEdit bundle) reaches EVERY site at once, with no
+    # per-site redeploy. storage/ stays a real per-domain dir.
     if [[ ! -d "$INSTALL_PATH/public" ]]; then
         cp -a "$SHARED_PATH/public" "$INSTALL_PATH/public"
     fi
 
-    # Replace ONLY public/templates. rm without a trailing slash so a
-    # symlink is unlinked and the shared tree is not deleted.
-    if [[ -d "$INSTALL_PATH/public" && -d "$SHARED_PATH/public/templates" ]]; then
-        local_templates="$INSTALL_PATH/public/templates"
-        shared_templates="$SHARED_PATH/public/templates"
-        if [[ -L "$local_templates" && "$(readlink "$local_templates")" == "$shared_templates" ]]; then
-            log "public/templates already symlinked to $shared_templates"
-        else
-            rm -rf "$local_templates"
-            ln -s "$shared_templates" "$local_templates"
-            log "public/templates → $shared_templates"
-        fi
-        chown -h "$DOMAIN_USER:$DOMAIN_GROUP" "$local_templates"
-        USE_SHARED_TEMPLATES=1
+    # Replace each shared static dir with a symlink. rm without a trailing
+    # slash so a symlink is unlinked and the shared tree is never deleted.
+    # SHARED_PUBLIC_DIRS is intentionally scoped: these are build/code assets
+    # with no per-site state (unlike storage/, userfiles/media, config/).
+    if [[ -d "$INSTALL_PATH/public" ]]; then
+        SHARED_PUBLIC_DIRS="templates vendor modules js packages css fonts live-edit-quick-settings"
+        for shared_dir in $SHARED_PUBLIC_DIRS; do
+            [[ -d "$SHARED_PATH/public/$shared_dir" ]] || continue
+            local_dir="$INSTALL_PATH/public/$shared_dir"
+            shared_dir_path="$SHARED_PATH/public/$shared_dir"
+            if [[ -L "$local_dir" && "$(readlink "$local_dir")" == "$shared_dir_path" ]]; then
+                log "public/$shared_dir already symlinked to $shared_dir_path"
+            else
+                rm -rf "$local_dir"
+                ln -s "$shared_dir_path" "$local_dir"
+                log "public/$shared_dir → $shared_dir_path"
+            fi
+            chown -h "$DOMAIN_USER:$DOMAIN_GROUP" "$local_dir"
+            USE_SHARED_TEMPLATES=1
+        done
     fi
 
     # userfiles/ — shared code (templates, modules, elements, fonts)
@@ -427,4 +515,5 @@ if [[ "$USE_SHARED_TEMPLATES" -eq 1 && -L "$INSTALL_PATH/public/templates" ]]; t
     enable_shared_template_follow_symlinks
 fi
 
+ai_stream_fcgid_timeout
 log "Microweber installed successfully for $DOMAIN"

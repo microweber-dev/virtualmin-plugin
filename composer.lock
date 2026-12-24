@@ -3603,12 +3603,12 @@
             "source": {
                 "type": "git",
                 "url": "https://github.com/microweber-packages/shared-server-scripts.git",
-                "reference": "5a6794e2e00afbc833fccd393580282204bab997"
+                "reference": "2ed4474647b8f653c417ca597ac7ffb03254b846"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/microweber-packages/shared-server-scripts/zipball/5a6794e2e00afbc833fccd393580282204bab997",
-                "reference": "5a6794e2e00afbc833fccd393580282204bab997",
+                "url": "https://api.github.com/repos/microweber-packages/shared-server-scripts/zipball/2ed4474647b8f653c417ca597ac7ffb03254b846",
+                "reference": "2ed4474647b8f653c417ca597ac7ffb03254b846",
                 "shasum": ""
             },
             "require": {
@@ -3617,6 +3617,9 @@
                 "php": ">=8.3",
                 "symfony/filesystem": "*",
                 "symfony/process": "*"
+            },
+            "require-dev": {
+                "phpunit/phpunit": "^10 || ^11"
             },
             "default-branch": true,
             "type": "library",
@@ -3644,9 +3647,9 @@
             "support": {
                 "email": "support@microweber.com",
                 "issues": "https://github.com/microweber-packages/shared-server-scripts/issues",
-                "source": "https://github.com/microweber-packages/shared-server-scripts/tree/3.1"
+                "source": "https://github.com/microweber-packages/shared-server-scripts/tree/main"
             },
-            "time": "2025-07-01T15:25:51+00:00"
+            "time": "2026-12-20T19:18:34+00:00"
         },
         {
             "name": "monolog/monolog",
