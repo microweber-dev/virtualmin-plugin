@@ -177,6 +177,50 @@ ai_stream_fcgid_timeout() {
     return 0
 }
 
+# ---------------------------------------------------------------
+# AI Live-Edit SSE stream: raise mod_fcgid timeouts GLOBALLY too
+# ---------------------------------------------------------------
+# Per-vhost timeouts (ai_stream_fcgid_timeout, above) are the primary
+# knob, but Virtualmin REGENERATES a domain's vhost on later operations
+# (SSL renewal, feature toggles, template re-apply) and resets
+# FcgidIOTimeout to its 31s default -> the AI swarm lanes (long SSE
+# waits on cloud inference before the first token) exceed 31s ->
+# mod_fcgid kills the FastCGI connection -> Apache 500 ("lane failed").
+# The GLOBAL mod_fcgid conf is never touched by Virtualmin, so set the
+# timeouts there as a durable floor for every domain (a per-vhost value
+# still overrides it when present). Idempotent and soft-fail.
+ensure_global_fcgid_timeout() {
+    local t="$AI_STREAM_FCGID_TIMEOUT" c=/etc/apache2/mods-available/fcgid.conf d changed=0
+    [[ -f "$c" ]] || { log "No $c - global fcgid timeout not applied"; return 0; }
+    for d in IPCCommTimeout FcgidIOTimeout FcgidBusyTimeout; do
+        if grep -qiE "^[[:space:]]*${d}[[:space:]]+[0-9]+" "$c"; then
+            if ! grep -qiE "^[[:space:]]*${d}[[:space:]]+${t}([[:space:]]|\$)" "$c"; then
+                sed -i -E "s/^([[:space:]]*)${d}[[:space:]]+[0-9].*/\\1${d} ${t}/I" "$c"
+                changed=1
+            fi
+        elif grep -qiE '^[[:space:]]*FcgidConnectTimeout' "$c"; then
+            sed -i -E "0,/^([[:space:]]*)FcgidConnectTimeout.*/s//&\n\\1${d} ${t}/I" "$c"
+            changed=1
+        else
+            sed -i -E "0,/<IfModule[[:space:]]+mod_fcgid\.c>/s//&\n  ${d} ${t}/" "$c"
+            changed=1
+        fi
+    done
+    if [[ "$changed" -eq 1 ]]; then
+        if apache2ctl configtest >/dev/null 2>&1; then
+            systemctl reload apache2 >/dev/null 2>&1 \
+                || apache2ctl graceful >/dev/null 2>&1 \
+                || log "Apache reload failed after global fcgid timeout change"
+            log "Global mod_fcgid timeouts ensured at ${t}s (durable AI SSE floor)"
+        else
+            log "Global fcgid configtest failed - reverting not needed, left for review"
+        fi
+    else
+        log "Global mod_fcgid timeouts already ${t}s"
+    fi
+    return 0
+}
+
 
 [[ -d "$SHARED_PATH" ]] || die "Shared Microweber path not found: $SHARED_PATH"
 [[ -f "$SHARED_PATH/artisan" ]] || die "Shared tree is missing artisan: $SHARED_PATH/artisan"
@@ -516,4 +560,5 @@ if [[ "$USE_SHARED_TEMPLATES" -eq 1 && -L "$INSTALL_PATH/public/templates" ]]; t
 fi
 
 ai_stream_fcgid_timeout
+ensure_global_fcgid_timeout
 log "Microweber installed successfully for $DOMAIN"
