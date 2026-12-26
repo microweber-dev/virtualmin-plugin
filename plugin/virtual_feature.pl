@@ -190,6 +190,21 @@ sub feature_setup {
             ".. PHP mode switch to CGI failed (non-fatal): $@");
     }
 
+    # Confine the domain's PHP to its own home + the shared Microweber
+    # tree + /tmp via open_basedir. suEXEC already runs each site as its
+    # own uid, and home dirs are 0750, so cross-account reads are already
+    # blocked; this is defense-in-depth that also stops a tenant's PHP
+    # from reading world-readable paths outside its home. Idempotent, and
+    # soft-fail — the install already succeeded. Shares the exact value
+    # logic with ensure_php_open_basedir so install + repair stay in sync.
+    eval {
+        ensure_php_open_basedir($d);
+    };
+    if ($@) {
+        &$virtual_server::second_print(
+            ".. open_basedir hardening failed (non-fatal): $@");
+    }
+
     # Mirror state into the Laravel dashboard; soft-fail.
     eval {
         notify_laravel_dashboard("installed", $d, {
@@ -267,6 +282,34 @@ sub ensure_php_mode {
         $last_err = "mode=$mode: $out";
     }
     die "modify-web failed for all modes (@modes): $last_err";
+}
+
+# Set the domain's PHP open_basedir to "<home>/:<shared tree>/:/tmp/".
+# The home must be the specific domain home (not /home) or the
+# restriction would let a tenant reach sibling homes; the shared tree
+# ($mw_shared_path, /usr/share/microweber/latest) is required because
+# every install symlinks its framework code (vendor, routes, bootstrap,
+# Templates, ...) into it, so a home-only value would break the site.
+# Idempotent: modify-php-ini just rewrites the value. Applied to every
+# PHP version of the domain. Uses the Virtualmin CLI (same rationale as
+# ensure_php_mode: localised, shell-level failure we can log + ignore).
+sub ensure_php_open_basedir {
+    my ($d) = @_;
+    my $dom  = $d->{'dom'};
+    my $home = $d->{'home'};
+    return unless $dom && $home;
+    my $vmin = '/usr/sbin/virtualmin';
+    return unless -x $vmin;
+
+    my $shared = $mw_shared_path || '/usr/share/microweber/latest';
+    my $value  = "$home/:$shared/:/tmp/";
+
+    my $cmd = sprintf(
+        '%s modify-php-ini --domain %s --ini-name open_basedir --ini-value %s 2>&1',
+        $vmin, quotemeta($dom), quotemeta($value));
+    my $out = `$cmd`;
+    die "modify-php-ini open_basedir failed: $out" if $? != 0;
+    return 1;
 }
 
 # ============================================================
