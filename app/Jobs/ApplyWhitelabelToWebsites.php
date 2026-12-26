@@ -54,10 +54,27 @@ class ApplyWhitelabelToWebsites implements ShouldQueue
         $skipped = 0;
         $failed = 0;
 
+        $sharedReal = realpath($sharedPath) ?: rtrim($sharedPath, '/');
+
         foreach ($installs as $install) {
             $installPath = (string) $install->installation_path;
             if (! is_dir($installPath)) {
                 Log::warning("ApplyWhitelabelToWebsites: skipping {$install->domain_name} — install path missing: {$installPath}");
+                $skipped++;
+
+                continue;
+            }
+
+            // Never apply to the shared tree itself: the applier symlinks
+            // <shared>/storage/branding_saas.json into <install>/storage/,
+            // so webPath == sharedPath would point the source file at
+            // itself (a self-referential symlink). That dangling loop is
+            // silently tolerated without open_basedir but raises an
+            // is_file() warning under it, 500-ing every site that symlinks
+            // to the shared source. Guard it out.
+            $installReal = realpath($installPath) ?: rtrim($installPath, '/');
+            if ($installReal === $sharedReal) {
+                Log::warning("ApplyWhitelabelToWebsites: skipping {$install->domain_name} — install path is the shared tree ({$installPath}); would self-link the branding source");
                 $skipped++;
 
                 continue;
