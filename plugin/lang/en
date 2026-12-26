@@ -67,3 +67,19 @@ tmpl_template_label=Default template
 tmpl_template_hint=(template slug, e.g. default, business — blank = inherit)
 
 acl_dashboard=Allow opening the Microweber Manager dashboard
+index_btn_update=Update Microweber
+index_update_note=Update Microweber pulls the latest code into the shared install, rebuilds the public assets every site serves, and clears tenant caches.
+update_title=Update Microweber
+update_desc=Update the shared Microweber install that all hosted sites run from. Changes you push to the repository are pulled here; rebuilding refreshes the public assets every site serves; clearing caches makes them live.
+update_run_status=Check for updates
+update_run_pull=Pull latest code
+update_run_build=Rebuild assets
+update_run_cache=Clear tenant caches
+update_run_full=Full update
+update_ok=completed successfully.
+update_fail=finished with problems (exit $1).
+update_log=Output
+update_note=Pull fast-forwards from the repository and is skipped safely if the shared tree has local edits. Rebuild runs composer + npm build and can take several minutes. Clearing caches runs across every tenant.
+update_back=Microweber CMS Manager
+update_no_shared=Shared Microweber installation not found at $1.
+update_no_script=Update helper is missing or not executable: $1
