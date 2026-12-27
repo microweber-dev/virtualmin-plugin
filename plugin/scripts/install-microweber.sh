@@ -455,6 +455,18 @@ sudo -u "$DOMAIN_USER" -H \
     "${MW_INSTALL_ARGS[@]}" 2>&1 | sed 's/^/[mw:install] /' \
     || log "microweber:install reported non-zero — files are laid out, operator can finish via https://${DOMAIN}/"
 
+# The default-content import (mw_default_content.zip) of SOME templates carries a
+# stale `current_template` option (the template it was cloned from, e.g. big /
+# digital / human-resources), which overwrites the template microweber:install
+# just selected — so the site renders the WRONG template. Re-assert the requested
+# template as the last word so the chosen design always wins.
+if [[ -n "$TEMPLATE" && "$TEMPLATE" != "default" ]]; then
+    log "Re-asserting current_template=$TEMPLATE (guards stale content-zip template option)"
+    sudo -u "$DOMAIN_USER" -H "$PHP_BIN" "$INSTALL_PATH/artisan" \
+        microweber:option --option_key=current_template --option_value="$TEMPLATE" --option_group=template \
+        >/dev/null 2>&1 || log "current_template re-assert reported non-zero (non-fatal)"
+fi
+
 # Enable every bundled template in the activator statuses file. microweber:
 # install sets the `current_template` option but does NOT enable that template
 # in storage/templates_statuses.json, and on a fresh per-site DB the templates
