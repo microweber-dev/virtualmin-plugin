@@ -121,6 +121,22 @@ ai_stream_fcgid_timeout() {
     local vh prev_nullglob vh_changed changed=0
     local -a matches=()
     local t="$AI_STREAM_FCGID_TIMEOUT"
+    # DURABLE path: Virtualmin DERIVES FcgidIOTimeout from PHP
+    # max_execution_time + 1 (php-lib.pl) and rewrites it on every vhost
+    # regen (SSL, feature toggles, template re-apply). A raw sed on the
+    # vhost is therefore wiped by the next regen. Set max_execution_time
+    # in Virtualmin's own state so the derivation yields (t-1)+1 = t and
+    # SURVIVES regens. The sed below stays as an immediate belt (brings the
+    # currently-running config up before Virtualmin's own reload).
+    if command -v virtualmin >/dev/null 2>&1; then
+        local mx=$(( t > 1 ? t - 1 : t ))
+        if virtualmin modify-php-ini --domain "$DOMAIN" \
+                --ini-name max_execution_time --ini-value "$mx" >/dev/null 2>&1; then
+            log "vhost $DOMAIN: PHP max_execution_time=${mx} -> Virtualmin derives FcgidIOTimeout ${t} (durable)"
+        else
+            log "vhost $DOMAIN: virtualmin modify-php-ini failed - relying on sed fallback"
+        fi
+    fi
     if [[ ! -d /etc/apache2/sites-available ]]; then
         log "No /etc/apache2/sites-available - AI-stream fcgid timeout not applied for $DOMAIN"
         return 0
