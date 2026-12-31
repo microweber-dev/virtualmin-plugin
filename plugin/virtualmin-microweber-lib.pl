@@ -114,7 +114,7 @@ sub plan_setting {
     my ($d, $key, $fallback) = @_;
 
     return $fallback unless defined($key) && length($key);
-    return $fallback unless $key =~ /^(install_type|db_driver|language|template)$/;
+    return $fallback unless $key =~ /^(install_type|db_driver|language|template|default_content)$/;
 
     # 0. Per-call override via a scratch file. The dashboard API
     # writes `/tmp/mw-virtualmin-overrides/<domain>.txt` before
