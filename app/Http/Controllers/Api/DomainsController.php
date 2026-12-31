@@ -514,27 +514,32 @@ class DomainsController extends ApiController
         $artisan = rtrim((string) $installation->installation_path, '/').'/artisan';
         $user = (string) $installation->system_username;
 
-        // Ensure the FULL migration set is applied before importing template content.
-        // A blank async install runs only core migrations; the content import creates
-        // content/media via build_tables inside a transaction and then dies on the
-        // model-injected is_synced_to_cdn column (missing without the cdn migrations),
-        // rolling the whole import back and dropping content/media. migrate --force is
-        // idempotent and fills the gap so the import commits.
-        Process::timeout(300)->run(['sudo', '-u', $user, '-H', 'php', $artisan, 'migrate', '--force']);
-
-        $result = Process::timeout(300)->run([
+        // Import the template's default content, activate it, and (as of the
+        // folded-in cache clear) flush caches — all in ONE artisan boot. The
+        // command is safe to re-run (overwrite-by-ID, no duplication).
+        $import = fn (): \Illuminate\Process\ProcessResult => Process::timeout(300)->run([
             'sudo', '-u', $user, '-H', 'php', $artisan, 'mw:install-template-content',
             '--template='.$template, '--activate', '--language='.$language, '--silent',
         ]);
+
+        // Fast path: skip the previously-unconditional `migrate --force` boot.
+        // Prepared-pool sites are already fully migrated at build time, so that
+        // step was dead weight on every claim (one full framework boot, ~2s).
+        $result = $import();
+
+        // Fallback for the one documented failure: a blank install missing the
+        // cdn migrations makes the content import roll back (the model-injected
+        // is_synced_to_cdn column). Backfill migrations once, then retry.
+        if (! $result->successful()) {
+            Process::timeout(300)->run(['sudo', '-u', $user, '-H', 'php', $artisan, 'migrate', '--force']);
+            $result = $import();
+        }
 
         if (! $result->successful()) {
             return $this->error('Failed to apply template to site.', 500, [
                 'detail' => trim($result->errorOutput() ?: $result->output()),
             ]);
         }
-
-        // Best-effort cache clear so the new template + content render immediately.
-        Process::timeout(60)->run(['sudo', '-u', $user, '-H', 'php', $artisan, 'cache:clear']);
 
         return $this->ok('Template applied', [
             'domain' => $domain,
