@@ -445,7 +445,11 @@ fi
 # Without --default-content the non-lazy installer leaves the DB empty (0
 # pages, 0 media) and the site renders blank. Ship the default template's
 # starter content + images unless the caller explicitly opted out with "0".
-if [[ "$WITH_DEFAULT_CONTENT" != "0" ]]; then
+# Only bake generic default content into microweber:install. For a SPECIFIC
+# template we import its content as a separate post-migrate step below — see
+# the long note there — so the structure-restore never runs against a partial
+# mid-install schema and roll back the whole thing.
+if [[ "$WITH_DEFAULT_CONTENT" != "0" && ( -z "$TEMPLATE" || "$TEMPLATE" == "default" ) ]]; then
     MW_INSTALL_ARGS+=(--default-content=1)
 fi
 
@@ -454,6 +458,17 @@ sudo -u "$DOMAIN_USER" -H \
     "$PHP_BIN" "$INSTALL_PATH/artisan" microweber:install \
     "${MW_INSTALL_ARGS[@]}" 2>&1 | sed 's/^/[mw:install] /' \
     || log "microweber:install reported non-zero — files are laid out, operator can finish via https://${DOMAIN}/"
+
+# Apply the FULL migration set. microweber:install migrates only the core schema
+# (~75 of ~248 migrations); module/package migrations (e.g. media.is_synced_to_cdn,
+# and the content table on some configs) are NOT run. Without them, any later
+# content import creates tables via build_tables inside a transaction and then dies
+# on a model-injected column, rolling the import back and leaving core tables
+# MISSING -> every page 500s. migrate --force is idempotent and completes the schema
+# so blank, default AND template sites are all fully provisioned.
+log "Running full migrate --force for $DOMAIN (completes module/package schema)"
+sudo -u "$DOMAIN_USER" -H "$PHP_BIN" "$INSTALL_PATH/artisan" migrate --force 2>&1 | sed 's/^/[mw:migrate] /' \
+    || log "migrate --force reported non-zero (non-fatal)"
 
 # The default-content import (mw_default_content.zip) of SOME templates carries a
 # stale `current_template` option (the template it was cloned from, e.g. big /
@@ -493,6 +508,21 @@ if ($out) {
 }
 ' "$INSTALL_PATH" 2>&1 | sed 's/^/[mw:templates] /' \
     || log "templates_statuses.json seed reported non-zero (non-fatal)"
+
+# Import the requested template's default content as a SEPARATE step, on the
+# now fully-migrated (blank) DB. Baking it into microweber:install
+# (--default-content=1 --template=X) ran the structure-restore against a
+# partial mid-install schema: a model-injected column (media.is_synced_to_cdn)
+# had no matching table column, the row insert threw, the restore transaction
+# rolled back, and core tables (content, media) were left MISSING — 500ing the
+# whole site. A blank install migrates the full schema first, so this import
+# succeeds. Mirrors the prepared-pool claim path (blank build + applyTemplate).
+if [[ "$WITH_DEFAULT_CONTENT" != "0" && -n "$TEMPLATE" && "$TEMPLATE" != "default" ]]; then
+    log "Importing default content for template $TEMPLATE (separate post-migrate step)"
+    sudo -u "$DOMAIN_USER" -H "$PHP_BIN" "$INSTALL_PATH/artisan" \
+        mw:install-template-content --template="$TEMPLATE" --activate 2>&1 | sed 's/^/[mw:content] /' \
+        || log "mw:install-template-content $TEMPLATE reported non-zero (non-fatal)"
+fi
 
 # Publish the active template's assets (resources/assets -> public/templates/
 # <slug>) when this install has its own public/templates copy. Once that
