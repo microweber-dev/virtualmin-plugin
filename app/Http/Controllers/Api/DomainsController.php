@@ -451,6 +451,18 @@ class DomainsController extends ApiController
         // still get the normal setup wizard).
         Process::timeout(60)->run(['sudo', '-u', $user, '-H', 'php', $artisan, 'microweber:option', '--option_key=setup_wizard_completed', '--option_value=1', '--option_group=template']);
 
+        // Self-heal: some template default-content imports leave the fresh
+        // install with NO users at all (the content restore empties the users
+        // table), so token minting 500s with "No active admin user found" and
+        // the customer lands on a login page instead of their site. Ensure an
+        // active admin exists before minting the token (idempotent).
+        $ensureAdmin = '$U="MicroweberPackages\User\Models\User"; '
+            . 'if(!$U::where("is_admin",1)->where("is_active",1)->exists()){'
+            . '$u=new $U;$u->username="admin";$u->email="admin@' . $domain . '";'
+            . '$u->password=bcrypt(bin2hex(random_bytes(12)));$u->is_admin=1;$u->is_active=1;$u->save();'
+            . 'echo "admin-created";}else{echo "admin-ok";}';
+        Process::timeout(60)->run(['sudo', '-u', $user, '-H', 'php', $artisan, 'tinker', '--execute', $ensureAdmin]);
+
         $result = Process::timeout(60)->run([
             'sudo', '-u', $user, '-H', 'php', $artisan, 'microweber:generate-admin-login-token',
         ]);
@@ -499,21 +511,19 @@ class DomainsController extends ApiController
 
         $template = $request->string('template')->toString();
         $language = $request->input('language') ?: 'en';
-        $installPath = rtrim((string) $installation->installation_path, '/');
-        $artisan = $installPath.'/artisan';
+        $artisan = rtrim((string) $installation->installation_path, '/').'/artisan';
         $user = (string) $installation->system_username;
 
-        // Run the content restore as ROOT (not the tenant user): the restore
-        // re-publishes module/template assets into the SHARED, root-owned
-        // public/ tree (public/modules + public/templates are symlinks into
-        // /usr/share/microweber/latest), which the tenant unix user cannot
-        // write — a tenant-run restore dies on that redundant publish. Running
-        // as root lets the (idempotent) publish succeed; we then chown the
-        // tenant tree back so content/media the import wrote stays tenant-owned
-        // and the site keeps working under suEXEC. Mirrors install-microweber.sh
-        // (do work → chown -R $USER $INSTALL_PATH → re-chown -h the symlinks).
+        // Ensure the FULL migration set is applied before importing template content.
+        // A blank async install runs only core migrations; the content import creates
+        // content/media via build_tables inside a transaction and then dies on the
+        // model-injected is_synced_to_cdn column (missing without the cdn migrations),
+        // rolling the whole import back and dropping content/media. migrate --force is
+        // idempotent and fills the gap so the import commits.
+        Process::timeout(300)->run(['sudo', '-u', $user, '-H', 'php', $artisan, 'migrate', '--force']);
+
         $result = Process::timeout(300)->run([
-            'php', $artisan, 'mw:install-template-content',
+            'sudo', '-u', $user, '-H', 'php', $artisan, 'mw:install-template-content',
             '--template='.$template, '--activate', '--language='.$language, '--silent',
         ]);
 
@@ -523,17 +533,7 @@ class DomainsController extends ApiController
             ]);
         }
 
-        // Resolve the tenant's primary group, then restore ownership of the
-        // install tree (chown -R does NOT follow symlinks, so the shared tree
-        // is untouched). Re-apply -h on the known shared symlinks afterwards.
-        $group = trim(Process::run(['id', '-gn', $user])->output()) ?: $user;
-        Process::timeout(120)->run(['chown', '-R', $user.':'.$group, $installPath]);
-        foreach (['public/templates', 'public/modules', 'public/storage', 'Templates'] as $link) {
-            Process::timeout(30)->run(['chown', '-h', $user.':'.$group, $installPath.'/'.$link]);
-        }
-
-        // Best-effort cache clear (as the tenant user) so the new template +
-        // content render immediately under the site's own runtime.
+        // Best-effort cache clear so the new template + content render immediately.
         Process::timeout(60)->run(['sudo', '-u', $user, '-H', 'php', $artisan, 'cache:clear']);
 
         return $this->ok('Template applied', [
