@@ -115,6 +115,41 @@ apply_apache_protecthome() {
     fi
 }
 
+# Grant module access in the Webmin ACL so root — and every admin who
+# already manages Virtualmin's virtual-server module — can open the module.
+# Without this, Webmin denies a freshly-untarred module with
+# "User root is not allowed to use the Microweber CMS Manager module"
+# because it is missing from their line in webmin.acl. Idempotent: a
+# re-run that already granted it is a no-op. (The .wbm.gz also ships a
+# postinstall.pl that does the same via install-module.pl; this covers the
+# curl|bash / file-copy path, which never runs postinstall.pl.)
+grant_module_acl() {
+    local acl="$WEBMIN_CONFIG_DIR/webmin.acl"
+    [[ -f "$acl" ]] || { log "webmin.acl not found at $acl — skipping ACL grant"; return 0; }
+    if awk -F: -v m="$MODULE_NAME" \
+        '/^root:/{n=split($2,a," ");for(i=1;i<=n;i++)if(a[i]==m){f=1}}END{exit f?0:1}' "$acl"; then
+        ok "$MODULE_NAME already granted in webmin.acl"
+        return 0
+    fi
+    cp -a "$acl" "${acl}.bak.$(date +%Y%m%d%H%M%S)" 2>/dev/null || true
+    awk -v m="$MODULE_NAME" '
+        /^[^:]+:/ {
+            colon = index($0, ":")
+            user  = substr($0, 1, colon-1)
+            rest  = substr($0, colon+1)
+            n = split(rest, a, /[ \t]+/)
+            has_m = 0; has_vs = 0
+            for (i=1;i<=n;i++) { if(a[i]==m)has_m=1; if(a[i]=="virtual-server")has_vs=1 }
+            if ((user=="root" || has_vs) && !has_m) {
+                sub(/[ \t]*$/, "", $0); print $0 " " m; next
+            }
+        }
+        { print }
+    ' "$acl" > "${acl}.tmp" && mv "${acl}.tmp" "$acl" \
+        && ok "Granted $MODULE_NAME in webmin.acl (root + virtual-server admins)" \
+        || { log "Could not rewrite $acl — grant it by hand"; rm -f "${acl}.tmp"; }
+}
+
 # ---------------------------------------------------------------
 # Detect Webmin paths
 # ---------------------------------------------------------------
@@ -230,6 +265,12 @@ else
     echo "plugins=${MODULE_NAME}" >> "$VS_CONFIG"
     ok "Created plugins= line"
 fi
+
+# ---------------------------------------------------------------
+# Grant module access in the Webmin ACL
+# ---------------------------------------------------------------
+log "Granting module access in the Webmin ACL"
+grant_module_acl
 
 # ---------------------------------------------------------------
 # Restart webmin so the new module is picked up

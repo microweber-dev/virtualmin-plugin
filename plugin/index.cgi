@@ -61,7 +61,7 @@ $count_msg =~ s/\$1/$enabled_count/g;
 print "<p>", &html_escape($count_msg), "</p>\n";
 
 # --------------------------------------------------------------
-# Primary action: open the Laravel dashboard
+# Primary actions: open the Laravel dashboard + update the shared install
 # --------------------------------------------------------------
 
 print &ui_hr();
@@ -71,12 +71,24 @@ print "  <a class='btn btn-primary' target='_blank' href=",
       "\"", &html_escape($mw_dashboard_url), "\">",
       &html_escape($text{'index_btn_open'} || "Open Microweber Manager dashboard"),
       "</a>\n";
+if ($have_shared) {
+    print "  &nbsp; <a class='btn btn-success' href='update.cgi'>",
+          &html_escape($text{'index_btn_update'} || "Update Microweber"),
+          "</a>\n";
+}
 print "</div>\n";
 
 print "<p><small>",
       &html_escape($text{'index_dashboard_note'} ||
           "The dashboard opens in a new tab on the configured URL. Change it in Module Config."),
       "</small></p>\n";
+
+if ($have_shared) {
+    print "<p><small>",
+          &html_escape($text{'index_update_note'} ||
+              "Update Microweber pulls the latest code into the shared install, rebuilds the public assets every site serves, and clears tenant caches."),
+          "</small></p>\n";
+}
 
 # --------------------------------------------------------------
 # Secondary links: module config + help

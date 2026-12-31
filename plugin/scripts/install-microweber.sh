@@ -177,6 +177,50 @@ ai_stream_fcgid_timeout() {
     return 0
 }
 
+# ---------------------------------------------------------------
+# AI Live-Edit SSE stream: raise mod_fcgid timeouts GLOBALLY too
+# ---------------------------------------------------------------
+# Per-vhost timeouts (ai_stream_fcgid_timeout, above) are the primary
+# knob, but Virtualmin REGENERATES a domain's vhost on later operations
+# (SSL renewal, feature toggles, template re-apply) and resets
+# FcgidIOTimeout to its 31s default -> the AI swarm lanes (long SSE
+# waits on cloud inference before the first token) exceed 31s ->
+# mod_fcgid kills the FastCGI connection -> Apache 500 ("lane failed").
+# The GLOBAL mod_fcgid conf is never touched by Virtualmin, so set the
+# timeouts there as a durable floor for every domain (a per-vhost value
+# still overrides it when present). Idempotent and soft-fail.
+ensure_global_fcgid_timeout() {
+    local t="$AI_STREAM_FCGID_TIMEOUT" c=/etc/apache2/mods-available/fcgid.conf d changed=0
+    [[ -f "$c" ]] || { log "No $c - global fcgid timeout not applied"; return 0; }
+    for d in IPCCommTimeout FcgidIOTimeout FcgidBusyTimeout; do
+        if grep -qiE "^[[:space:]]*${d}[[:space:]]+[0-9]+" "$c"; then
+            if ! grep -qiE "^[[:space:]]*${d}[[:space:]]+${t}([[:space:]]|\$)" "$c"; then
+                sed -i -E "s/^([[:space:]]*)${d}[[:space:]]+[0-9].*/\\1${d} ${t}/I" "$c"
+                changed=1
+            fi
+        elif grep -qiE '^[[:space:]]*FcgidConnectTimeout' "$c"; then
+            sed -i -E "0,/^([[:space:]]*)FcgidConnectTimeout.*/s//&\n\\1${d} ${t}/I" "$c"
+            changed=1
+        else
+            sed -i -E "0,/<IfModule[[:space:]]+mod_fcgid\.c>/s//&\n  ${d} ${t}/" "$c"
+            changed=1
+        fi
+    done
+    if [[ "$changed" -eq 1 ]]; then
+        if apache2ctl configtest >/dev/null 2>&1; then
+            systemctl reload apache2 >/dev/null 2>&1 \
+                || apache2ctl graceful >/dev/null 2>&1 \
+                || log "Apache reload failed after global fcgid timeout change"
+            log "Global mod_fcgid timeouts ensured at ${t}s (durable AI SSE floor)"
+        else
+            log "Global fcgid configtest failed - reverting not needed, left for review"
+        fi
+    else
+        log "Global mod_fcgid timeouts already ${t}s"
+    fi
+    return 0
+}
+
 
 [[ -d "$SHARED_PATH" ]] || die "Shared Microweber path not found: $SHARED_PATH"
 [[ -f "$SHARED_PATH/artisan" ]] || die "Shared tree is missing artisan: $SHARED_PATH/artisan"
@@ -266,34 +310,46 @@ else
         cp -a "$SHARED_PATH/config" "$INSTALL_PATH/config"
     fi
 
-    # public/ — per-domain copy of favicon, /build, and the other
+    # public/ — per-domain copy of favicon, /build, index.php and the other
     # small static files. Those must stay domain-owned: Virtualmin's
     # default Options +SymLinksIfOwnerMatch 403s a domain-user symlink
     # at a root-owned shared file, and that 403 kills the admin panel
     # and LiveEdit (admin-app-*.js, live-edit-app-*.js).
     #
-    # public/templates is the exception. A full copy is ~1.2GB of
-    # identical assets per site. After the copy below, that one
-    # directory is replaced with a symlink to the shared tree and the
-    # vhost is switched to +FollowSymLinks so Apache will serve it.
+    # The large, read-only SHARED asset dirs are the exception. A full
+    # per-site copy is ~1.2GB for templates alone plus ~97MB more for
+    # vendor/modules/js/packages/css/fonts/live-edit-quick-settings —
+    # byte-identical across every site. After the copy below, each of
+    # those directories is replaced with a symlink to the shared tree
+    # and the vhost is switched to +FollowSymLinks (see
+    # enable_shared_template_follow_symlinks) so Apache serves the
+    # cross-owner links. This also means a shared-tree update (e.g. a
+    # rebuilt admin/LiveEdit bundle) reaches EVERY site at once, with no
+    # per-site redeploy. storage/ stays a real per-domain dir.
     if [[ ! -d "$INSTALL_PATH/public" ]]; then
         cp -a "$SHARED_PATH/public" "$INSTALL_PATH/public"
     fi
 
-    # Replace ONLY public/templates. rm without a trailing slash so a
-    # symlink is unlinked and the shared tree is not deleted.
-    if [[ -d "$INSTALL_PATH/public" && -d "$SHARED_PATH/public/templates" ]]; then
-        local_templates="$INSTALL_PATH/public/templates"
-        shared_templates="$SHARED_PATH/public/templates"
-        if [[ -L "$local_templates" && "$(readlink "$local_templates")" == "$shared_templates" ]]; then
-            log "public/templates already symlinked to $shared_templates"
-        else
-            rm -rf "$local_templates"
-            ln -s "$shared_templates" "$local_templates"
-            log "public/templates → $shared_templates"
-        fi
-        chown -h "$DOMAIN_USER:$DOMAIN_GROUP" "$local_templates"
-        USE_SHARED_TEMPLATES=1
+    # Replace each shared static dir with a symlink. rm without a trailing
+    # slash so a symlink is unlinked and the shared tree is never deleted.
+    # SHARED_PUBLIC_DIRS is intentionally scoped: these are build/code assets
+    # with no per-site state (unlike storage/, userfiles/media, config/).
+    if [[ -d "$INSTALL_PATH/public" ]]; then
+        SHARED_PUBLIC_DIRS="templates vendor modules js packages css fonts live-edit-quick-settings"
+        for shared_dir in $SHARED_PUBLIC_DIRS; do
+            [[ -d "$SHARED_PATH/public/$shared_dir" ]] || continue
+            local_dir="$INSTALL_PATH/public/$shared_dir"
+            shared_dir_path="$SHARED_PATH/public/$shared_dir"
+            if [[ -L "$local_dir" && "$(readlink "$local_dir")" == "$shared_dir_path" ]]; then
+                log "public/$shared_dir already symlinked to $shared_dir_path"
+            else
+                rm -rf "$local_dir"
+                ln -s "$shared_dir_path" "$local_dir"
+                log "public/$shared_dir → $shared_dir_path"
+            fi
+            chown -h "$DOMAIN_USER:$DOMAIN_GROUP" "$local_dir"
+            USE_SHARED_TEMPLATES=1
+        done
     fi
 
     # userfiles/ — shared code (templates, modules, elements, fonts)
@@ -398,6 +454,18 @@ sudo -u "$DOMAIN_USER" -H \
     "$PHP_BIN" "$INSTALL_PATH/artisan" microweber:install \
     "${MW_INSTALL_ARGS[@]}" 2>&1 | sed 's/^/[mw:install] /' \
     || log "microweber:install reported non-zero — files are laid out, operator can finish via https://${DOMAIN}/"
+
+# The default-content import (mw_default_content.zip) of SOME templates carries a
+# stale `current_template` option (the template it was cloned from, e.g. big /
+# digital / human-resources), which overwrites the template microweber:install
+# just selected — so the site renders the WRONG template. Re-assert the requested
+# template as the last word so the chosen design always wins.
+if [[ -n "$TEMPLATE" && "$TEMPLATE" != "default" ]]; then
+    log "Re-asserting current_template=$TEMPLATE (guards stale content-zip template option)"
+    sudo -u "$DOMAIN_USER" -H "$PHP_BIN" "$INSTALL_PATH/artisan" \
+        microweber:option --option_key=current_template --option_value="$TEMPLATE" --option_group=template \
+        >/dev/null 2>&1 || log "current_template re-assert reported non-zero (non-fatal)"
+fi
 
 # Enable every bundled template in the activator statuses file. microweber:
 # install sets the `current_template` option but does NOT enable that template
@@ -504,4 +572,5 @@ if [[ "$USE_SHARED_TEMPLATES" -eq 1 && -L "$INSTALL_PATH/public/templates" ]]; t
 fi
 
 ai_stream_fcgid_timeout
+ensure_global_fcgid_timeout
 log "Microweber installed successfully for $DOMAIN"
