@@ -90,6 +90,10 @@ class DomainsController extends ApiController
             'language' => ['nullable', 'string', 'max:8',  'regex:/^[a-z]{2}(_[A-Z]{2})?$/'],
             'install_type' => ['nullable', 'in:symlink,standalone'],
             'db_driver' => ['nullable', 'in:sqlite,mysql'],
+            // When false, build a BLANK Microweber (no default content). Used by
+            // the prepared-account pool so one blank site can be retargeted to
+            // any template at claim time (apply-template endpoint). Defaults true.
+            'default_content' => ['nullable', 'boolean'],
         ]);
 
         if ($v->fails()) {
@@ -128,6 +132,12 @@ class DomainsController extends ApiController
             if ($val = $request->input($key)) {
                 $overrides[$key] = (string) $val;
             }
+        }
+        // Blank-build toggle is a boolean: write it explicitly so a falsy "0"
+        // (no default content) is honoured rather than skipped like an empty
+        // string. Only written when the caller sent the key at all.
+        if ($request->has('default_content')) {
+            $overrides['default_content'] = $request->boolean('default_content') ? '1' : '0';
         }
         $domain = $request->string('domain')->toString();
         if ($overrides !== []) {
@@ -370,8 +380,21 @@ class DomainsController extends ApiController
             return $this->error('Virtualmin CLI failed: '.$e->getMessage(), 502);
         }
 
+        // Virtualmin domain is already gone (deleted out-of-band, or a prior
+        // delete removed the domain but left our registry row behind). Treat
+        // delete as idempotent: prune any lingering installation record so the
+        // registry stops reporting a dead site — otherwise a stale "active" row
+        // keeps getting handed out of the SaaS prepared-accounts pool and 404s
+        // the customer. Then report success.
         if (! $existing) {
-            return $this->error('Domain not found', 404);
+            $pruned = MicroweberInstallation::where('domain_name', $domain)->delete();
+            $this->removeOverrideFile($domain);
+
+            return $this->ok('Domain already absent; installation record pruned', [
+                'domain' => $domain,
+                'virtualmin_domain' => false,
+                'installations_pruned' => (int) $pruned,
+            ]);
         }
 
         try {
@@ -388,6 +411,11 @@ class DomainsController extends ApiController
                 ['result' => $result],
             );
         }
+
+        // Domain removed from Virtualmin — also drop its registry row so the
+        // installations list (and the SaaS pool) never hands out a site that
+        // no longer exists on disk.
+        MicroweberInstallation::where('domain_name', $domain)->delete();
 
         // Clean up the per-call override scratch file so the next
         // create with the same name doesn't pick up stale settings.
@@ -440,5 +468,77 @@ class DomainsController extends ApiController
         $loginUrl = 'https://'.$domain.'/api/login_with_secret_key?key='.rawurlencode($m[1]);
 
         return $this->ok('Site login token generated', ['login_url' => $loginUrl]);
+    }
+
+    /**
+     * Apply a Microweber template + its default content to an existing install.
+     *
+     * Used by the prepared-account pool: pool sites are built BLANK (no default
+     * content), so at claim time the chosen template's content is installed and
+     * the template activated. Runs `mw:install-template-content --template=<T>
+     * --activate` as the tenant's unix user (same exec pattern as adminLoginToken),
+     * then clears caches so the new template/content shows immediately.
+     *
+     * Idempotency note: TemplateInstaller imports WITHOUT wiping existing content,
+     * so this must only ever run against a blank site (the pool guarantees that).
+     */
+    public function applyTemplate(Request $request, string $domain): JsonResponse
+    {
+        $v = Validator::make($request->all(), [
+            'template' => ['required', 'string', 'max:64', 'regex:/^[A-Za-z0-9_\-]+$/'],
+            'language' => ['nullable', 'string', 'max:8', 'regex:/^[a-z]{2}(_[A-Z]{2})?$/'],
+        ]);
+        if ($v->fails()) {
+            return $this->error('Validation failed', 422, ['errors' => $v->errors()->toArray()]);
+        }
+
+        $installation = MicroweberInstallation::where('domain_name', $domain)->first();
+        if (! $installation) {
+            return $this->error('Installation not found for domain.', 404);
+        }
+
+        $template = $request->string('template')->toString();
+        $language = $request->input('language') ?: 'en';
+        $installPath = rtrim((string) $installation->installation_path, '/');
+        $artisan = $installPath.'/artisan';
+        $user = (string) $installation->system_username;
+
+        // Run the content restore as ROOT (not the tenant user): the restore
+        // re-publishes module/template assets into the SHARED, root-owned
+        // public/ tree (public/modules + public/templates are symlinks into
+        // /usr/share/microweber/latest), which the tenant unix user cannot
+        // write — a tenant-run restore dies on that redundant publish. Running
+        // as root lets the (idempotent) publish succeed; we then chown the
+        // tenant tree back so content/media the import wrote stays tenant-owned
+        // and the site keeps working under suEXEC. Mirrors install-microweber.sh
+        // (do work → chown -R $USER $INSTALL_PATH → re-chown -h the symlinks).
+        $result = Process::timeout(300)->run([
+            'php', $artisan, 'mw:install-template-content',
+            '--template='.$template, '--activate', '--language='.$language, '--silent',
+        ]);
+
+        if (! $result->successful()) {
+            return $this->error('Failed to apply template to site.', 500, [
+                'detail' => trim($result->errorOutput() ?: $result->output()),
+            ]);
+        }
+
+        // Resolve the tenant's primary group, then restore ownership of the
+        // install tree (chown -R does NOT follow symlinks, so the shared tree
+        // is untouched). Re-apply -h on the known shared symlinks afterwards.
+        $group = trim(Process::run(['id', '-gn', $user])->output()) ?: $user;
+        Process::timeout(120)->run(['chown', '-R', $user.':'.$group, $installPath]);
+        foreach (['public/templates', 'public/modules', 'public/storage', 'Templates'] as $link) {
+            Process::timeout(30)->run(['chown', '-h', $user.':'.$group, $installPath.'/'.$link]);
+        }
+
+        // Best-effort cache clear (as the tenant user) so the new template +
+        // content render immediately under the site's own runtime.
+        Process::timeout(60)->run(['sudo', '-u', $user, '-H', 'php', $artisan, 'cache:clear']);
+
+        return $this->ok('Template applied', [
+            'domain' => $domain,
+            'template' => $template,
+        ]);
     }
 }
