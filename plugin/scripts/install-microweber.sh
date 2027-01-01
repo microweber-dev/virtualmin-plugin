@@ -595,6 +595,27 @@ else
 fi
 
 # ---------------------------------------------------------------
+# 3b. Operator env vars (AI / image providers, etc.)
+# ---------------------------------------------------------------
+# A freshly-provisioned site must get the cluster-wide operator env
+# vars (AI provider, image provider, ...) written into its .env now,
+# so the AI editor works on first login instead of showing "AI isn't
+# set up" until the site is registered + swept by the all-installs
+# fan-out. Applied via the manager app's single-path mode, which
+# rewrites the idempotent ### MW_ENV_VARS_APPLY ### marker block. A
+# no-op if the manager app or the Setting is absent.
+MW_PLUGIN_APP="${MW_PLUGIN_APP:-/usr/share/microweber/virtualmin-plugin}"
+if [[ -f "$MW_PLUGIN_APP/artisan" ]]; then
+    PLUGIN_OWNER="$(stat -c %U "$MW_PLUGIN_APP/artisan" 2>/dev/null || echo root)"
+    log "Applying operator env vars to $INSTALL_PATH/.env (manager: $MW_PLUGIN_APP)"
+    sudo -u "$PLUGIN_OWNER" "$PHP_BIN" "$MW_PLUGIN_APP/artisan" microweber:apply-env-vars --path="$INSTALL_PATH" \
+        2>&1 | sed 's/^/[mw:env] /' \
+        || log "apply-env-vars reported non-zero (non-fatal)"
+else
+    log "Manager app not found at $MW_PLUGIN_APP - skipping operator env-var apply"
+fi
+
+# ---------------------------------------------------------------
 # 4. Final permissions
 # ---------------------------------------------------------------
 log "Setting permissions on $INSTALL_PATH"

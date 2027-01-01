@@ -32,13 +32,41 @@ use Illuminate\Console\Command;
 class ApplyEnvVars extends Command
 {
     protected $signature = 'microweber:apply-env-vars
-                            {--queue=false : Dispatch to the queue instead of running inline}';
+                            {--queue=false : Dispatch to the queue instead of running inline}
+                            {--path= : Apply to a single install path (its .env) instead of every registered install}';
 
     protected $description = 'Apply the cluster-wide env vars (Setting microweber.env_vars) to every install';
 
     public function handle(): int
     {
         $queue = filter_var($this->option('queue'), FILTER_VALIDATE_BOOLEAN);
+
+        // Single-install mode: apply directly to one .env by path. Used by the
+        // site installer at creation time so a freshly-provisioned site gets the
+        // operator's env vars (AI provider, image provider, etc.) immediately,
+        // without waiting to be registered + swept by the all-installs fan-out.
+        $path = trim((string) $this->option('path'));
+        if ($path !== '') {
+            if (! is_dir($path)) {
+                $this->error("Install path not found: {$path}");
+
+                return self::FAILURE;
+            }
+
+            $vars = ApplyEnvVarsToWebsites::parseTextarea(Setting::get('microweber.env_vars', '') ?? '');
+            if ($vars === []) {
+                $this->warn('Setting `microweber.env_vars` is empty — nothing to apply.');
+
+                return self::SUCCESS;
+            }
+
+            $apply = new \MicroweberPackages\SharedServerScripts\MicroweberEnvFileWebsiteApply;
+            $apply->setWebPath($path);
+            $apply->applyEnvVars($vars);
+            $this->info('Applied '.count($vars)." env vars to {$path}/.env");
+
+            return self::SUCCESS;
+        }
 
         $textarea = Setting::get('microweber.env_vars', '') ?? '';
         if (trim($textarea) === '') {
