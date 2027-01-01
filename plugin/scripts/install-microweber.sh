@@ -117,6 +117,7 @@ enable_shared_template_follow_symlinks() {
 # soft-fail (the install already succeeded); Virtualmin also reloads
 # Apache again at the end of domain creation.
 AI_STREAM_FCGID_TIMEOUT="${AI_STREAM_FCGID_TIMEOUT:-300}"
+AI_MEMORY_LIMIT="${AI_MEMORY_LIMIT:-512M}"
 ai_stream_fcgid_timeout() {
     local vh prev_nullglob vh_changed changed=0
     local -a matches=()
@@ -133,6 +134,7 @@ ai_stream_fcgid_timeout() {
         if virtualmin modify-php-ini --domain "$DOMAIN" \
                 --ini-name max_execution_time --ini-value "$mx" >/dev/null 2>&1; then
             log "vhost $DOMAIN: PHP max_execution_time=${mx} -> Virtualmin derives FcgidIOTimeout ${t} (durable)"
+        virtualmin modify-php-ini --domain "$DOMAIN" --ini-name memory_limit --ini-value "${AI_MEMORY_LIMIT:-512M}" >/dev/null 2>&1 && log "vhost $DOMAIN: PHP memory_limit=${AI_MEMORY_LIMIT:-512M} (AI full-site builds peak ~150M; 128M OOMs the live-edit AI stream)" || true
         else
             log "vhost $DOMAIN: virtualmin modify-php-ini failed - relying on sed fallback"
         fi
