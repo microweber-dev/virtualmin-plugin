@@ -118,6 +118,14 @@ enable_shared_template_follow_symlinks() {
 # Apache again at the end of domain creation.
 AI_STREAM_FCGID_TIMEOUT="${AI_STREAM_FCGID_TIMEOUT:-300}"
 AI_MEMORY_LIMIT="${AI_MEMORY_LIMIT:-2G}"
+# Apache mpm_event scoreboard headroom. With long-held fcgid backends (AI SSE
+# builds, SSO logins), the default ServerLimit 24 fills the process scoreboard
+# before MaxRequestWorkers is reached -> "AH03490: scoreboard is full" -> EVERY
+# vhost hangs (global outage). Give the scoreboard real headroom so held
+# workers can't lock the whole server out.
+MPM_SERVER_LIMIT="${MPM_SERVER_LIMIT:-50}"
+MPM_MAX_WORKERS="${MPM_MAX_WORKERS:-1250}"
+MPM_GRACEFUL_SHUTDOWN="${MPM_GRACEFUL_SHUTDOWN:-30}"
 ai_stream_fcgid_timeout() {
     local vh prev_nullglob vh_changed changed=0
     local -a matches=()
@@ -235,6 +243,63 @@ ensure_global_fcgid_timeout() {
         fi
     else
         log "Global mod_fcgid timeouts already ${t}s"
+    fi
+    return 0
+}
+
+# ---------------------------------------------------------------
+# Apache mpm_event scoreboard headroom (prevents global AH03490 hang)
+# ---------------------------------------------------------------
+# mpm_event caps the number of server PROCESSES at ServerLimit. A process in
+# graceful-finishing state still occupies a scoreboard slot, and a request
+# waiting on a slow/hung fcgid backend holds a worker thread for up to
+# FcgidIOTimeout (300s here). Under AI SSE builds + SSO-login churn the default
+# ServerLimit 24 is exhausted long before MaxRequestWorkers, Apache logs
+# "AH03490: scoreboard is full, not at MaxRequestWorkers. Increase ServerLimit"
+# and stops serving EVERY vhost (a full outage, even though Apache is "active").
+# Virtualmin never touches mpm_event.conf, so raise the limits here as a durable
+# floor. Idempotent and soft-fail. GracefulShutdownTimeout forces lingering
+# children to release their scoreboard slot quickly instead of holding it.
+ensure_apache_mpm_headroom() {
+    local c=/etc/apache2/mods-available/mpm_event.conf changed=0
+    [[ -f "$c" ]] || { log "No $c - mpm headroom not applied"; return 0; }
+
+    _mpm_set() { # directive value
+        local d="$1" v="$2"
+        if grep -qiE "^[[:space:]]*${d}[[:space:]]+[0-9]+" "$c"; then
+            if ! grep -qiE "^[[:space:]]*${d}[[:space:]]+${v}([[:space:]]|\$)" "$c"; then
+                sed -i -E "s/^([[:space:]]*)${d}[[:space:]]+[0-9].*/\\1${d} ${v}/I" "$c"
+                changed=1
+            fi
+        else
+            # Insert inside the mpm_event IfModule block (fall back to EOF).
+            if grep -qiE '<IfModule[[:space:]]+mpm_event' "$c"; then
+                sed -i -E "0,/<IfModule[[:space:]]+mpm_event[^>]*>/s//&\n    ${d} ${v}/" "$c"
+            else
+                printf '%s %s\n' "$d" "$v" >>"$c"
+            fi
+            changed=1
+        fi
+    }
+
+    # ServerLimit must be set before MaxRequestWorkers for Apache to honour it.
+    _mpm_set ServerLimit "$MPM_SERVER_LIMIT"
+    _mpm_set MaxRequestWorkers "$MPM_MAX_WORKERS"
+    _mpm_set GracefulShutdownTimeout "$MPM_GRACEFUL_SHUTDOWN"
+
+    if [[ "$changed" -eq 1 ]]; then
+        if apache2ctl configtest >/dev/null 2>&1; then
+            # A ServerLimit change needs a full restart (reload/graceful cannot
+            # grow the scoreboard); fall back to reload if restart is unavailable.
+            systemctl restart apache2 >/dev/null 2>&1 \
+                || systemctl reload apache2 >/dev/null 2>&1 \
+                || log "Apache restart failed after mpm headroom change"
+            log "Apache mpm_event headroom ensured (ServerLimit ${MPM_SERVER_LIMIT}, MaxRequestWorkers ${MPM_MAX_WORKERS})"
+        else
+            log "mpm_event configtest failed - left for review (no reload)"
+        fi
+    else
+        log "Apache mpm_event headroom already set"
     fi
     return 0
 }
@@ -642,4 +707,5 @@ fi
 
 ai_stream_fcgid_timeout
 ensure_global_fcgid_timeout
+ensure_apache_mpm_headroom
 log "Microweber installed successfully for $DOMAIN"

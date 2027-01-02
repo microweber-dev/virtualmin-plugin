@@ -441,31 +441,29 @@ class DomainsController extends ApiController
         $artisan = rtrim((string) $installation->installation_path, '/').'/artisan';
         $user = (string) $installation->system_username;
 
-        // Freshly-provisioned sites ship the LoginWithToken module disabled;
-        // enable + migrate it (idempotent, best-effort) before minting a token.
-        Process::timeout(90)->run(['sudo', '-u', $user, '-H', 'php', $artisan, 'module:enable', 'LoginWithToken']);
-        Process::timeout(90)->run(['sudo', '-u', $user, '-H', 'php', $artisan, 'module:migrate', 'LoginWithToken', '--force']);
-        Process::timeout(60)->run(['sudo', '-u', $user, '-H', 'php', $artisan, 'cache:clear']);
-        // Mark first-run setup complete so the site opens straight into Live Edit
-        // (this endpoint is only hit on the AI-build hand-off, so non-AI provisions
-        // still get the normal setup wizard).
-        Process::timeout(60)->run(['sudo', '-u', $user, '-H', 'php', $artisan, 'microweber:option', '--option_key=setup_wizard_completed', '--option_value=1', '--option_group=template']);
-
-        // Self-heal: some template default-content imports leave the fresh
-        // install with NO users at all (the content restore empties the users
-        // table), so token minting 500s with "No active admin user found" and
-        // the customer lands on a login page instead of their site. Ensure an
-        // active admin exists before minting the token (idempotent). This is a
-        // parameterised artisan command, NOT inline `tinker --execute` — no
-        // ad-hoc PHP runs in production.
-        Process::timeout(60)->run([
-            'sudo', '-u', $user, '-H', 'php', $artisan, 'microweber:ensure-admin-user',
-            '--email=admin@' . $domain,
-        ]);
-
-        $result = Process::timeout(60)->run([
+        // OPTIMISTIC fast path: an already-prepared site (every repeat login, and
+        // every prepared-pool site pre-prepped at claim) just needs a fresh token
+        // — ONE artisan boot. Only when that fails do we run the one-time setup
+        // (module enable/migrate, setup flag, ensure-admin) and retry ONCE.
+        //
+        // Previously this endpoint ran SIX sequential artisan boots on EVERY
+        // login (enable, migrate, cache:clear, setup-flag, ensure-admin, token),
+        // each holding an Apache/fcgid worker for ~1-2s. Under login bursts that
+        // churn starved the worker pool and contended on the site's SQLite DB —
+        // a direct contributor to the "site took too long to respond" hangs and
+        // the repeated `microweber:*` processes visible in htop on prepared sites.
+        $genToken = fn (): \Illuminate\Process\ProcessResult => Process::timeout(60)->run([
             'sudo', '-u', $user, '-H', 'php', $artisan, 'microweber:generate-admin-login-token',
         ]);
+
+        $result = $genToken();
+
+        if (! $result->successful()) {
+            // Cold / never-prepped site (module disabled, or a content import
+            // emptied the users table): run the one-time heal, then retry once.
+            $this->prepareSiteForSso($artisan, $user, $domain);
+            $result = $genToken();
+        }
 
         if (! $result->successful()) {
             return $this->error('Failed to generate site login token.', 500, [
@@ -480,6 +478,25 @@ class DomainsController extends ApiController
         $loginUrl = 'https://'.$domain.'/api/login_with_secret_key?key='.rawurlencode($m[1]);
 
         return $this->ok('Site login token generated', ['login_url' => $loginUrl]);
+    }
+
+    /**
+     * One-time SSO readiness for a tenant site (idempotent, best-effort). Enables
+     * the LoginWithToken module, migrates it, marks first-run setup complete (so
+     * the site opens straight into Live Edit, not the wizard), and self-heals a
+     * missing admin (some template content imports empty the users table).
+     *
+     * Runs at CLAIM time (applyTemplate) for prepared-pool sites and as the
+     * heal-retry in adminLoginToken for anything not yet prepped — so it runs
+     * ONCE per site, not on every login.
+     */
+    private function prepareSiteForSso(string $artisan, string $user, string $domain): void
+    {
+        Process::timeout(90)->run(['sudo', '-u', $user, '-H', 'php', $artisan, 'module:enable', 'LoginWithToken']);
+        Process::timeout(90)->run(['sudo', '-u', $user, '-H', 'php', $artisan, 'module:migrate', 'LoginWithToken', '--force']);
+        Process::timeout(60)->run(['sudo', '-u', $user, '-H', 'php', $artisan, 'microweber:option', '--option_key=setup_wizard_completed', '--option_value=1', '--option_group=template']);
+        Process::timeout(60)->run(['sudo', '-u', $user, '-H', 'php', $artisan, 'microweber:ensure-admin-user', '--email=admin@'.$domain]);
+        Process::timeout(60)->run(['sudo', '-u', $user, '-H', 'php', $artisan, 'cache:clear']);
     }
 
     /**
@@ -540,6 +557,11 @@ class DomainsController extends ApiController
                 'detail' => trim($result->errorOutput() ?: $result->output()),
             ]);
         }
+
+        // The content import may have emptied the users table / reset options, so
+        // make the site SSO-ready HERE (at claim), once — enabling the fast
+        // single-boot login path for this prepared site from its very first login.
+        $this->prepareSiteForSso($artisan, $user, $domain);
 
         return $this->ok('Template applied', [
             'domain' => $domain,
