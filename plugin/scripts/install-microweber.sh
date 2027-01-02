@@ -232,6 +232,20 @@ ensure_global_fcgid_timeout() {
             changed=1
         fi
     done
+    # FcgidOutputBufferSize defaults to 65536 — mod_fcgid buffers up to 64KB of
+    # script output before flushing to Apache, so an SSE stream (AI Live-Edit)
+    # "loads forever then dumps a big pile of text" instead of streaming frame by
+    # frame (the app's X-Accel-Buffering:no only affects nginx, not fcgid). Force
+    # it to 0 so every token/tool frame flushes immediately.
+    if grep -qiE "^[[:space:]]*FcgidOutputBufferSize" "$c"; then
+        if ! grep -qiE "^[[:space:]]*FcgidOutputBufferSize[[:space:]]+0([[:space:]]|\$)" "$c"; then
+            sed -i -E "s/^([[:space:]]*)FcgidOutputBufferSize[[:space:]]+[0-9].*/\\1FcgidOutputBufferSize 0/I" "$c"
+            changed=1
+        fi
+    else
+        sed -i -E "0,/<IfModule[[:space:]]+mod_fcgid\.c>/s//&\n  FcgidOutputBufferSize 0/" "$c"
+        changed=1
+    fi
     if [[ "$changed" -eq 1 ]]; then
         if apache2ctl configtest >/dev/null 2>&1; then
             systemctl reload apache2 >/dev/null 2>&1 \
