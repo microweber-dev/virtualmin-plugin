@@ -225,7 +225,54 @@ class WildcardSslService
         }
         $steps[] = "Installed wildcard onto default vhost: {$installDomain}";
 
+        // 5. When new sites should prefer the shared wildcard, stop Virtualmin
+        // from auto-requesting a throwaway per-domain Let's Encrypt cert on every
+        // create (auto_letsencrypt=1). Each such request is later overwritten by
+        // the wildcard install, so it buys nothing but burns the LE rate limit
+        // (50 certs/registered-domain/week). Turning it off means new domains get
+        // a self-signed cert at create time, immediately replaced by the wildcard.
+        // default_domain_ssl stays on so the SSL vhost still exists to install into.
+        if ($this->preferForNewSites()) {
+            $r = $this->disableVirtualminAutoLetsEncrypt();
+            $steps[] = $r['ok']
+                ? 'Disabled Virtualmin per-domain auto-Let\'s Encrypt (auto_letsencrypt=0)'
+                : 'Could not disable per-domain auto-Let\'s Encrypt: '.$r['message'];
+        }
+
         return ['ok' => true, 'steps' => $steps, 'status' => $this->status()];
+    }
+
+    /**
+     * Force `auto_letsencrypt=0` in Virtualmin's global config so create-domain
+     * does not request a per-domain LE cert (the wildcard install provides HTTPS).
+     * Idempotent; best-effort. Returns ['ok'=>bool,'message'=>string].
+     *
+     * @return array{ok: bool, message: string}
+     */
+    public function disableVirtualminAutoLetsEncrypt(): array
+    {
+        $cfg = '/etc/webmin/virtual-server/config';
+        if (! File::exists($cfg)) {
+            return ['ok' => false, 'message' => "config not found at {$cfg}"];
+        }
+        $body = (string) File::get($cfg);
+        if (preg_match('/^auto_letsencrypt=0$/m', $body)) {
+            return ['ok' => true, 'message' => 'already 0'];
+        }
+        if (preg_match('/^auto_letsencrypt=.*$/m', $body)) {
+            $body = preg_replace('/^auto_letsencrypt=.*$/m', 'auto_letsencrypt=0', $body);
+        } else {
+            $body = rtrim($body, "\n")."\nauto_letsencrypt=0\n";
+        }
+        try {
+            File::put($cfg, $body);
+        } catch (\Throwable $e) {
+            return ['ok' => false, 'message' => $e->getMessage()];
+        }
+        // Webmin re-reads its config per operation; a reload is belt-and-braces.
+        Process::timeout(30)->run('systemctl reload webmin 2>/dev/null || /etc/webmin/restart >/dev/null 2>&1');
+
+        return ['ok' => true, 'message' => 'set to 0'];
     }
 
     /**
