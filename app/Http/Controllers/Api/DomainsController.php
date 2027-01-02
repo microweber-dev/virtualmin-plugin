@@ -455,13 +455,13 @@ class DomainsController extends ApiController
         // install with NO users at all (the content restore empties the users
         // table), so token minting 500s with "No active admin user found" and
         // the customer lands on a login page instead of their site. Ensure an
-        // active admin exists before minting the token (idempotent).
-        $ensureAdmin = '$U="MicroweberPackages\User\Models\User"; '
-            . 'if(!$U::where("is_admin",1)->where("is_active",1)->exists()){'
-            . '$u=new $U;$u->username="admin";$u->email="admin@' . $domain . '";'
-            . '$u->password=bcrypt(bin2hex(random_bytes(12)));$u->is_admin=1;$u->is_active=1;$u->save();'
-            . 'echo "admin-created";}else{echo "admin-ok";}';
-        Process::timeout(60)->run(['sudo', '-u', $user, '-H', 'php', $artisan, 'tinker', '--execute', $ensureAdmin]);
+        // active admin exists before minting the token (idempotent). This is a
+        // parameterised artisan command, NOT inline `tinker --execute` — no
+        // ad-hoc PHP runs in production.
+        Process::timeout(60)->run([
+            'sudo', '-u', $user, '-H', 'php', $artisan, 'microweber:ensure-admin-user',
+            '--email=admin@' . $domain,
+        ]);
 
         $result = Process::timeout(60)->run([
             'sudo', '-u', $user, '-H', 'php', $artisan, 'microweber:generate-admin-login-token',
